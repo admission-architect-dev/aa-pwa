@@ -1,5 +1,7 @@
 # Admission Architect PWA — project instructions for Claude Code
 
+@AGENTS.md
+
 Read this file fully before every task. It applies to everyone working in this repo (developers and AI assistants).
 
 ## What we are building
@@ -18,8 +20,8 @@ Admission Architect is a study-abroad platform for students worldwide (legal ent
 - Next.js 16 App Router, React 19, TypeScript strict, Tailwind CSS 4, pnpm. Check `package.json` for exact versions.
 - **Database: MongoDB only** (MongoDB Atlas) with Mongoose strict schemas. Follow SRD 2.4 "MongoDB integrity and security rules": unique indexes or atomic conditional updates for every limit, transactions for multi-step money changes, sanitised filters (no NoSQL injection), least-privilege DB users. Background jobs use Agenda (MongoDB-backed) in a separate worker. Vector search: Atlas Vector Search.
 - **AI providers** only through the AI gateway in `src/lib/ai/` (server-only): Groq free tier primary, Cloudflare Workers AI fallback; never call a provider directly from a feature, and never use a free tier whose terms allow training on prompts.
-- **Always follow the official Next.js documentation for the installed version** (nextjs.org/docs, and any docs bundled with the installed `next` package). Do not rely on memory of older Next.js versions (e.g. `middleware.ts` is now `proxy.ts`; `pages/` router patterns do not apply).
-- React: official react.dev docs. Use the installed skills `react-best-practices`, `composition-patterns`, `web-design-guidelines`, `frontend-design` for UI work.
+- **Always follow the official Next.js documentation for the installed version**: read the bundled docs in `node_modules/next/dist/docs/` before writing Next.js code (`next dev` keeps a managed block in `AGENTS.md` pointing there; commit that file when it changes). Do not rely on memory of older Next.js versions (e.g. `middleware.ts` is now `proxy.ts`; `pages/` router patterns do not apply).
+- React: official react.dev docs.
 
 ## Commands
 
@@ -59,16 +61,29 @@ Admission Architect is a study-abroad platform for students worldwide (legal ent
 
 Before installing a new npm package with install scripts, a skill, a plugin, an MCP server or code copied from a repo, scan it with NVIDIA SkillSpector (`skillspector scan <path-or-url> --recursive --no-llm`), review real HIGH/CRITICAL findings, and get approval. Prefer well-maintained packages; keep the lockfile committed.
 
-## Review and security skills to use
+## Project skills (installed in `.claude/skills/`, pinned in `skills-lock.json`)
 
-- Before opening a PR: `differential-review` (Trail of Bits) on the diff, and `spec-to-code-compliance` against the relevant SRD section.
-- Weekly / before release: `static-analysis` (Semgrep, CodeQL), `supply-chain-risk-auditor` on dependencies, `sharp-edges` on config and auth code.
+Use the right skill for each step. All were scanned with SkillSpector before being added. Full list and reasons: `docs/TEAM_SETUP_GUIDE.md`.
+
+- Planning: `grill-me` (clarify a vague task), `writing-plans`, `executing-plans`
+- Building UI: `frontend-design`, `vercel-react-best-practices`, `vercel-composition-patterns`, `web-design-guidelines`
+- Next.js: `next-dev-loop` (verify every change in the running app), `next-cache-components-optimizer`, `next-bundle-optimizer`
+- Database (backend developer): `mongodb-schema-design`, `mongodb-connection`, `mongodb-query-optimizer`, `mongodb-search-and-ai`
+- Quality: `test-driven-development`, `systematic-debugging`, `webapp-testing`, `playwright-best-practices`, `verification-before-completion`
+- Finishing: `requesting-code-review`, `receiving-code-review`, `finishing-a-development-branch`
+- Security gate: `skillspector-security-gate` before adding any third-party skill, plugin, MCP server or package with install scripts
+
+Security plugins (Trail of Bits, enabled in `.claude/settings.json` after you trust the folder):
+- Before opening a PR: `differential-review` on the diff, and `spec-to-code-compliance` against the relevant SRD section.
+- Weekly / before release: `static-analysis` (Semgrep, CodeQL), `supply-chain-risk-auditor`, `insecure-defaults`, `sharp-edges` on config and auth code.
 - Use `property-based-testing` for scoring, pricing, slot generation and limits.
+
+Do not add, update or remove project skills without SkillSpector review and approval.
 
 ## How to work on a task
 
-1. Read the SRD requirement(s) and the Style Guide section for the feature folder.
-2. Plan briefly, then implement in the feature folder; keep routes thin.
+1. Read the SRD requirement(s) and the Style Guide section for the feature folder. Create the branch first.
+2. Write a short plan (`writing-plans`) and wait for the developer's OK, then implement in the feature folder; keep routes thin.
 3. Write unit tests for logic and an integration test for the acceptance test; add a parallel test for any limit.
-4. Run lint, typecheck and tests. Fix all failures.
-5. Summarise what changed, which requirement IDs are covered, and anything left [TBC].
+4. Run lint, typecheck and tests, and verify in the running app (`next-dev-loop`). Fix all failures.
+5. Summarise what changed, which requirement IDs are covered, and anything left [TBC]. Commit, but never push or merge without the developer's approval.
