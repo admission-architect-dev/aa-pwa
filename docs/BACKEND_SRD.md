@@ -6,17 +6,18 @@
 
 Progressive Web App (PWA): backend workflows, functional and non-functional requirements, security controls, validation and verification
 
-| **Item**           | **Detail**                                                                                                                                                              |
-|--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Product            | Admission Architect PWA (theadmissionarchitect.com)                                                                                                                     |
-| Legal entity       | Uniserv Admission Networks (SMC-Private) Limited, Lahore                                                                                                                |
-| Document owner     | Haider (Founder)                                                                                                                                                        |
-| Audience           | Backend engineers, frontend engineers, QA, AI engineer, DevOps                                                                                                          |
-| Version / Date     | v1.2, 17 November 2026 (v1.1 and v1.0: 17 and 11 November 2026)                                                                                                         |
-| Status             | For team review. Items marked \[TBC\] await business confirmation.                                                                                                      |
-| Changes in v1.2    | Database changed to MongoDB only (Atlas), with MongoDB integrity and security rules (2.4)                                                                               |
-| Changes in v1.1    | Next.js 16 architecture and security rules; Live Interactive Lab (4.19); Psychometric test (4.20); Cost and Abuse Controls (5.10); migration from the existing app (13) |
-| Companion document | Frontend Engineering Style & Architecture Guide v1.0                                                                                                                    |
+| **Item**           | **Detail**                                                                                                                                                                                                                                                                                                |
+|--------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Product            | Admission Architect PWA (theadmissionarchitect.com)                                                                                                                                                                                                                                                       |
+| Legal entity       | Uniserv Admission Networks (SMC-Private) Limited, Lahore                                                                                                                                                                                                                                                  |
+| Document owner     | Haider (Founder)                                                                                                                                                                                                                                                                                          |
+| Audience           | Backend engineers, frontend engineers, QA, AI engineer, DevOps                                                                                                                                                                                                                                            |
+| Version / Date     | v1.3, 17 November 2026                                                                                                                                                                                                                                                                                    |
+| Status             | For team review. Items marked \[TBC\] await business confirmation.                                                                                                                                                                                                                                        |
+| Changes in v1.3    | Role dashboards (4.17a), user guides and in-app help (4.17b), automatic document naming (DOC-09); document catalogue extended (DOC-07, DOC-08): personal statement, other English tests, photo, TB certificate, sponsor documents, offer letters, deposit receipts, visa refusals, internship submissions |
+| Changes in v1.2    | Database changed to MongoDB only (Atlas), with MongoDB integrity and security rules (2.4)                                                                                                                                                                                                                 |
+| Changes in v1.1    | Next.js 16 architecture and security rules; Live Interactive Lab (4.19); Psychometric test (4.20); Cost and Abuse Controls (5.10); migration from the existing app (13)                                                                                                                                   |
+| Companion document | Frontend Engineering Style & Architecture Guide v1.0                                                                                                                                                                                                                                                      |
 
 **Contents**
 
@@ -126,6 +127,8 @@ The backend is organised into the following modules. In the Next.js repo each mo
 | Notifications           | NOTIF    | Email, web push, in-app notifications, preferences                                               |
 | Content                 | CMS      | Insights and guides, FAQs, announcements                                                         |
 | Admin & Reporting       | ADM      | Back office, reports, configuration                                                              |
+| Dashboards              | DASH     | Role-based home screens (Section 4.17a)                                                          |
+| Help & Guides           | HELP     | PDF user guides with screenshots and in-app help (Section 4.17b)                                 |
 | Audit                   | AUD      | Immutable record of sensitive actions                                                            |
 | Psychometrics           | PSY      | RIASEC career-interest test and report (ported from the existing app)                            |
 | Live Interactive Lab    | LAB      | Interactive internship lectures: shared code editor, instructor hand-over, code runs, attendance |
@@ -1358,7 +1361,7 @@ Replaces the Notion Command Center described on the website with a built-in trac
 <td><p><strong>APP-02</strong></p>
 <p>Must</p></td>
 <td>Per-application document checklist (transcripts, SOP, two recommendations, CV, passport copy, English test report).</td>
-<td>Checklist templates per destination and level, configurable; each item links to a Document Vault file and has a status (missing, uploaded, approved by counsellor).</td>
+<td>Checklist templates per destination and level, configurable, drawn from the document catalogue (DOC-07); each item links to a Document Vault file and has a status (missing, uploaded, approved by counsellor).</td>
 <td>Approve an item as counsellor; student sees approved; student cannot approve.</td>
 </tr>
 <tr class="odd">
@@ -1438,8 +1441,62 @@ Replaces the Notion Command Center described on the website with a built-in trac
 <td>Default 500 MB per student [TBC].</td>
 <td>Exceed quota: 413 QUOTA_EXCEEDED.</td>
 </tr>
+<tr class="odd">
+<td><p><strong>DOC-07</strong></p>
+<p>Must</p></td>
+<td>Document catalogue (types below) stored as configuration; admins can add types without a code release.</td>
+<td>Each type has: id, title, section, sensitivity (standard / high), required-by rules (destination, level, route), allowed file types, max size, and whether a counsellor must approve it.</td>
+<td>Change a UK Masters profile to a US Bachelors profile: the checklist updates (e.g. CAS replaced by I-20).</td>
+</tr>
+<tr class="even">
+<td><p><strong>DOC-08</strong></p>
+<p>Must</p></td>
+<td>High-sensitivity documents (passport, national ID, bank statements, sponsor income proof, birth certificate, TB certificate, visa refusals) get stricter handling.</td>
+<td>Visible only to the student, their assigned counsellor and admins; every view logged; never sent by email as attachments; excluded from AI processing unless the student explicitly consents.</td>
+<td>Unassigned counsellor requests a passport file: 404. Each authorised view appears in the audit log.</td>
+</tr>
+<tr class="odd">
+<td><p><strong>DOC-09</strong></p>
+<p>Must</p></td>
+<td>Automatic file naming: whatever the student's file is called (e.g. "scanned 001.pdf"), the system names it by document type and student name, e.g. "Passport - Ali Khan.pdf", "Academic Recommendation 2 - Ali Khan.pdf", "Bank Statement - Ali Khan - v2.pdf".</td>
+<td>Name built on the server from a template per document type: {Document type}[ {n}] - {Student full name}[ - v{version}].{ext}. Sanitised (letters, numbers, spaces, hyphens; max 120 characters); extension from the detected file type, not the uploaded name. Original filename kept in metadata. The storage key stays a random ID (DOC-01), so names never appear in storage paths. Downloads use this name; counsellors can download a student's approved documents as one ZIP with the same names.</td>
+<td>Upload "scanned 001.jpg" to the Passport slot for Ali Khan: it shows and downloads as "Passport - Ali Khan.jpg"; the storage path contains no name; a second upload is named "- v2".</td>
+</tr>
 </tbody>
 </table>
+
+### Document catalogue
+
+Starts from the 16 types in the existing app, plus the representation form (signed online) and new types added in v1.3. "Required" depends on destination, level and route; the defaults below are a starting point \[TBC\].
+
+| **Section**       | **Document type**                                   | **Default rule**                                         | **Sensitivity** |
+|-------------------|-----------------------------------------------------|----------------------------------------------------------|-----------------|
+| Identification    | Passport                                            | Required                                                 | High            |
+| Identification    | National ID                                         | Required                                                 | High            |
+| Identification    | National address (proof of address)                 | Required                                                 | High            |
+| Identification    | Passport-size photograph (new)                      | Required for visa stage                                  | Standard        |
+| Identification    | Birth certificate                                   | Visa stage, where required                               | High            |
+| Academic          | Academic documents (transcripts, certificates)      | Required                                                 | Standard        |
+| Academic          | Predicted grades                                    | Required if still studying                               | Standard        |
+| Academic          | College documents                                   | Where applicable                                         | Standard        |
+| Academic          | Academic recommendation letters (1 or 2)            | Required                                                 | Standard        |
+| Academic          | Personal statement / SOP (new)                      | Required                                                 | Standard        |
+| English and tests | IELTS report                                        | One English test required unless waived                  | Standard        |
+| English and tests | TOEFL / PTE / Duolingo report (new)                 | Alternative to IELTS                                     | Standard        |
+| English and tests | GRE / GMAT / SAT / LNAT / UCAT report               | Optional; required by some programmes                    | Standard        |
+| Professional      | CV                                                  | Required                                                 | Standard        |
+| Professional      | Experience letters                                  | Optional                                                 | Standard        |
+| Professional      | Professional recommendation letters                 | Optional                                                 | Standard        |
+| Offers            | University offer letters (new)                      | Uploaded as offers arrive                                | Standard        |
+| Offers            | Tuition deposit / fee payment receipts (new)        | After accepting an offer                                 | Standard        |
+| Visa              | CAS (UK) / I-20 (US) / CoE (Australia) / equivalent | Visa stage                                               | Standard        |
+| Visa              | Bank statements                                     | Visa stage                                               | High            |
+| Visa              | Affidavit of financial support                      | If sponsored                                             | High            |
+| Visa              | Sponsor ID and income proof (new)                   | If sponsored                                             | High            |
+| Visa              | TB test certificate (new)                           | UK visa, applicants from listed countries incl. Pakistan | High            |
+| Visa              | Previous visa refusal letters (new)                 | If any                                                   | High            |
+| Signed online     | Admission Architect representation form             | Required before applications are submitted               | Standard        |
+| Internships       | Internship task submissions (new)                   | Per programme task (VINT-05)                             | Standard        |
 
 ## 4.14 Service Requests: Visa, Airport Transfer and Extra-Mile Support (SVC)
 
@@ -1654,6 +1711,104 @@ The live airport transfer form collects arrival airport (LHR, LGW, MAN, BHX, EDI
 <td>Exports containing personal data are logged and watermarked with the exporter's ID.</td>
 <td>Max 10,000 rows per export; larger exports require Super Admin.</td>
 <td>Export as Admin; audit entry created; file contains exporter ID.</td>
+</tr>
+</tbody>
+</table>
+
+## 4.17a Role Dashboards (DASH)
+
+One app shell; the menu, home screen and data change with the user's role. A person can hold more than one role (e.g. counsellor and instructor) and switch between dashboards. Every widget reads data through the same permission-checked server functions as the rest of the app.
+
+| **Dashboard**      | **Who**                                | **Main content**                                                                                                                              | **Build phase**            |
+|--------------------|----------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|----------------------------|
+| Student            | Students                               | Next steps and deadlines, document checklist, applications, upcoming sessions, mock test scores, internship progress, AI assistant            | Phase 1                    |
+| Counsellor         | Admission counsellors and mentors      | Assigned students only, new leads with 24-hour timer, today's sessions, documents awaiting approval, application deadlines, inactive students | Phase 1                    |
+| Admin (operations) | Day-to-day team                        | All leads, bookings, payments and refunds (within limit), service requests, partner and programme approvals, content and question bank        | Phase 1                    |
+| Super Admin        | Founder and at most one technical lead | Everything in Admin plus roles and access, prices and coupons, settings, AI spend and kill switch, audit log, business reports                | Phase 1                    |
+| Instructor         | Internship instructors / supervisors   | Their programmes, this week's sessions, submissions to review, attendance, at-risk interns                                                    | Phase 2 (with internships) |
+| Parent             | Linked parents / guardians             | Child's progress, upcoming sessions, payments made; read-only; no private chats or notes                                                      | Later                      |
+| Partner            | Internship partner organisations       | Own programmes, applicants and submissions only                                                                                               | Later                      |
+
+<table>
+<colgroup>
+<col style="width: 10%" />
+<col style="width: 29%" />
+<col style="width: 31%" />
+<col style="width: 28%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th><strong>ID / Priority</strong></th>
+<th><strong>Requirement</strong></th>
+<th><strong>Validation &amp; Logic Rules</strong></th>
+<th><strong>Verification (Acceptance Test)</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><p><strong>DASH-01</strong></p>
+<p>Must</p></td>
+<td>Role-based dashboards as listed, served from one shell.</td>
+<td>Dashboard and menu chosen from the session's roles on the server; hidden menu items are not the security boundary (RBAC-01/02 still apply to every request).</td>
+<td>A counsellor typing an /admin URL gets 404; a user with two roles can switch and sees only the data of the active role's scope.</td>
+</tr>
+<tr class="even">
+<td><p><strong>DASH-02</strong></p>
+<p>Must</p></td>
+<td>Super Admin safeguards.</td>
+<td>MFA required; every sensitive action logged (document views, refunds, role changes, exports); daily operations done from the Admin role.</td>
+<td>Super Admin login without TOTP is refused; a passport view appears in the audit log.</td>
+</tr>
+<tr class="odd">
+<td><p><strong>DASH-03</strong></p>
+<p>Should</p></td>
+<td>Dashboard figures are pre-computed or cached per user so the home screen loads quickly.</td>
+<td>Counts and KPIs refreshed by jobs or on change; never cached across users (Section 2.4).</td>
+<td>Dashboard loads within the 5.1 performance targets with seeded data.</td>
+</tr>
+</tbody>
+</table>
+
+## 4.17b User Guides and In-App Help (HELP)
+
+Each role gets a step-by-step guide with screenshots (like the manuals universities provide for their application portals), available as a downloadable PDF and as a Help page inside the app. Short tips also appear next to confusing fields.
+
+<table>
+<colgroup>
+<col style="width: 10%" />
+<col style="width: 29%" />
+<col style="width: 31%" />
+<col style="width: 28%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th><strong>ID / Priority</strong></th>
+<th><strong>Requirement</strong></th>
+<th><strong>Validation &amp; Logic Rules</strong></th>
+<th><strong>Verification (Acceptance Test)</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><p><strong>HELP-01</strong></p>
+<p>Should</p></td>
+<td>Downloadable PDF user guide per role (Student, Counsellor, Instructor, Admin, Parent) and per key task (e.g. "How to upload your documents", "How to book a session", "How to take a mock test").</td>
+<td>Guides stored as versioned files in the CMS with the app version they match; the Help page always shows the latest; old versions archived.</td>
+<td>Student downloads the current Student guide from Help; its version matches the release notes.</td>
+</tr>
+<tr class="even">
+<td><p><strong>HELP-02</strong></p>
+<p>Should</p></td>
+<td>Screenshots in the guides are produced automatically.</td>
+<td>A script (Playwright) logs in with demo accounts on staging, walks each documented flow and captures screenshots, so guides are refreshed after each UI release instead of being redone by hand. Demo accounts use fake data only; no real student data appears in any guide.</td>
+<td>Run the script on staging: all screenshots regenerate and contain only demo data.</td>
+</tr>
+<tr class="odd">
+<td><p><strong>HELP-03</strong></p>
+<p>Should</p></td>
+<td>In-app help: "?" tips next to fields that confuse students (e.g. predicted grades, CAS, affidavit), and a first-login walkthrough per role that can be replayed from Help.</td>
+<td>Tip text managed in the CMS; walkthrough completion stored per user.</td>
+<td>New student sees the walkthrough once; can replay it from Help.</td>
 </tr>
 </tbody>
 </table>
