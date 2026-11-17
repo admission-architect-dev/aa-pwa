@@ -1,6 +1,47 @@
 # Team Setup Guide: Admission Architect PWA
 
-Version 1.0 · 17 November 2026
+Version 1.1 · 17 November 2026
+
+> ## ⚠️ STOP: READ THIS FIRST (people and Claude Code)
+>
+> **The project is not buildable yet.** The starter project contains about 58 **empty** files (for example `src/app/layout.tsx`, `src/app/globals.css`, `src/proxy.ts`) and **two home pages** (`src/app/page.tsx` and `src/app/(public)/page.tsx`) that clash. Until the **Project Foundation** task (`FOUNDATION-01`, Part 0 below) is merged into `main`, `pnpm build` fails. This is expected; it is not a setup mistake.
+>
+> **Rules until FOUNDATION-01 is merged:**
+> 1. Only **one** person, the one the team has assigned, does FOUNDATION-01.
+> 2. Everyone else finishes their setup (Parts 1 and 2) but **does not build any feature yet**, because changes on top of empty files will clash.
+> 3. When FOUNDATION-01 is merged, everyone runs **Fetch origin → Pull** in GitHub Desktop and starts features using Part 4.
+>
+> **How to tell if it is done:** `src/app/layout.tsx` is not empty, `docs/FOUNDATION_DONE.md` exists, and `pnpm build` passes on `main`.
+>
+> **Claude Code:** before any task, check those three things. If FOUNDATION-01 is not done, do not start feature work. Ask the developer: "Are you the person assigned to FOUNDATION-01?" If yes, follow Part 0. If no, finish setup only and tell them to wait for the foundation to be merged.
+
+---
+
+## Part 0: Project Foundation (FOUNDATION-01), done once by one assigned person
+
+**Goal:** turn the empty starter into a clean, buildable base that everyone builds on. No product features in this task.
+
+Paste this into Claude Code (in the `aa-pwa` folder, on an up-to-date `main`):
+
+```text
+Do task FOUNDATION-01 from docs/TEAM_SETUP_GUIDE.md Part 0. Follow CLAUDE.md and the Frontend Style Guide.
+Create branch chore/FOUNDATION-01 first. Use writing-plans and show me the plan before changing files.
+
+Scope:
+1. Read the bundled Next.js docs (node_modules/next/dist/docs/) for the installed version before writing code.
+2. Remove the duplicate home page: keep src/app/(public)/page.tsx, delete src/app/page.tsx.
+3. Fill every empty file with a minimal, correct placeholder: root layout (html/body, metadata, globals.css import), globals.css (Tailwind import and design tokens), loading.tsx, error.tsx (client boundary with reset), not-found.tsx, proxy.ts (no auth logic, convenience only), each route page as a simple titled placeholder, and route-group layouts where the Style Guide calls for them. Remove empty files that have no purpose and say which ones.
+4. Add src/config/env.ts that validates environment variables with Zod on the server (never NEXT_PUBLIC_ for secrets), and a .env.example listing every variable with a comment and no real values (MONGODB_URI, auth secret, Groq key, etc.).
+5. Add scripts: typecheck (tsc --noEmit), test (Vitest) with one sample test, and keep lint and build working.
+6. Add a basic Web App Manifest and icons placeholders so the PWA shell is valid (no service worker logic yet).
+7. Run pnpm lint, typecheck, test and build until all pass. Verify the home page with next-dev-loop if available.
+8. Create docs/FOUNDATION_DONE.md with the date, what was set up, and the commands that pass.
+9. Commit with messages starting "FOUNDATION-01:". Do not push. Summarise what changed.
+```
+
+Then: review the summary, run `pnpm dev` and open http://localhost:3000, push the branch in GitHub Desktop, open a pull request, have one teammate review it, merge, and tell the team to Fetch → Pull.
+
+---
 
 This guide gets a team member from zero to building features with Claude Code. Part 1 is done by you (a person). Part 2 is a message you paste into Claude Code so it checks and finishes the setup for you. Part 3 lists the project skills and why each was chosen. Part 4 is the daily way of working.
 
@@ -31,7 +72,7 @@ Set up my machine for this project. Follow CLAUDE.md and docs/TEAM_SETUP_GUIDE.m
 5. Install NVIDIA SkillSpector if it is missing: install `uv` (https://docs.astral.sh/uv/) after asking me, then `uv tool install git+https://github.com/NVIDIA/skillspector.git`, then `skillspector --version`.
 6. Optional, for the next-dev-loop skill: install agent-browser with `npm i -g agent-browser@latest` then `agent-browser install`. Ask me first.
 7. Create `.env.local` from `.env.example` if it exists. Never print or commit secrets; I will paste values myself.
-8. Run `pnpm lint` and `pnpm build` and report the results.
+8. Check whether FOUNDATION-01 is done (see the STOP box at the top of docs/TEAM_SETUP_GUIDE.md). If it is done, run `pnpm lint` and `pnpm build` and report the results. If it is not done, do NOT try to fix build errors; just tell me the foundation is pending.
 Finish with a short checklist of what is done and what I still need to do.
 ```
 
@@ -135,7 +176,7 @@ Claude Code reads `CLAUDE.md` automatically, but it does not start building on i
 
 ### The 8 steps for every task
 
-1. **Update:** in GitHub Desktop click Fetch origin → Pull.
+1. **Update:** in GitHub Desktop click Fetch origin → Pull. Only start once FOUNDATION-01 is merged (see the STOP box at the top).
 2. **Pick one requirement** (or a small group) from the SRD, e.g. `AUTH-01`.
 3. **Ask for a plan first** (prompt A below). Read it. Correct anything wrong.
 4. **Let Claude build it** (prompt B). It works on a new branch, writes tests, and verifies in the running app.
