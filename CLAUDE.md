@@ -10,6 +10,7 @@ Admission Architect is a study-abroad platform for students worldwide (legal ent
 
 - `docs/BACKEND_SRD.md` — **Backend Software Requirements Document v1.2**. Every feature has requirement IDs (e.g. `AUTH-03`, `MOCK-07`, `LAB-05`, `GUARD-04`) with validation rules and an acceptance test. Build to these. If a requirement is unclear or conflicts with the code, stop and ask; do not invent behaviour.
 - `docs/Admission_Architect_Frontend_Style_Guide.docx` — folder structure, feature-first modules, thin routes, server-by-default. Follow it for every file you create.
+- `docs/DATABASE_AND_LIVE_LECTURES_PLAN.md` — database setup stages (MongoDB Atlas free M0 for build/test, paid tier before real student data) and the live-lectures design. **The live lectures / interactive lab (SRD 4.19, LAB-01 to LAB-09) is plan only: do not build it until it is approved.**
 - Items marked **[TBC]** in the SRD are business decisions: implement them as configurable settings, never hard-coded values.
 
 ## Framework rule
