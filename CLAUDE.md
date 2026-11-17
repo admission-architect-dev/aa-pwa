@@ -4,6 +4,10 @@
 
 Read this file fully before every task. It applies to everyone working in this repo (developers and AI assistants).
 
+> **⚠️ FIRST CHECK, EVERY SESSION: is the Project Foundation (FOUNDATION-01) merged?**
+> It is done only if `src/app/layout.tsx` is not empty, `docs/FOUNDATION_DONE.md` exists, and `pnpm build` passes on `main`.
+> If it is NOT done: do not start any feature work and do not try to "fix" build errors from the empty starter files. Ask the developer whether they are the person assigned to FOUNDATION-01. If yes, follow `docs/TEAM_SETUP_GUIDE.md` Part 0. If no, help only with setup (Parts 1 and 2) and tell them to wait until the foundation is merged, then Fetch → Pull.
+
 ## What we are building
 
 Admission Architect is a study-abroad platform for students worldwide (legal entity: Uniserv Admission Networks (SMC-Private) Limited, Lahore). This repo is the **Next.js Progressive Web App** that replaces the earlier Flutter/Firebase final-year-project app. Modules: auth with guardian consent for under-18s, profiles, leads, mentor bookings, payments and entitlements, university finder, cost calculator, mock tests (IELTS, GRE, GMAT, SAT, LNAT, UCAT), IELTS Speaking AI, AI knowledge base and support assistant, virtual internships with a live interactive coding lab, application tracker, document vault, service requests, notifications, CMS, admin, audit, psychometric (RIASEC) test.
