@@ -1,0 +1,73 @@
+# Admission Architect PWA — project instructions for Claude Code
+
+Read this file fully before every task. It applies to everyone working in this repo (developers and AI assistants).
+
+## What we are building
+
+Admission Architect is a study-abroad platform for students worldwide (legal entity: Uniserv Admission Networks (SMC-Private) Limited, Lahore). This repo is the **Next.js Progressive Web App** that replaces the earlier Flutter/Firebase final-year-project app. Modules: auth with guardian consent for under-18s, profiles, leads, mentor bookings, payments and entitlements, university finder, cost calculator, mock tests (IELTS, GRE, GMAT, SAT, LNAT, UCAT), IELTS Speaking AI, AI knowledge base and support assistant, virtual internships with a live interactive coding lab, application tracker, document vault, service requests, notifications, CMS, admin, audit, psychometric (RIASEC) test.
+
+## Source documents (single source of truth)
+
+- `docs/BACKEND_SRD.md` — **Backend Software Requirements Document v1.2**. Every feature has requirement IDs (e.g. `AUTH-03`, `MOCK-07`, `LAB-05`, `GUARD-04`) with validation rules and an acceptance test. Build to these. If a requirement is unclear or conflicts with the code, stop and ask; do not invent behaviour.
+- `docs/Admission_Architect_Frontend_Style_Guide.docx` — folder structure, feature-first modules, thin routes, server-by-default. Follow it for every file you create.
+- Items marked **[TBC]** in the SRD are business decisions: implement them as configurable settings, never hard-coded values.
+
+## Framework rule
+
+- Next.js 16 App Router, React 19, TypeScript strict, Tailwind CSS 4, pnpm. Check `package.json` for exact versions.
+- **Database: MongoDB only** (MongoDB Atlas) with Mongoose strict schemas. Follow SRD 2.4 "MongoDB integrity and security rules": unique indexes or atomic conditional updates for every limit, transactions for multi-step money changes, sanitised filters (no NoSQL injection), least-privilege DB users. Background jobs use Agenda (MongoDB-backed) in a separate worker. Vector search: Atlas Vector Search.
+- **AI providers** only through the AI gateway in `src/lib/ai/` (server-only): Groq free tier primary, Cloudflare Workers AI fallback; never call a provider directly from a feature, and never use a free tier whose terms allow training on prompts.
+- **Always follow the official Next.js documentation for the installed version** (nextjs.org/docs, and any docs bundled with the installed `next` package). Do not rely on memory of older Next.js versions (e.g. `middleware.ts` is now `proxy.ts`; `pages/` router patterns do not apply).
+- React: official react.dev docs. Use the installed skills `react-best-practices`, `composition-patterns`, `web-design-guidelines`, `frontend-design` for UI work.
+
+## Commands
+
+- `pnpm install` · `pnpm dev` · `pnpm build` · `pnpm lint`
+- Add test and typecheck scripts (`pnpm test`, `pnpm typecheck`) in the first setup task and run them before every commit.
+
+## Non-negotiable security rules (SRD Section 2.4 and 5.10)
+
+1. **Never trust the client.** Prices, scores, timers, entitlements, roles and IDs are decided on the server.
+2. **No secrets in the browser.** Never put a secret in a `NEXT_PUBLIC_` variable or a Client Component. Files that touch the database, secrets or third-party APIs start with `import 'server-only'`.
+3. **Data Access Layer.** All DB access goes through `src/features/<module>/server/` functions that verify the session, check permission and ownership, and return a minimal DTO. Pages, Server Actions and Route Handlers never query the DB directly.
+4. **Every Server Action is a public endpoint**: validate input with Zod and re-check auth inside it.
+5. **`proxy.ts` is convenience only**, never the only access check.
+6. **Never cache user-specific data** in shared caches (`cacheComponents` is on).
+7. Answer keys, internal notes, partner/commission data and tokens never reach the client.
+8. Webhooks: verify signature on the raw body before parsing; hand heavy work to the worker.
+9. Every paid outbound call (AI, speech, SMS, email) reserves quota first, has server-locked model/token limits, capped retries, and respects the kill switch.
+10. Student code in the live lab never runs on our servers (browser sandbox or isolated execution service only).
+11. MongoDB queries are always scoped by the caller and built from Zod-validated values only.
+12. Money as integer minor units + currency; IDs exposed to clients are UUIDs; errors use the standard error body.
+
+## Product rules
+
+- Student-facing outputs never show pathway providers, internal routing, commission, partner tiers, POC/portal details, or notes on where information was verified.
+- University tuition fees come from the university's own programme page (or official fees page) and store the source URL and verified date (staff-only fields).
+- Mock and AI scores are always labelled as estimates, never official scores.
+- AI answers are grounded in approved knowledge-base sources with citations; no admission or visa guarantees.
+
+## Git workflow
+
+- Never commit to `main`. One branch per requirement or small group: `feature/AUTH-01-register`, `fix/BOOK-02-double-booking`.
+- Commit messages start with the requirement ID: `AUTH-01: email registration with validation`.
+- Open a pull request; it needs one human approval. Changes to auth, payments, scoring, certificates, permissions or the lab sandbox need two.
+- A requirement is done only when its SRD acceptance test passes (Definition of Done, SRD 10.2).
+
+## Before adding any third-party code
+
+Before installing a new npm package with install scripts, a skill, a plugin, an MCP server or code copied from a repo, scan it with NVIDIA SkillSpector (`skillspector scan <path-or-url> --recursive --no-llm`), review real HIGH/CRITICAL findings, and get approval. Prefer well-maintained packages; keep the lockfile committed.
+
+## Review and security skills to use
+
+- Before opening a PR: `differential-review` (Trail of Bits) on the diff, and `spec-to-code-compliance` against the relevant SRD section.
+- Weekly / before release: `static-analysis` (Semgrep, CodeQL), `supply-chain-risk-auditor` on dependencies, `sharp-edges` on config and auth code.
+- Use `property-based-testing` for scoring, pricing, slot generation and limits.
+
+## How to work on a task
+
+1. Read the SRD requirement(s) and the Style Guide section for the feature folder.
+2. Plan briefly, then implement in the feature folder; keep routes thin.
+3. Write unit tests for logic and an integration test for the acceptance test; add a parallel test for any limit.
+4. Run lint, typecheck and tests. Fix all failures.
+5. Summarise what changed, which requirement IDs are covered, and anything left [TBC].
