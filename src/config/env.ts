@@ -1,0 +1,109 @@
+import "server-only";
+
+import { z } from "zod";
+
+/**
+ * Server environment, validated with Zod (SRD 2.4). Server-only: secrets never
+ * reach the browser. In development and test everything is optional so a fresh
+ * clone runs without a .env.local; staging and production must set every secret.
+ *
+ * APP_ENV is separate from NODE_ENV because Next.js only sets NODE_ENV to
+ * development/production/test, and staging runs production builds.
+ */
+const optionalValue = z.string().trim().min(1).optional();
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    APP_ENV: z.enum(["development", "test", "staging", "production"]).optional(),
+    /** Public base URL for links in emails and metadata. Never taken from the request Host header. */
+    APP_URL: z.string().trim().pipe(z.url({ protocol: /^https?$/ })).default("http://localhost:3000"),
+    /** MongoDB Atlas connection link (SRD 2.1). aa_dev / aa_test databases, never the production cluster. */
+    MONGODB_URI: z
+      .string()
+      .trim()
+      .refine((value) => /^mongodb(\+srv)?:\/\//.test(value), "Must be a mongodb:// or mongodb+srv:// URI")
+      .optional(),
+    /** Secret for the auth library (Better Auth or Auth.js: open decision #12). At least 32 characters. */
+    AUTH_SECRET: z.string().trim().min(32, "Use at least 32 random characters").optional(),
+    /** Groq API key for the AI gateway (src/lib/ai, server-only). */
+    GROQ_API_KEY: optionalValue,
+    /** Cloudflare Turnstile CAPTCHA: secret (server) and site key (public, shown in forms). */
+    TURNSTILE_SECRET_KEY: optionalValue,
+    NEXT_PUBLIC_TURNSTILE_SITE_KEY: optionalValue,
+  })
+  .transform((env) => ({ ...env, APP_ENV: env.APP_ENV ?? env.NODE_ENV }));
+
+/** Required outside development and test. */
+const REQUIRED_OUTSIDE_LOCAL = [
+  "MONGODB_URI",
+  "AUTH_SECRET",
+  "GROQ_API_KEY",
+  "TURNSTILE_SECRET_KEY",
+  "NEXT_PUBLIC_TURNSTILE_SITE_KEY",
+] as const;
+
+/** Public variables whose names look secret-like but are meant for the browser. */
+const PUBLIC_ALLOWLIST = new Set(["NEXT_PUBLIC_TURNSTILE_SITE_KEY"]);
+const SECRET_NAME = /KEY|SECRET|TOKEN|PASSWORD/i;
+
+export type AppEnv = "development" | "test" | "staging" | "production";
+
+export type AppEnvConfig = {
+  appEnv: AppEnv;
+  /** Without a trailing slash. */
+  appUrl: string;
+  mongodbUri: string | null;
+  authSecret: string | null;
+  groqApiKey: string | null;
+  turnstileSecretKey: string | null;
+  turnstileSiteKey: string | null;
+};
+
+function fail(problems: string[]): never {
+  throw new Error(`Invalid environment configuration:\n${problems.map((problem) => `  - ${problem}`).join("\n")}`);
+}
+
+/**
+ * Parses and checks environment variables. Throws a readable list of problems
+ * that names the variables but never echoes their values.
+ */
+export function loadEnv(source: Record<string, string | undefined>): AppEnvConfig {
+  const leaked = Object.keys(source).filter(
+    (name) => name.startsWith("NEXT_PUBLIC_") && SECRET_NAME.test(name) && !PUBLIC_ALLOWLIST.has(name),
+  );
+  if (leaked.length > 0) {
+    fail(leaked.map((name) => `${name}: secrets must not use the NEXT_PUBLIC_ prefix (it is sent to every browser)`));
+  }
+
+  const parsed = envSchema.safeParse(source);
+  if (!parsed.success) fail(parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`));
+  const env = parsed.data;
+
+  const isLocal = env.APP_ENV === "development" || env.APP_ENV === "test";
+  if (!isLocal) {
+    const problems: string[] = REQUIRED_OUTSIDE_LOCAL.filter((key) => !env[key]).map(
+      (key) => `${key}: required in staging and production`,
+    );
+    if (!env.APP_URL.startsWith("https://")) problems.push("APP_URL: must be https in staging and production");
+    if (problems.length > 0) fail(problems);
+  }
+
+  return {
+    appEnv: env.APP_ENV,
+    appUrl: env.APP_URL.replace(/\/+$/, ""),
+    mongodbUri: env.MONGODB_URI ?? null,
+    authSecret: env.AUTH_SECRET ?? null,
+    groqApiKey: env.GROQ_API_KEY ?? null,
+    turnstileSecretKey: env.TURNSTILE_SECRET_KEY ?? null,
+    turnstileSiteKey: env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null,
+  };
+}
+
+let cached: AppEnvConfig | null = null;
+
+/** The process environment, validated on first use. */
+export function getEnv(): AppEnvConfig {
+  cached ??= loadEnv(process.env);
+  return cached;
+}
