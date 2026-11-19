@@ -3,10 +3,10 @@ import "server-only";
 import { cookies, headers } from "next/headers";
 import type { z } from "zod";
 
-import type { ErrorBody } from "@/lib/errors/app-error";
+import { type ErrorBody, toErrorBody } from "@/lib/errors/app-error";
 import type { CookieJar } from "@/lib/http/cookie-jar";
-import { requestMetaFromHeaders } from "@/lib/http/request-meta";
-import { getServerDeps } from "@/lib/server-deps";
+import { requestMetaFromHeaders, resolveRequestId } from "@/lib/http/request-meta";
+import { getServerDeps, type ServerDeps } from "@/lib/server-deps";
 
 import { type GuardDefinition, markGuarded, runGuarded } from "./guard";
 import { deferAfterResponse } from "./defer";
@@ -43,7 +43,13 @@ export function defineAction<TSchema extends z.ZodType, TResult>(
   const action = async (input: LooseInput<z.input<TSchema>>): Promise<ActionResult<TResult>> => {
     const requestHeaders = await headers();
     const cookieStore = await cookies();
-    const deps = getServerDeps();
+    let deps: ServerDeps;
+    try {
+      deps = getServerDeps();
+    } catch (error) {
+      // Misconfigured server: the standard body, with details in the server log only.
+      return { ok: false, error: toErrorBody(error, resolveRequestId(requestHeaders)).body.error };
+    }
     const meta = requestMetaFromHeaders(requestHeaders, deps.env.trustProxyHops);
     const jar: CookieJar = {
       get: (name) => cookieStore.get(name)?.value,

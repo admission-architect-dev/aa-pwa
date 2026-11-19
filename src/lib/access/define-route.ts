@@ -5,8 +5,8 @@ import type { z } from "zod";
 
 import { AppError, toErrorBody } from "@/lib/errors/app-error";
 import { parseCookieHeader } from "@/lib/http/cookie-jar";
-import { requestMetaFromHeaders } from "@/lib/http/request-meta";
-import { getServerDeps } from "@/lib/server-deps";
+import { requestMetaFromHeaders, resolveRequestId } from "@/lib/http/request-meta";
+import { getServerDeps, type ServerDeps } from "@/lib/server-deps";
 
 import { deferAfterResponse } from "./defer";
 import { prepareDatabase } from "./prepare-database";
@@ -32,7 +32,16 @@ export function defineRoute<TSchema extends z.ZodType, TResult>(
   const handler = async (request: Request): Promise<Response> => {
     // Guarded routes always run per request: never prerender them at build time.
     await connection();
-    const deps = getServerDeps();
+    let deps: ServerDeps;
+    try {
+      deps = getServerDeps();
+    } catch (error) {
+      // Misconfigured server (e.g. production without its secrets): answer with
+      // the standard body; the exact problem is in the server log only.
+      const requestId = resolveRequestId(request.headers);
+      const { status, body } = toErrorBody(error, requestId);
+      return Response.json(body, { status, headers: { "X-Request-Id": requestId, "Cache-Control": "no-store" } });
+    }
     const meta = requestMetaFromHeaders(request.headers, deps.env.trustProxyHops);
     const baseHeaders = { "X-Request-Id": meta.requestId, "Cache-Control": "no-store" };
 
