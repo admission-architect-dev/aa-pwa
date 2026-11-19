@@ -10,6 +10,7 @@ const productionSecrets = {
   GROQ_API_KEY: "gsk_test",
   TURNSTILE_SECRET_KEY: "turnstile-secret",
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: "turnstile-site-key",
+  TRUST_PROXY_HOPS: "1",
 };
 
 describe("loadEnv (SRD 2.4: secrets server-only, validated with Zod)", () => {
@@ -19,6 +20,7 @@ describe("loadEnv (SRD 2.4: secrets server-only, validated with Zod)", () => {
     expect(env.appUrl).toBe("http://localhost:3000");
     expect(env.mongodbUri).toBeNull();
     expect(env.authSecret).toBeNull();
+    expect(env.trustProxyHops).toBe(0);
   });
 
   it("accepts a complete production configuration", () => {
@@ -32,6 +34,12 @@ describe("loadEnv (SRD 2.4: secrets server-only, validated with Zod)", () => {
     expect(() => loadEnv({ ...productionSecrets, NODE_ENV: "production", APP_ENV: "staging", AUTH_SECRET: undefined })).toThrow(
       /AUTH_SECRET/,
     );
+  });
+
+  it("requires TRUST_PROXY_HOPS of at least 1 in staging and production (otherwise everyone shares one rate limit)", () => {
+    expect(() => loadEnv({ ...productionSecrets, TRUST_PROXY_HOPS: undefined })).toThrow(/TRUST_PROXY_HOPS/);
+    expect(() => loadEnv({ ...productionSecrets, TRUST_PROXY_HOPS: "0" })).toThrow(/TRUST_PROXY_HOPS/);
+    expect(loadEnv(productionSecrets).trustProxyHops).toBe(1);
   });
 
   it("requires https for APP_URL outside development", () => {

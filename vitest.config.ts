@@ -14,5 +14,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.{ts,tsx}", "tests/**/*.test.ts"],
+    // Integration tests each start an in-memory MongoDB; run files one at a time.
+    fileParallelism: false,
+    testTimeout: 60_000,
+    hookTimeout: 300_000,
   },
 });

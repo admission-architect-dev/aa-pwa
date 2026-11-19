@@ -1,0 +1,35 @@
+import type { Permission } from "./permissions";
+
+/**
+ * SRD 3.1 roles. "Guest" means not signed in, so it has no entry.
+ * Super Admin is Haider and the named technical lead only (MFA mandatory, RBAC-04).
+ */
+export const ROLES = ["student", "parent", "mentor", "partner", "content_editor", "admin", "super_admin"] as const;
+
+export type Role = (typeof ROLES)[number];
+
+/** Roles that can't finish signing in without an authenticator code (RBAC-04). */
+export const MFA_REQUIRED_ROLES: ReadonlySet<Role> = new Set<Role>(["admin", "super_admin"]);
+
+/**
+ * What each role may do. Permissions grow here as modules are built; the
+ * ownership scope ("own", "assigned students", "own organisation", "all") is
+ * enforced in each feature's server code (RBAC-02).
+ */
+const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
+  student: [],
+  parent: [],
+  mentor: ["lead:read", "lead:update"],
+  partner: [],
+  content_editor: ["content:manage"],
+  admin: ["lead:read", "lead:update", "content:manage", "user:read", "audit:read"],
+  super_admin: ["lead:read", "lead:update", "content:manage", "cost-rates:manage", "user:read", "audit:read", "role:assign"],
+};
+
+export function permissionsFor(role: Role): ReadonlySet<Permission> {
+  return new Set<Permission>(ROLE_PERMISSIONS[role]);
+}
+
+export function isRole(value: string): value is Role {
+  return (ROLES as readonly string[]).includes(value);
+}

@@ -1,0 +1,21 @@
+/**
+ * Permission keys (SRD 3.2, RBAC-01). A role grants permissions (roles.ts);
+ * an ownership rule in each feature's server code decides which records they
+ * cover (RBAC-02). Add a key when an action or route needs it; never check
+ * role names in feature code.
+ */
+export const PERMISSIONS = [
+  "lead:read",
+  "lead:update",
+  "content:manage",
+  "cost-rates:manage",
+  "user:read",
+  "audit:read",
+  "role:assign",
+] as const;
+
+export type Permission = (typeof PERMISSIONS)[number];
+
+export function isPermission(value: string): value is Permission {
+  return (PERMISSIONS as readonly string[]).includes(value);
+}

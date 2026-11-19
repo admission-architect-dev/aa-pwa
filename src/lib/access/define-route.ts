@@ -1,0 +1,126 @@
+import "server-only";
+
+import { connection } from "next/server";
+import type { z } from "zod";
+
+import { AppError, toErrorBody } from "@/lib/errors/app-error";
+import { parseCookieHeader } from "@/lib/http/cookie-jar";
+import { requestMetaFromHeaders, resolveRequestId } from "@/lib/http/request-meta";
+import { getServerDeps, type ServerDeps } from "@/lib/server-deps";
+
+import { deferAfterResponse } from "./defer";
+import { prepareDatabase } from "./prepare-database";
+import { type GuardDefinition, markGuarded, runGuarded } from "./guard";
+
+/** SRD 5.3: maximum body size 1 MB (uploads use pre-signed URLs instead). */
+const MAX_JSON_BODY_BYTES = 1024 * 1024;
+
+export type RouteDefinition<TSchema extends z.ZodType, TResult> = GuardDefinition<TSchema, TResult> & {
+  /** Where the input comes from. */
+  source: "query" | "json" | "none";
+  successStatus?: number;
+};
+
+/**
+ * Wraps a Route Handler in the shared access check and the standard error body
+ * (SRD 2.3). Only create Route Handlers for real boundary needs (health checks,
+ * scheduler jobs, webhooks); UI mutations use Server Actions.
+ */
+export function defineRoute<TSchema extends z.ZodType, TResult>(
+  definition: RouteDefinition<TSchema, TResult>,
+): (request: Request) => Promise<Response> {
+  const handler = async (request: Request): Promise<Response> => {
+    // Guarded routes always run per request: never prerender them at build time.
+    await connection();
+    let deps: ServerDeps;
+    try {
+      deps = getServerDeps();
+    } catch (error) {
+      // Misconfigured server (e.g. production without its secrets): answer with
+      // the standard body; the exact problem is in the server log only.
+      const requestId = resolveRequestId(request.headers);
+      const { status, body } = toErrorBody(error, requestId);
+      return Response.json(body, { status, headers: { "X-Request-Id": requestId, "Cache-Control": "no-store" } });
+    }
+    const meta = requestMetaFromHeaders(request.headers, deps.env.trustProxyHops);
+    const baseHeaders = { "X-Request-Id": meta.requestId, "Cache-Control": "no-store" };
+
+    let rawInput: unknown;
+    try {
+      rawInput = await readInput(request, definition.source);
+    } catch (error) {
+      const { status, body } = toErrorBody(error, meta.requestId);
+      return Response.json(body, { status, headers: baseHeaders });
+    }
+
+    const requestCookies = parseCookieHeader(request.headers.get("cookie"));
+    const outcome = await runGuarded(
+      definition,
+      rawInput,
+      {
+        headers: request.headers,
+        meta,
+        prepare: () => prepareDatabase(deps),
+        // Route Handlers serve machines (health, jobs, webhooks): they read cookies but never set them.
+        cookies: {
+          get: (name) => requestCookies.get(name),
+          set: () => {
+            throw new Error("Route Handlers must not set session cookies");
+          },
+          delete: () => {
+            throw new Error("Route Handlers must not set session cookies");
+          },
+        },
+        defer: deferAfterResponse,
+      },
+      deps,
+    );
+
+    if (outcome.ok) {
+      return Response.json(outcome.data, { status: definition.successStatus ?? 200, headers: baseHeaders });
+    }
+    const errorHeaders: Record<string, string> = { ...baseHeaders };
+    if (outcome.retryAfterSeconds) errorHeaders["Retry-After"] = String(outcome.retryAfterSeconds);
+    return Response.json({ error: outcome.error }, { status: outcome.status, headers: errorHeaders });
+  };
+  return markGuarded(handler, definition.name);
+}
+
+async function readInput(request: Request, source: "query" | "json" | "none"): Promise<unknown> {
+  if (source === "none") return {};
+  if (source === "query") return Object.fromEntries(new URL(request.url).searchParams);
+
+  const declaredLength = Number(request.headers.get("content-length") ?? "0");
+  if (declaredLength > MAX_JSON_BODY_BYTES) throw new AppError("VALIDATION_FAILED", "The request is too large.");
+  const text = await readBodyWithLimit(request, MAX_JSON_BODY_BYTES);
+  if (text.length === 0) return {};
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed;
+  } catch {
+    throw new AppError("VALIDATION_FAILED", "The request body is not valid JSON.");
+  }
+}
+
+/**
+ * Reads the body as text, stopping as soon as it passes `limit` bytes. A chunked
+ * request has no Content-Length, so the header check alone can't stop a huge body
+ * from being buffered into memory.
+ */
+async function readBodyWithLimit(request: Request, limit: number): Promise<string> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limit) {
+      await reader.cancel();
+      throw new AppError("VALIDATION_FAILED", "The request is too large.");
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
