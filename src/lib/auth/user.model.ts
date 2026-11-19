@@ -58,8 +58,10 @@ const userSchema = new Schema<UserRecord>(
     createdAt: { type: Date, required: true },
     updatedAt: { type: Date, required: true },
   },
-  // Better Auth sets createdAt/updatedAt itself; its adapter creates the unique email index.
-  { collection: "users", versionKey: false, strict: true, autoIndex: false },
+  // Better Auth sets createdAt/updatedAt itself.
+  { collection: "users", versionKey: false, strict: true },
 );
+// Better Auth's adapter doesn't create this; it stops duplicate accounts from parallel sign-ups.
+userSchema.index({ email: 1 }, { unique: true });
 
 export const UserModel = defineModel<UserRecord>("User", userSchema);

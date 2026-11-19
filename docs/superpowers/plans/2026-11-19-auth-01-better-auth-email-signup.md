@@ -20,7 +20,7 @@ Needs **two human reviewers** (auth). Later branches: (2) sessions / logout ever
 | Sign-up response identical whether the email exists (AUTH-01, §3.3) | Identical 200 only when `requireEmailVerification: true` | Set it. Test both cases return the same body. |
 | Argon2id (AUTH-01) | scrypt by default; `emailAndPassword.password.{hash,verify}` overridable | Plug in `@node-rs/argon2` (Argon2id, OWASP params). |
 | Password 10–128 chars, breached check (AUTH-01) | Defaults 8–128; HIBP plugin **fails closed** (500 when HIBP is down) | `minPasswordLength: 10`; our own small HIBP check in the sign-up action (2 s timeout, fail open + log). Plugin not used. |
-| Verification link single-use, 24 h, stored as SHA-256 hash (AUTH-02) | Signed JWT, not stored, reusable until expiry (default 1 h) | `expiresIn: 86400`. A second use of a link for an already-verified account is refused (before-hook) → meets "second use fails". **Gap:** the token is not stored or hashed (it is signed); logged as a risk row for Haider. |
+| Verification link single-use, 24 h, stored as SHA-256 hash (AUTH-02) | Signed JWT, not stored, reusable until expiry (default 1 h) | **Changed while building:** our own links (`emailVerificationTokens`: SHA-256 hash, 24 h, atomic single use, newest link only). Gap closed. Confirming takes a click, because email scanners open links. |
 | Resend max 3/hour (AUTH-02) | Generic rate limiter | Our MongoDB rate limit keyed by account (3 per hour). |
 | Reset/other tokens stored hashed | `verification.storeIdentifier: "hashed"` available | Set it. |
 | Session token stored hashed (§4.1 step 3) | Stored **plain** in `sessions.token` | **Gap:** not configurable. Risk row; mitigated by Atlas access controls. |
@@ -32,7 +32,8 @@ Needs **two human reviewers** (auth). Later branches: (2) sessions / logout ever
 ## How it plugs into the server base (RBAC-01)
 
 - Sign-up, sign-in, sign-out and resend-verification are **Server Actions** built with `defineAction`, which call `auth.api.*` on the server. They get our validation (unknown fields rejected, trimming), rate limits, audit entries and the standard error body.
-- Better Auth's own HTTP handler (`src/app/api/auth/[...all]/route.ts`) is needed only for links and callbacks (verify-email now; Google/Apple callbacks later). Every other path is switched off with `disabledPaths`. The route is wrapped so the RBAC-01 registry test still passes (a `defineAuthHandler` wrapper that marks it guarded and refuses any path not on the allowlist).
+- **Changed while building:** no Better Auth HTTP route in this branch (verification links are ours). Branch 3 adds `src/app/api/auth/[...all]/route.ts` for Google/Apple callbacks, wrapped with an allowlist so the RBAC-01 registry test still passes.
+- Sessions live in the database, so the access check now opens the database to authenticate, but only when the request carries a session cookie.
 - `getSessionUser()` (the stub from PR #4) reads the Better Auth session and returns `{ id, role, status, permissions }`. Only `active` accounts count as signed in; `pending_verification` users are treated as signed out.
 
 ## Data (backend developer to confirm in review)

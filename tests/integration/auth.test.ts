@@ -165,6 +165,15 @@ describe("AUTH-01/02/03 with Better Auth", () => {
       expect(outbox.map((m) => m.subject)).toEqual(["Someone tried to sign up with your email"]);
     });
 
+    it("creates one account when the same email signs up many times at once", async () => {
+      await UserModel.syncIndexes();
+      const results = await Promise.all(
+        Array.from({ length: 6 }, (_, i) => call(signUpDefinition, adult, { ip: `198.51.100.${i + 20}` })),
+      );
+      expect(results.every((r) => r.outcome.ok)).toBe(true);
+      expect(await UserModel.countDocuments({ email: adult.email })).toBe(1);
+    });
+
     it("rejects client-supplied role or status (unknown fields)", async () => {
       const { outcome } = await call(signUpDefinition, { ...adult, role: "super_admin" });
       expect(outcome.ok).toBe(false);

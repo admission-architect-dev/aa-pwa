@@ -8,7 +8,9 @@ import { v7 as uuidv7 } from "uuid";
 import type { AppEnvConfig } from "@/config/env";
 import { DAY_MS } from "@/lib/time/clock";
 
+import "./auth-indexes";
 import { hashPassword, verifyPassword } from "./password";
+import "./user.model";
 
 /** Development/test only (env.ts requires AUTH_SECRET in staging and production). */
 const LOCAL_ONLY_SECRET = "local-development-secret-not-for-real-use-0000";
@@ -33,8 +35,12 @@ function createAuth(env: AppEnvConfig, client: mongoose.mongo.MongoClient) {
     // Transactions need the client (Atlas and the test database are replica sets).
     database: mongodbAdapter(client.db(), { client }),
     telemetry: { enabled: false },
-    // Never log emails or other personal data from inside the library.
-    logger: { level: "error" },
+    // Only the library's own message: its extra arguments can carry database errors
+    // that include emails (e.g. duplicate-key details), which must not reach the logs.
+    logger: {
+      level: "error",
+      log: (level, message) => console.error(JSON.stringify({ level, event: "better_auth", message })),
+    },
     // Our own MongoDB rate limits run in the shared access check instead.
     rateLimit: { enabled: false },
     trustedOrigins: [env.appUrl],

@@ -59,22 +59,31 @@ export const signUpDefinition = {
     }
 
     // Answers the same way whether or not the email already has an account (requireEmailVerification).
-    const result = await getAuth(ctx.deps.env).api.signUpEmail({
-      body: {
-        name: input.name,
-        email: input.email,
-        password: input.password,
-        dateOfBirth: input.dateOfBirth,
-        countryCode: input.countryCode,
-        termsVersion: CURRENT_TERMS_VERSION,
-        termsAcceptedAt: now,
-      },
-      headers: authHeaders(ctx.headers, ctx.meta.ip),
-    });
+    let userId: string;
+    try {
+      const result = await getAuth(ctx.deps.env).api.signUpEmail({
+        body: {
+          name: input.name,
+          email: input.email,
+          password: input.password,
+          dateOfBirth: input.dateOfBirth,
+          countryCode: input.countryCode,
+          termsVersion: CURRENT_TERMS_VERSION,
+          termsAcceptedAt: now,
+        },
+        headers: authHeaders(ctx.headers, ctx.meta.ip),
+      });
+      userId = result.user.id;
+    } catch (error) {
+      // Lost a race with a simultaneous sign-up for the same email (unique index):
+      // answer exactly like any other existing email.
+      const raced = isAPIError(error) && (await UserModel.exists({ email: input.email }));
+      if (!raced) throw error;
+      return { status: "check_your_email" as const };
+    }
 
     // Emails, links and the audit entry happen after the response, so timing
     // doesn't reveal which branch ran.
-    const userId = result.user.id;
     const { deps, meta } = ctx;
     ctx.defer(async () => {
       const created = await UserModel.findById(userId).lean();

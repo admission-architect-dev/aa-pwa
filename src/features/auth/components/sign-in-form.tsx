@@ -1,0 +1,83 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { type FormEvent, useCallback, useState, useTransition } from "react";
+
+import { FormAlert } from "@/components/feedback/form-alert";
+import { TextField } from "@/components/forms/text-field";
+import { Button } from "@/components/ui/button";
+import { resendVerification, signIn } from "@/features/auth/server/actions";
+
+import { fieldErrors, formValues } from "./field-errors";
+import { TurnstileWidget } from "./turnstile-widget";
+
+/** AUTH-03 sign-in form, with the CAPTCHA step and a resend-link option for unconfirmed emails. */
+export function SignInForm() {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [needsCaptcha, setNeedsCaptcha] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const onToken = useCallback((token: string | null) => setCaptchaToken(token), []);
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = formValues(event.currentTarget);
+    setNotice(null);
+    startTransition(async () => {
+      const result = await signIn({
+        email: values.email ?? "",
+        password: values.password ?? "",
+        ...(captchaToken ? { turnstileToken: captchaToken } : {}),
+      });
+      if (result.ok) {
+        router.push("/dashboard");
+        router.refresh();
+        return;
+      }
+      const codes = new Set(result.error.details.map((detail) => detail.code));
+      setNeedsCaptcha(codes.has("captcha_required") || needsCaptcha);
+      setUnverifiedEmail(codes.has("email_not_verified") ? (values.email ?? null) : null);
+      const fields = fieldErrors(result.error);
+      delete fields.turnstileToken;
+      setErrors(fields);
+      setFormError(result.error.message);
+    });
+  }
+
+  function onResend() {
+    if (!unverifiedEmail) return;
+    startTransition(async () => {
+      const result = await resendVerification({ email: unverifiedEmail });
+      setFormError(null);
+      setNotice(result.ok ? "We've sent a new link. It works once and expires in 24 hours." : result.error.message);
+    });
+  }
+
+  return (
+    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+      {formError ? <FormAlert tone="error">{formError}</FormAlert> : null}
+      {notice ? <FormAlert tone="success">{notice}</FormAlert> : null}
+      <TextField name="email" label="Email" type="email" autoComplete="email" required error={errors.email} />
+      <TextField name="password" label="Password" type="password" autoComplete="current-password" required error={errors.password} />
+      {needsCaptcha ? <TurnstileWidget onToken={onToken} /> : null}
+      <Button type="submit" size="lg" disabled={pending || (needsCaptcha && !captchaToken)}>
+        {pending ? "Signing in…" : "Log in"}
+      </Button>
+      {unverifiedEmail ? (
+        <Button variant="secondary" onClick={onResend} disabled={pending}>
+          Send a new confirmation link
+        </Button>
+      ) : null}
+      <p className="text-center text-sm text-ink-muted">
+        <Link href="/forgot-password">Forgot your password?</Link>
+        <span aria-hidden="true"> · </span>
+        <Link href="/register">Create an account</Link>
+      </p>
+    </form>
+  );
+}
