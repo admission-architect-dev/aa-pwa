@@ -1,19 +1,21 @@
 import type { ReactNode } from "react";
 
-import { AppShell } from "@/components/layout/app-shell";
 import { PARTNER_NAV } from "@/constants/navigation";
+import { SignedInArea } from "@/features/auth/components/signed-in-area";
+import type { Role } from "@/lib/permissions/roles";
 
-type PartnerLayoutProps = {
+const ALLOWED: ReadonlySet<Role> = new Set<Role>(["partner"]);
+
+type LayoutProps = {
   children: ReactNode;
 };
 
-// Access control is not enforced here yet: it depends on the backend
-// session contract. When it exists, verify the session and role on the
-// server (data layer / actions), not only in this layout or proxy.ts.
-export default function PartnerLayout({ children }: PartnerLayoutProps) {
+// Signed-out visitors go to /login; other roles get a 404. Data is still
+// checked again in every Server Action and Route Handler (RBAC-01).
+export default function PartnerLayout({ children }: LayoutProps) {
   return (
-    <AppShell areaLabel="Partner" navItems={PARTNER_NAV}>
+    <SignedInArea areaLabel="Partner" navItems={PARTNER_NAV} allow={ALLOWED}>
       {children}
-    </AppShell>
+    </SignedInArea>
   );
 }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { EmptyState } from "@/components/feedback/empty-state";
+
 import { PageHeader } from "@/components/layout/page-header";
+import { SecurityPanel } from "@/features/auth/components/security-panel";
 
 export const metadata: Metadata = {
   title: "Settings",
@@ -10,11 +11,10 @@ export const metadata: Metadata = {
 export default function SettingsPage() {
   return (
     <>
-      <PageHeader
-        title="Settings"
-        description="Account, privacy and notification settings."
-      />
-      <EmptyState title="Coming soon" description="This page is planned but not built yet." />
+      <PageHeader title="Settings" description="Account, privacy and notification settings." />
+      <div className="mt-8">
+        <SecurityPanel />
+      </div>
     </>
   );
 }

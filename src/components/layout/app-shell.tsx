@@ -8,6 +8,8 @@ type AppShellProps = {
   /** Accessible name for this area's navigation, e.g. "Admin". */
   areaLabel: string;
   navItems: readonly NavItem[];
+  /** Account controls (e.g. sign-out), shown with the navigation. */
+  actions?: ReactNode;
   children: ReactNode;
 };
 
@@ -19,15 +21,16 @@ const ACTIVE_LINK_CLASSES = "bg-brand-soft text-brand-strong hover:bg-brand-soft
  * Shell for signed-in areas (student portal, admin, mentor, partner).
  * Small screens get a horizontally scrolling nav bar; large screens a sidebar.
  */
-export function AppShell({ areaLabel, navItems, children }: AppShellProps) {
+export function AppShell({ areaLabel, navItems, actions, children }: AppShellProps) {
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
       <header className="border-b border-line bg-surface lg:sticky lg:top-0 lg:h-dvh lg:overflow-y-auto lg:border-b-0 lg:border-r">
         <div className="flex items-center justify-between px-4 py-4 lg:px-5 lg:py-6">
           <BrandMark />
-          <span className="rounded-full bg-canvas px-2 py-0.5 text-xs font-semibold text-ink-muted lg:hidden">
-            {areaLabel}
-          </span>
+          <div className="flex items-center gap-2 lg:hidden">
+            <span className="rounded-full bg-canvas px-2 py-0.5 text-xs font-semibold text-ink-muted">{areaLabel}</span>
+            {actions}
+          </div>
         </div>
         <p className="hidden px-5 pb-2 text-xs font-semibold uppercase tracking-wider text-ink-muted lg:block">
           {areaLabel}
@@ -46,6 +49,7 @@ export function AppShell({ areaLabel, navItems, children }: AppShellProps) {
             ))}
           </ul>
         </nav>
+        {actions ? <div className="hidden px-3 pb-6 lg:block">{actions}</div> : null}
       </header>
       <main id="main-content" className="mx-auto w-full max-w-content px-4 py-8 sm:px-6 lg:px-10">
         {children}

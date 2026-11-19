@@ -1,19 +1,21 @@
 import type { ReactNode } from "react";
 
-import { AppShell } from "@/components/layout/app-shell";
 import { MENTOR_NAV } from "@/constants/navigation";
+import { SignedInArea } from "@/features/auth/components/signed-in-area";
+import type { Role } from "@/lib/permissions/roles";
 
-type MentorLayoutProps = {
+const ALLOWED: ReadonlySet<Role> = new Set<Role>(["mentor"]);
+
+type LayoutProps = {
   children: ReactNode;
 };
 
-// Access control is not enforced here yet: it depends on the backend
-// session contract. When it exists, verify the session and role on the
-// server (data layer / actions), not only in this layout or proxy.ts.
-export default function MentorLayout({ children }: MentorLayoutProps) {
+// Signed-out visitors go to /login; other roles get a 404. Data is still
+// checked again in every Server Action and Route Handler (RBAC-01).
+export default function MentorLayout({ children }: LayoutProps) {
   return (
-    <AppShell areaLabel="Mentor" navItems={MENTOR_NAV}>
+    <SignedInArea areaLabel="Mentor" navItems={MENTOR_NAV} allow={ALLOWED}>
       {children}
-    </AppShell>
+    </SignedInArea>
   );
 }
