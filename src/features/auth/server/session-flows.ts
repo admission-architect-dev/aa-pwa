@@ -11,6 +11,7 @@ import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import { authHeaders, getAuth } from "@/lib/auth/auth";
 import { isPasswordBreached } from "@/lib/auth/breached-password";
 import { revokeSessions } from "@/lib/auth/revoked-sessions";
+import { sessionEndReason, STAFF_ROLES } from "@/lib/auth/session-policy";
 import type { SessionUser } from "@/lib/auth/session";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
 import { UserModel } from "@/lib/auth/user.model";
@@ -29,6 +30,7 @@ type SessionRow = {
   userId: string;
   userAgent?: string | null;
   country?: string | null;
+  signedInAt?: Date | null;
   lastSeenAt?: Date | null;
   createdAt: Date;
   expiresAt: Date;
@@ -36,6 +38,15 @@ type SessionRow = {
 
 function sessionRows() {
   return mongoose.connection.collection<SessionRow>("sessions");
+}
+
+/** [TBC] Not set by the SRD: device sign-out actions per user per hour (risk R13). */
+const DEVICE_ACTION_RULE = { limit: 30, windowMs: HOUR_MS };
+
+/** Per user, not per IP: with an unknown IP every user would share one bucket. */
+async function limitDeviceActions(user: SessionUser, ctx: GuardContext): Promise<void> {
+  const result = await hitRateLimit("auth.device-actions.user", user.id, DEVICE_ACTION_RULE, ctx.deps.clock);
+  if (!result.allowed) throw new AppError("RATE_LIMITED", "Too many sign-out requests. Try again later.");
 }
 
 function signedInUser(ctx: GuardContext): SessionUser {
@@ -66,10 +77,25 @@ export const listDevicesDefinition = {
   handler: async (_input, ctx) => {
     const user = signedInUser(ctx);
     const now = ctx.deps.clock.now();
-    const rows = await sessionRows()
+    const all = await sessionRows()
       .find({ userId: user.id, expiresAt: { $gt: now } })
       .sort({ lastSeenAt: -1 })
       .toArray();
+    // Better Auth keeps staff rows for 30 days; our rules end them sooner (8 hours,
+    // admin idle). Show only sessions that would still be accepted, and end the rest.
+    const rows = [];
+    for (const row of all) {
+      const reason = sessionEndReason({
+        role: user.role,
+        signedInAt: row.signedInAt ?? null,
+        lastSeenAt: row.lastSeenAt ?? null,
+        sessionCountry: null,
+        requestCountry: null,
+        now,
+      });
+      if (reason) await revokeSessions(user.id, reason, ctx.deps.clock, { onlySessionId: row._id });
+      else rows.push(row);
+    }
     // Only display fields leave the server: never the session token.
     return rows.map(
       (row): DeviceView => ({
@@ -91,9 +117,9 @@ export const signOutDeviceDefinition = {
   name: "auth.sign-out-device",
   access: { kind: "authenticated" },
   input: signOutDeviceSchema,
-  rateLimit: { limit: 30, windowMs: HOUR_MS },
   handler: async (input, ctx) => {
     const user = signedInUser(ctx);
+    await limitDeviceActions(user, ctx);
     // Scoped to the caller: someone else's session id finds nothing → 404 (RBAC-02).
     const ended = await revokeSessions(user.id, "device_sign_out", ctx.deps.clock, { onlySessionId: input.sessionId });
     if (ended === 0) throw new AppError("NOT_FOUND", "That device isn't signed in.");
@@ -107,9 +133,9 @@ export const signOutEverywhereDefinition = {
   name: "auth.sign-out-everywhere",
   access: { kind: "authenticated" },
   input: noInput,
-  rateLimit: { limit: 30, windowMs: HOUR_MS },
   handler: async (_input, ctx) => {
     const user = signedInUser(ctx);
+    await limitDeviceActions(user, ctx);
     const ended = await revokeSessions(user.id, "all_devices", ctx.deps.clock);
     clearSessionCookies(ctx.cookies);
     await recordAudit({ actor: actorOf(user), action: "auth.signed_out_everywhere", targetType: "user", targetId: user.id, meta: ctx.meta, after: { sessionsEnded: ended } });
@@ -151,6 +177,10 @@ export const changePasswordDefinition = {
       }
       throw error;
     }
+    // Staff keep their original sign-in time, so changing the password can't
+    // stretch the 8-hour limit (code review 2026-11-20).
+    const current = await sessionRows().findOne({ _id: user.sessionId });
+    const keepSignedInAt = STAFF_ROLES.has(user.role) ? (current?.signedInAt ?? null) : null;
     // End every session, this one included, then sign this device in afresh (rotation).
     await revokeSessions(user.id, "password_change", ctx.deps.clock);
     const account = await UserModel.findById(user.id).lean();
@@ -160,6 +190,7 @@ export const changePasswordDefinition = {
       headers: authHeaders(new Headers({ "user-agent": ctx.meta.userAgent ?? "" }), ctx.meta),
       returnHeaders: true,
     });
+    if (keepSignedInAt) await sessionRows().updateMany({ userId: user.id }, { $set: { signedInAt: keepSignedInAt } });
     applySetCookies(fresh.headers.get("set-cookie"), ctx.cookies);
     await recordAudit({ actor: actorOf(user), action: "auth.password_changed", targetType: "user", targetId: user.id, meta: ctx.meta });
     return { changed: true as const };

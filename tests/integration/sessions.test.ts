@@ -319,6 +319,55 @@ describe("AUTH-05/06/07 sessions, devices and reset", () => {
     });
   });
 
+  describe("staff rules and per-user limits (code review 2026-11-20)", () => {
+    it("the device list hides staff sessions past 8 hours and cleans them up", async () => {
+      await register();
+      await UserModel.updateOne({ email: person.email }, { $set: { role: "mentor" } });
+      await signIn();
+      now = new Date(now.getTime() + 7 * HOUR_MS);
+      const later = await signIn();
+      now = new Date(now.getTime() + HOUR_MS + 1000);
+      const { outcome } = await call(listDevicesDefinition, {}, { cookie: later });
+      expect(outcome.ok && outcome.data.map((d) => d.current)).toEqual([true]);
+      const user = await UserModel.findOne({ email: person.email }).lean();
+      expect(await UserModel.db.collection("sessions").countDocuments({ userId: user?._id })).toBe(1);
+    });
+
+    it("changing password doesn't restart a staff member's 8-hour limit", async () => {
+      await register();
+      await UserModel.updateOne({ email: person.email }, { $set: { role: "mentor" } });
+      const cookie = await signIn();
+      now = new Date(now.getTime() + 7 * HOUR_MS);
+      const { jar } = await call(changePasswordDefinition, { currentPassword: person.password, newPassword: "a brand new passphrase" }, { cookie });
+      const fresh = cookieOf(jar);
+      expect(await whoIs(fresh)).not.toBeNull();
+      now = new Date(now.getTime() + HOUR_MS + 1000);
+      expect(await whoIs(fresh)).toBeNull();
+    });
+
+    it("ADM-01: an admin session idle for 31 minutes needs a new sign-in", async () => {
+      await register();
+      const cookie = await signIn();
+      await UserModel.updateOne({ email: person.email }, { $set: { role: "admin" } });
+      now = new Date(now.getTime() + 10 * 60_000);
+      expect(await whoIs(cookie)).toMatchObject({ role: "admin" });
+      now = new Date(now.getTime() + 31 * 60_000);
+      expect(await whoIs(cookie)).toBeNull();
+    });
+
+    it("device sign-out limits are per user, not shared by everyone behind one IP", async () => {
+      await register();
+      await register({ email: "neighbour@example.com" });
+      const mine = await signIn();
+      const theirs = await signIn("neighbour@example.com");
+      for (let i = 0; i < 30; i += 1) await call(signOutDeviceDefinition, { sessionId: `missing-${i}` }, { cookie: mine });
+      const mine31 = await call(signOutDeviceDefinition, { sessionId: "missing-x" }, { cookie: mine });
+      expect(!mine31.outcome.ok && mine31.outcome.status).toBe(429);
+      const theirsFirst = await call(signOutDeviceDefinition, { sessionId: "missing-y" }, { cookie: theirs });
+      expect(!theirsFirst.outcome.ok && theirsFirst.outcome.status).toBe(404);
+    });
+  });
+
   describe("limits and role changes", () => {
     it("change password: 5 attempts per 15 minutes, then 429 even with the right password", async () => {
       await register();

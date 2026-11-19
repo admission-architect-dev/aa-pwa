@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import type { z } from "zod";
 
 import { type ErrorBody, toErrorBody } from "@/lib/errors/app-error";
-import type { CookieJar } from "@/lib/http/cookie-jar";
+import { type CookieJar, expiredCookieOptions } from "@/lib/http/cookie-jar";
 import { requestMetaFromHeaders, resolveRequestId } from "@/lib/http/request-meta";
 import { getServerDeps, type ServerDeps } from "@/lib/server-deps";
 
@@ -57,7 +57,9 @@ export function defineAction<TSchema extends z.ZodType, TResult>(
         cookieStore.set(name, value, options);
       },
       delete: (name) => {
-        cookieStore.delete(name);
+        // Expire with matching flags: cookies().delete(name) omits Secure, which
+        // browsers reject for our __Secure- session cookies (they'd survive logout).
+        cookieStore.set(name, "", expiredCookieOptions(name));
       },
     };
     const outcome = await runGuarded(
