@@ -8,10 +8,6 @@ type AppShellProps = {
   /** Accessible name for this area's navigation, e.g. "Admin". */
   areaLabel: string;
   navItems: readonly NavItem[];
-  /** Signed-in account controls (e.g. sign out), rendered under the nav. */
-  account?: ReactNode;
-  /** Notice shown above the page content (e.g. guardian consent needed). */
-  notice?: ReactNode;
   children: ReactNode;
 };
 
@@ -23,7 +19,7 @@ const ACTIVE_LINK_CLASSES = "bg-brand-soft text-brand-strong hover:bg-brand-soft
  * Shell for signed-in areas (student portal, admin, mentor, partner).
  * Small screens get a horizontally scrolling nav bar; large screens a sidebar.
  */
-export function AppShell({ areaLabel, navItems, account, notice, children }: AppShellProps) {
+export function AppShell({ areaLabel, navItems, children }: AppShellProps) {
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
       <header className="border-b border-line bg-surface lg:sticky lg:top-0 lg:h-dvh lg:overflow-y-auto lg:border-b-0 lg:border-r">
@@ -50,10 +46,8 @@ export function AppShell({ areaLabel, navItems, account, notice, children }: App
             ))}
           </ul>
         </nav>
-        {account ? <div className="border-t border-line px-4 py-3 lg:px-5">{account}</div> : null}
       </header>
       <main id="main-content" className="mx-auto w-full max-w-content px-4 py-8 sm:px-6 lg:px-10">
-        {notice}
         {children}
       </main>
     </div>

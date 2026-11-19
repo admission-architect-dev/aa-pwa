@@ -44,5 +44,6 @@ Checked in a browser with `pnpm dev`: every route group renders its placeholder;
 
 ## Things to know
 
+- `next build` always sets `NODE_ENV=production`. Once a feature calls `getEnv()` while building, a build without secrets fails by design (production requires every secret). CI and local test builds should set `APP_ENV=test`; real staging/production builds set the real secrets.
 - `next dev` only writes `AGENTS.md` when it detects an AI coding agent; it was generated with Next's own function and committed. If `next dev` changes it later, commit the change.
 - In the in-app browser pane, streamed content (for example the certificate result) appears only after the page paints; that is the hidden pane, not the app.
