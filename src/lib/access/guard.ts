@@ -139,7 +139,12 @@ export async function runGuarded<TSchema extends z.ZodType, TResult>(
 
     // 2–3. Authenticate and authorise. Sessions live in the database, but a caller
     // without a session cookie is refused before any database work.
-    const user = await authorise(definition.access, request.headers, { env: deps.env, prepare: request.prepare });
+    const user = await authorise(definition.access, request.headers, {
+      deps,
+      country: request.meta.country ?? null,
+      prepare: request.prepare,
+      defer: request.defer,
+    });
 
     await request.prepare?.();
 

@@ -102,6 +102,7 @@ describe("AUTH-01/02/03 with Better Auth", () => {
         appEnv: "test",
         appUrl: "http://localhost:3000",
         trustProxyHops: 0,
+        onVercel: false,
         mongodbUri: db.uri,
         authSecret: null,
         groqApiKey: null,
@@ -242,7 +243,7 @@ describe("AUTH-01/02/03 with Better Auth", () => {
       const cookie = sessionCookie(jar);
       expect(cookie).toMatch(/^aa\.session_token=/);
 
-      const user = await getSessionUser(new Headers({ cookie }), { env: deps.env });
+      const user = await getSessionUser(new Headers({ cookie }), { deps });
       expect(user).toMatchObject({ role: "student", status: "active" });
     });
 
@@ -304,7 +305,7 @@ describe("AUTH-01/02/03 with Better Auth", () => {
       const cookie = sessionCookie(jar);
       const out = await call(signOutDefinition, {}, { cookie });
       expect(out.outcome.ok).toBe(true);
-      expect(await getSessionUser(new Headers({ cookie }), { env: deps.env })).toBeNull();
+      expect(await getSessionUser(new Headers({ cookie }), { deps })).toBeNull();
     });
   });
 });

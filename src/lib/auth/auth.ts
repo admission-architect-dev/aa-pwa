@@ -5,12 +5,15 @@ import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import mongoose from "mongoose";
 import { v7 as uuidv7 } from "uuid";
 
-import type { AppEnvConfig } from "@/config/env";
-import { DAY_MS } from "@/lib/time/clock";
+import { recordAudit } from "@/lib/audit/record-audit";
+import type { RequestMeta } from "@/lib/http/request-meta";
+import type { ServerDeps } from "@/lib/server-deps";
+import { DAY_MS, MINUTE_MS } from "@/lib/time/clock";
 
 import "./auth-indexes";
 import { hashPassword, verifyPassword } from "./password";
-import "./user.model";
+import { revokeSessions } from "./revoked-sessions";
+import { statusAfterEmailConfirmed, UserModel } from "./user.model";
 
 /** Development/test only (env.ts requires AUTH_SECRET in staging and production). */
 const LOCAL_ONLY_SECRET = "local-development-secret-not-for-real-use-0000";
@@ -21,11 +24,22 @@ const LOCAL_ONLY_SECRET = "local-development-secret-not-for-real-use-0000";
  * requests have it stripped first (see `authHeaders`).
  */
 export const CLIENT_IP_HEADER = "x-aa-client-ip";
+/** Same idea for the device country (AUTH-05), set only from our trusted resolution. */
+export const CLIENT_COUNTRY_HEADER = "x-aa-client-country";
 
-/** SRD 4.1: students stay signed in 30 days, sliding. (Staff 8 hours: AUTH branch 2.) */
+/**
+ * SRD 4.1: students, parents and partners stay signed in 30 days, sliding.
+ * Staff get 8 hours and admins a 30-minute idle limit, enforced by
+ * src/lib/auth/session-policy.ts on every session read.
+ */
 const SESSION_SECONDS = (30 * DAY_MS) / 1000;
+/** AUTH-07: reset links expire after 30 minutes. */
+const RESET_LINK_SECONDS = (30 * MINUTE_MS) / 1000;
 
-function createAuth(env: AppEnvConfig, client: mongoose.mongo.MongoClient) {
+type AuthDeps = Pick<ServerDeps, "env" | "clock" | "email">;
+
+function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
+  const { env, clock } = deps;
   const isLocal = env.appEnv === "development" || env.appEnv === "test";
   return betterAuth({
     appName: "Admission Architect",
@@ -51,8 +65,39 @@ function createAuth(env: AppEnvConfig, client: mongoose.mongo.MongoClient) {
       autoSignIn: false,
       minPasswordLength: 10,
       maxPasswordLength: 128,
-      revokeSessionsOnPasswordReset: true,
+      resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
+      // We end the sessions ourselves in onPasswordReset, recording them as revoked (SRD 4.1 step 5).
+      revokeSessionsOnPasswordReset: false,
       password: { hash: hashPassword, verify: verifyPassword },
+      sendResetPassword: async ({ user, token }) => {
+        const url = `${env.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
+        await deps.email.send({
+          to: user.email,
+          subject: "Reset your password",
+          text: [
+            `Hi ${user.name},`,
+            "",
+            "Use this link to choose a new password for your Admission Architect account:",
+            url,
+            "",
+            "The link works once and expires in 30 minutes. Resetting signs you out on every device.",
+            "If you didn't ask for this, you can ignore this email; your password stays the same.",
+          ].join("\n"),
+        });
+      },
+      onPasswordReset: async ({ user }) => {
+        const now = clock.now();
+        await revokeSessions(user.id, "password_reset", clock);
+        // A reset proves the person controls the email, so it also confirms it.
+        const record = await UserModel.findById(user.id).lean();
+        if (record?.status === "pending_verification") {
+          await UserModel.updateOne(
+            { _id: record._id, status: "pending_verification" },
+            { $set: { emailVerified: true, status: statusAfterEmailConfirmed(record.dateOfBirth, now), updatedAt: now } },
+          );
+        }
+        await recordAudit({ actor: { type: "user", id: user.id, role: record?.role ?? "student" }, action: "auth.password_reset", targetType: "user", targetId: user.id });
+      },
     },
     // Verification links are our own (single-use, hashed, 24 h: AUTH-02), not Better Auth's reusable JWTs.
     emailVerification: { sendOnSignUp: false, sendOnSignIn: false, autoSignInAfterVerification: false },
@@ -68,7 +113,28 @@ function createAuth(env: AppEnvConfig, client: mongoose.mongo.MongoClient) {
         termsAcceptedAt: { type: "date", required: false, input: true, returned: false },
       },
     },
-    session: { modelName: "sessions", expiresIn: SESSION_SECONDS, updateAge: DAY_MS / 1000 },
+    session: {
+      modelName: "sessions",
+      expiresIn: SESSION_SECONDS,
+      updateAge: DAY_MS / 1000,
+      additionalFields: {
+        // AUTH-05 device record (user agent and IP are Better Auth's own fields).
+        country: { type: "string", required: false, input: false },
+        signedInAt: { type: "date", required: false, input: false },
+        lastSeenAt: { type: "date", required: false, input: false },
+      },
+    },
+    databaseHooks: {
+      session: {
+        create: {
+          before: async (session, context) => {
+            const now = clock.now();
+            const country = context?.headers?.get(CLIENT_COUNTRY_HEADER) ?? null;
+            return { data: { ...session, country, signedInAt: now, lastSeenAt: now } };
+          },
+        },
+      },
+    },
     account: { modelName: "accounts" },
     verification: { modelName: "verifications", storeIdentifier: "hashed" },
     advanced: {
@@ -82,27 +148,34 @@ function createAuth(env: AppEnvConfig, client: mongoose.mongo.MongoClient) {
 
 export type Auth = ReturnType<typeof createAuth>;
 
-/** One instance per MongoDB client (dev hot reload and tests can swap the connection). */
-const instances = new WeakMap<object, Auth>();
+/** One instance per MongoDB client and dependency set (dev hot reload and tests can swap them). */
+const instances = new WeakMap<object, WeakMap<AuthDeps, Auth>>();
 
 /** The Better Auth instance. Call only after the database is connected (the shared access check does that). */
-export function getAuth(env: AppEnvConfig): Auth {
+export function getAuth(deps: AuthDeps): Auth {
   const client = mongoose.connection.getClient();
-  let auth = instances.get(client);
+  let byDeps = instances.get(client);
+  if (!byDeps) {
+    byDeps = new WeakMap();
+    instances.set(client, byDeps);
+  }
+  let auth = byDeps.get(deps);
   if (!auth) {
-    auth = createAuth(env, client);
-    instances.set(client, auth);
+    auth = createAuth(deps, client);
+    byDeps.set(deps, auth);
   }
   return auth;
 }
 
 /**
  * Headers to pass to `auth.api.*`: the caller's headers (cookies, user agent)
- * with our trusted client IP, never one the client sent.
+ * with our trusted client IP and country, never ones the client sent.
  */
-export function authHeaders(incoming: Headers, ip: string | null): Headers {
+export function authHeaders(incoming: Headers, meta: Pick<RequestMeta, "ip" | "country">): Headers {
   const headers = new Headers(incoming);
   headers.delete(CLIENT_IP_HEADER);
-  if (ip) headers.set(CLIENT_IP_HEADER, ip);
+  headers.delete(CLIENT_COUNTRY_HEADER);
+  if (meta.ip) headers.set(CLIENT_IP_HEADER, meta.ip);
+  if (meta.country) headers.set(CLIENT_COUNTRY_HEADER, meta.country);
   return headers;
 }

@@ -40,14 +40,7 @@ export const resendVerificationSchema = z.object({
 export type SignUpInput = z.infer<typeof signUpSchema>;
 export type SignInInput = z.infer<typeof signInSchema>;
 
-/** Whole years between `dateOfBirth` (YYYY-MM-DD) and `today`, using UTC calendar dates. */
-export function ageOn(dateOfBirth: string, today: Date): number {
-  const [year, month, day] = dateOfBirth.split("-").map(Number) as [number, number, number];
-  let age = today.getUTCFullYear() - year;
-  const beforeBirthday = today.getUTCMonth() + 1 < month || (today.getUTCMonth() + 1 === month && today.getUTCDate() < day);
-  if (beforeBirthday) age -= 1;
-  return age;
-}
+export { ageOn } from "@/lib/time/age";
 
 /** AUTH-01: age 13–100 at sign-up. */
 export const MIN_SIGN_UP_AGE = 13;

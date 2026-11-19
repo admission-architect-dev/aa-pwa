@@ -1,48 +1,101 @@
 import "server-only";
 
 import { getSessionCookie } from "better-auth/cookies";
+import mongoose from "mongoose";
 import { z } from "zod";
 
-import type { AppEnvConfig } from "@/config/env";
 import type { Permission } from "@/lib/permissions/permissions";
 import { permissionsFor, ROLES, type Role } from "@/lib/permissions/roles";
+import type { ServerDeps } from "@/lib/server-deps";
 
 import { getAuth } from "./auth";
+import { findRevokedSession, notifyUnusualActivity, revokeSessions, tokenFromCookieValue } from "./revoked-sessions";
+import { sessionEndReason, shouldTouchLastSeen } from "./session-policy";
 import { ACCOUNT_STATUSES, type AccountStatus, SIGNED_IN_STATUSES } from "./user.model";
 
-/** The signed-in caller, as seen by the shared access check. */
+/** The signed-in caller, as seen by the shared access check. Server-only: never send it to the browser whole. */
 export type SessionUser = {
   id: string;
   role: Role;
   status: AccountStatus;
   permissions: ReadonlySet<Permission>;
+  /** The current session's id ("this device" in the device list). */
+  sessionId: string;
 };
 
 export type SessionLookup = {
-  env: AppEnvConfig;
+  deps: Pick<ServerDeps, "env" | "clock" | "email">;
+  /** The caller's country (AUTH-05 travel rule); null when unknown. */
+  country?: string | null;
   /** Opens the database; only called when the request carries a session cookie. */
   prepare?: () => Promise<void>;
+  /** Runs work after the response (emails). Without it, the work runs inline and is awaited. */
+  defer?: (task: () => Promise<void>) => void;
 };
 
-const sessionUserSchema = z.object({
-  id: z.string().min(1),
-  role: z.enum(ROLES),
-  status: z.enum(ACCOUNT_STATUSES),
+const sessionDataSchema = z.object({
+  session: z.object({
+    id: z.string().min(1),
+    token: z.string().min(1),
+    country: z.string().nullish(),
+    signedInAt: z.coerce.date().nullish(),
+    lastSeenAt: z.coerce.date().nullish(),
+  }),
+  user: z.object({
+    id: z.string().min(1),
+    role: z.enum(ROLES),
+    status: z.enum(ACCOUNT_STATUSES),
+  }),
 });
 
 /**
  * Reads the signed-in user from the request's database session (SRD 4.1,
  * decision #12 Better Auth). Requests without a session cookie are answered
- * without touching the database. Only accounts whose status counts as signed
- * in are returned: pending verification, suspended or deactivated accounts
- * are treated as signed out.
+ * without touching the database. On top of Better Auth's own expiry it applies
+ * our session rules (staff 8 hours, admin idle 30 minutes, country change) and
+ * notices reuse of a session we ended (AUTH-05). Only accounts whose status
+ * counts as signed in are returned.
  */
 export async function getSessionUser(headers: Headers, lookup: SessionLookup): Promise<SessionUser | null> {
-  if (!getSessionCookie(headers, { cookiePrefix: "aa" })) return null;
+  const cookieValue = getSessionCookie(headers, { cookiePrefix: "aa" });
+  if (!cookieValue) return null;
   await lookup.prepare?.();
-  const session = await getAuth(lookup.env).api.getSession({ headers, query: { disableCookieCache: true } });
-  if (!session) return null;
-  const parsed = sessionUserSchema.safeParse(session.user);
-  if (!parsed.success || !SIGNED_IN_STATUSES.has(parsed.data.status)) return null;
-  return { ...parsed.data, permissions: permissionsFor(parsed.data.role) };
+  const { deps } = lookup;
+  const notify = async (userId: string, kind: "revoked_session_reused" | "country_change") => {
+    const task = () => notifyUnusualActivity(userId, kind, { clock: deps.clock, email: deps.email, appUrl: deps.env.appUrl });
+    if (lookup.defer) lookup.defer(task);
+    else await task();
+  };
+
+  const data = await getAuth(deps).api.getSession({ headers, query: { disableCookieCache: true } });
+  if (!data) {
+    // No live session: was it one we ended (a copied or stolen cookie)? Then tell the owner.
+    const revoked = await findRevokedSession(tokenFromCookieValue(cookieValue));
+    if (revoked) await notify(revoked.userId, "revoked_session_reused");
+    return null;
+  }
+  const parsed = sessionDataSchema.safeParse(data);
+  if (!parsed.success) return null;
+  const { session, user } = parsed.data;
+
+  const now = deps.clock.now();
+  const reason = sessionEndReason({
+    role: user.role,
+    signedInAt: session.signedInAt ?? null,
+    lastSeenAt: session.lastSeenAt ?? null,
+    sessionCountry: session.country ?? null,
+    requestCountry: lookup.country ?? null,
+    now,
+  });
+  if (reason) {
+    await revokeSessions(user.id, reason, deps.clock, { onlyToken: session.token });
+    if (reason === "country_change") await notify(user.id, "country_change");
+    return null;
+  }
+  if (!SIGNED_IN_STATUSES.has(user.status)) return null;
+
+  if (shouldTouchLastSeen(session.lastSeenAt ?? null, now)) {
+    await mongoose.connection.collection<{ _id: string }>("sessions").updateOne({ _id: session.id }, { $set: { lastSeenAt: now } });
+  }
+  return { id: user.id, role: user.role, status: user.status, permissions: permissionsFor(user.role), sessionId: session.id };
 }

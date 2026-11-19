@@ -42,7 +42,7 @@ export function defineRoute<TSchema extends z.ZodType, TResult>(
       const { status, body } = toErrorBody(error, requestId);
       return Response.json(body, { status, headers: { "X-Request-Id": requestId, "Cache-Control": "no-store" } });
     }
-    const meta = requestMetaFromHeaders(request.headers, deps.env.trustProxyHops);
+    const meta = requestMetaFromHeaders(request.headers, deps.env.trustProxyHops, deps.env.onVercel);
     const baseHeaders = { "X-Request-Id": meta.requestId, "Cache-Control": "no-store" };
 
     let rawInput: unknown;

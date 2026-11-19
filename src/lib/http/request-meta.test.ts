@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveClientIp, resolveRequestId } from "./request-meta";
+import { resolveClientCountry, resolveClientIp, resolveRequestId } from "./request-meta";
 
 describe("resolveClientIp (risk A9)", () => {
   const headers = (xff: string) => new Headers({ "x-forwarded-for": xff });
@@ -17,6 +17,15 @@ describe("resolveClientIp (risk A9)", () => {
   it("rejects values that aren't IP addresses", () => {
     expect(resolveClientIp(headers("<script>"), 1)).toBeNull();
     expect(resolveClientIp(new Headers(), 1)).toBeNull();
+  });
+});
+
+describe("resolveClientCountry (AUTH-05)", () => {
+  const headers = new Headers({ "x-vercel-ip-country": "pk" });
+  it("trusts Vercel's country header only on Vercel", () => {
+    expect(resolveClientCountry(headers, true)).toBe("PK");
+    expect(resolveClientCountry(headers, false)).toBeNull();
+    expect(resolveClientCountry(new Headers({ "x-vercel-ip-country": "Pakistan" }), true)).toBeNull();
   });
 });
 

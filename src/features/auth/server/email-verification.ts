@@ -4,9 +4,8 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { Schema } from "mongoose";
 
-import { ageOn } from "@/features/auth/schemas/auth.schema";
 import { recordAudit } from "@/lib/audit/record-audit";
-import { type AccountStatus, UserModel } from "@/lib/auth/user.model";
+import { type AccountStatus, statusAfterEmailConfirmed, UserModel } from "@/lib/auth/user.model";
 import { defineModel } from "@/lib/db/connect";
 import { AppError } from "@/lib/errors/app-error";
 import type { RequestMeta } from "@/lib/http/request-meta";
@@ -19,8 +18,6 @@ import { DAY_MS } from "@/lib/time/clock";
  * JWTs that stay reusable until they expire and are never stored.
  */
 const LINK_LIFETIME_MS = DAY_MS;
-/** Age at which guardian consent is no longer needed (SRD 3.3 step 4). [TBC] configurable. */
-export const ADULT_AGE = 18;
 
 type VerificationTokenRecord = {
   _id: string;
@@ -118,8 +115,7 @@ export async function consumeVerificationToken(token: string, meta: RequestMeta,
   if (!user || user.status !== "pending_verification") {
     throw new AppError("VALIDATION_FAILED", INVALID_LINK, [{ field: "token", code: "invalid_token", message: INVALID_LINK }]);
   }
-  const isMinor = user.dateOfBirth ? ageOn(user.dateOfBirth, now) < ADULT_AGE : false;
-  const status: AccountStatus = isMinor ? "pending_guardian_consent" : "active";
+  const status = statusAfterEmailConfirmed(user.dateOfBirth, now);
   await UserModel.updateOne(
     { _id: user._id, status: "pending_verification" },
     { $set: { emailVerified: true, status, updatedAt: now } },

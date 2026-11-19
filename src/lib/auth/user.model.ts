@@ -1,6 +1,7 @@
 import { Schema } from "mongoose";
 
 import { defineModel } from "@/lib/db/connect";
+import { ageOn } from "@/lib/time/age";
 import { ROLES, type Role } from "@/lib/permissions/roles";
 
 /**
@@ -65,3 +66,11 @@ const userSchema = new Schema<UserRecord>(
 userSchema.index({ email: 1 }, { unique: true });
 
 export const UserModel = defineModel<UserRecord>("User", userSchema);
+
+/** Age at which guardian consent is no longer needed (SRD 3.3 step 4). [TBC] configurable. */
+export const ADULT_AGE = 18;
+
+/** Status once the email is confirmed: under-18s wait for guardian consent (SRD 3.3 step 4). */
+export function statusAfterEmailConfirmed(dateOfBirth: string | null, now: Date): AccountStatus {
+  return dateOfBirth && ageOn(dateOfBirth, now) < ADULT_AGE ? "pending_guardian_consent" : "active";
+}

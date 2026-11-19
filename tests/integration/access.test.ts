@@ -19,7 +19,7 @@ vi.mock("@/lib/auth/session", () => ({
   getSessionUser: async (headers: Headers) => {
     const role = headers.get("x-test-role");
     if (role !== "student" && role !== "admin") return null;
-    return { id: `user-${role}`, role, status: "active", permissions: permissionsFor(role) };
+    return { id: `user-${role}`, role, status: "active", permissions: permissionsFor(role), sessionId: `session-${role}` };
   },
 }));
 
@@ -28,6 +28,7 @@ const deps: ServerDeps = {
     appEnv: "test",
     appUrl: "http://localhost:3000",
     trustProxyHops: 0,
+    onVercel: false,
     mongodbUri: null,
     authSecret: null,
     groqApiKey: null,
@@ -175,7 +176,7 @@ describe("shared access check (RBAC-01, SRD 2.3/2.4/5.3)", () => {
 
     it("records actor ID and role, IP, user agent and requestId", async () => {
       await recordAudit({
-        actor: actorOf({ id: "user-admin", role: "admin", status: "active", permissions: permissionsFor("admin") }),
+        actor: actorOf({ id: "user-admin", role: "admin", status: "active", permissions: permissionsFor("admin"), sessionId: "session-admin" }),
         action: "lead.status_changed",
         targetType: "lead",
         targetId: "lead-1",

@@ -50,7 +50,7 @@ export function defineAction<TSchema extends z.ZodType, TResult>(
       // Misconfigured server: the standard body, with details in the server log only.
       return { ok: false, error: toErrorBody(error, resolveRequestId(requestHeaders)).body.error };
     }
-    const meta = requestMetaFromHeaders(requestHeaders, deps.env.trustProxyHops);
+    const meta = requestMetaFromHeaders(requestHeaders, deps.env.trustProxyHops, deps.env.onVercel);
     const jar: CookieJar = {
       get: (name) => cookieStore.get(name)?.value,
       set: (name, value, options) => {

@@ -16,6 +16,7 @@ import { CURRENT_TERMS_VERSION } from "@/config/legal";
 import type { GuardContext, GuardDefinition } from "@/lib/access/guard";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import { authHeaders, getAuth } from "@/lib/auth/auth";
+import { revokeSessions } from "@/lib/auth/revoked-sessions";
 import { isPasswordBreached } from "@/lib/auth/breached-password";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
 import { ACCOUNT_STATUSES, SIGNED_IN_STATUSES, UserModel } from "@/lib/auth/user.model";
@@ -61,7 +62,7 @@ export const signUpDefinition = {
     // Answers the same way whether or not the email already has an account (requireEmailVerification).
     let userId: string;
     try {
-      const result = await getAuth(ctx.deps.env).api.signUpEmail({
+      const result = await getAuth(ctx.deps).api.signUpEmail({
         body: {
           name: input.name,
           email: input.email,
@@ -71,7 +72,7 @@ export const signUpDefinition = {
           termsVersion: CURRENT_TERMS_VERSION,
           termsAcceptedAt: now,
         },
-        headers: authHeaders(ctx.headers, ctx.meta.ip),
+        headers: authHeaders(ctx.headers, ctx.meta),
       });
       userId = result.user.id;
     } catch (error) {
@@ -163,13 +164,13 @@ export const signInDefinition = {
     // Locks are keyed by the email typed, so unknown emails lock too and reveal nothing.
     if (await getHold("auth.login-lock", input.email, clock)) throw new AppError("RATE_LIMITED", LOCKED);
 
-    const auth = getAuth(env);
+    const auth = getAuth(ctx.deps);
     let setCookie: string | null;
     let signedIn: z.infer<typeof signedInUserSchema>;
     try {
       const result = await auth.api.signInEmail({
         body: { email: input.email, password: input.password, rememberMe: true },
-        headers: authHeaders(ctx.headers, ip),
+        headers: authHeaders(ctx.headers, ctx.meta),
         returnHeaders: true,
       });
       setCookie = result.headers.get("set-cookie");
@@ -250,7 +251,9 @@ export const signOutDefinition = {
   access: { kind: "public" },
   input: signOutSchema,
   handler: async (_input, ctx) => {
-    const result = await getAuth(ctx.deps.env)
+    // Recorded as revoked first, so a copy of this cookie used later is noticed (AUTH-05).
+    if (ctx.user) await revokeSessions(ctx.user.id, "logout", ctx.deps.clock, { onlySessionId: ctx.user.sessionId });
+    const result = await getAuth(ctx.deps)
       .api.signOut({ headers: ctx.headers, returnHeaders: true })
       .catch(() => null);
     applySetCookies(result?.headers.get("set-cookie") ?? null, ctx.cookies);
