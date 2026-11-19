@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { HOUR_MS, MINUTE_MS } from "@/lib/time/clock";
 
-import { sessionEndReason, shouldTouchLastSeen } from "./session-policy";
+import { homePathFor, sessionEndReason, shouldTouchLastSeen } from "./session-policy";
 
 const signedInAt = new Date("2026-11-20T08:00:00Z");
 const at = (ms: number) => new Date(signedInAt.getTime() + ms);
@@ -31,6 +31,13 @@ describe("session rules (SRD 4.1, ADM-01, AUTH-05)", () => {
     expect(sessionEndReason({ ...base, role: "student", requestCountry: "GB", now: at(1) })).toBe("country_change");
     expect(sessionEndReason({ ...base, role: "student", requestCountry: null, now: at(1) })).toBeNull();
     expect(sessionEndReason({ ...base, role: "student", sessionCountry: null, requestCountry: "GB", now: at(1) })).toBeNull();
+  });
+
+  it("sends each role to its own area after sign-in", () => {
+    expect(homePathFor("student")).toBe("/dashboard");
+    expect(homePathFor("mentor")).toBe("/mentor/dashboard");
+    expect(homePathFor("partner")).toBe("/partner/dashboard");
+    expect(homePathFor("super_admin")).toBe("/admin/dashboard");
   });
 
   it("writes last-active at most once a minute", () => {

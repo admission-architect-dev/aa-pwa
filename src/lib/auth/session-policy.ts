@@ -42,6 +42,25 @@ export function sessionEndReason(facts: SessionFacts): SessionEndReason | null {
   return null;
 }
 
+/** Where each role lands after signing in (its own area's dashboard). */
+export function homePathFor(role: Role): string {
+  switch (role) {
+    case "student":
+    case "parent":
+      return "/dashboard";
+    case "mentor":
+      return "/mentor/dashboard";
+    case "partner":
+      return "/partner/dashboard";
+    case "admin":
+    case "super_admin":
+      return "/admin/dashboard";
+    case "content_editor":
+      // [TBC] Content Editors' area isn't decided (risk R19): the home page for now.
+      return "/";
+  }
+}
+
 /** Whether "last active" is stale enough to write again. */
 export function shouldTouchLastSeen(lastSeenAt: Date | null, now: Date): boolean {
   return !lastSeenAt || now.getTime() - lastSeenAt.getTime() >= LAST_SEEN_WRITE_MS;

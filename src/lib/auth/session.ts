@@ -69,9 +69,11 @@ export async function getSessionUser(headers: Headers, lookup: SessionLookup): P
 
   const data = await getAuth(deps).api.getSession({ headers, query: { disableCookieCache: true } });
   if (!data) {
-    // No live session: was it one we ended (a copied or stolen cookie)? Then tell the owner.
+    // No live session. A logged-out cookie is cleared from that browser, so seeing it again
+    // means a copy is being used: tell the owner. Sessions ended from another device (sign out
+    // a device, all devices, password change/reset) are still in those browsers: just refuse them.
     const revoked = await findRevokedSession(tokenFromCookieValue(cookieValue));
-    if (revoked) await notify(revoked.userId, "revoked_session_reused");
+    if (revoked?.reason === "logout") await notify(revoked.userId, "revoked_session_reused");
     return null;
   }
   const parsed = sessionDataSchema.safeParse(data);

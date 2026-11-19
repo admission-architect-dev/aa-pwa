@@ -17,6 +17,7 @@ import type { GuardContext, GuardDefinition } from "@/lib/access/guard";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import { authHeaders, getAuth } from "@/lib/auth/auth";
 import { revokeSessions } from "@/lib/auth/revoked-sessions";
+import { homePathFor } from "@/lib/auth/session-policy";
 import { isPasswordBreached } from "@/lib/auth/breached-password";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
 import { ACCOUNT_STATUSES, SIGNED_IN_STATUSES, UserModel } from "@/lib/auth/user.model";
@@ -25,7 +26,7 @@ import { MFA_REQUIRED_ROLES, ROLES } from "@/lib/permissions/roles";
 import { getHold, hitRateLimit, peekRateLimit, setHold } from "@/lib/rate-limit/rate-limit";
 import { HOUR_MS, MINUTE_MS } from "@/lib/time/clock";
 
-import { applySetCookies } from "./set-cookies";
+import { applySetCookies, clearSessionCookies } from "./set-cookies";
 import { consumeVerificationToken, issueVerificationLink, sendExistingAccountNotice, sendVerificationEmail } from "./email-verification";
 
 /** AUTH-03: 5 failed attempts per account in 15 minutes → 15-minute lock. */
@@ -205,9 +206,9 @@ export const signInDefinition = {
 
     applySetCookies(setCookie, ctx.cookies);
     await recordAudit({ actor: { type: "user", id: user._id, role: user.role }, action: "auth.login", targetType: "user", targetId: user._id, meta: ctx.meta });
-    return { signedIn: true as const };
+    return { signedIn: true as const, home: homePathFor(user.role) };
   },
-} satisfies GuardDefinition<typeof signInSchema, { signedIn: true }>;
+} satisfies GuardDefinition<typeof signInSchema, { signedIn: true; home: string }>;
 
 async function recordFailedSignIn(email: string, ctx: GuardContext): Promise<void> {
   const { clock } = ctx.deps;
@@ -257,6 +258,8 @@ export const signOutDefinition = {
       .api.signOut({ headers: ctx.headers, returnHeaders: true })
       .catch(() => null);
     applySetCookies(result?.headers.get("set-cookie") ?? null, ctx.cookies);
+    // Whatever Better Auth answered, this browser must not keep the ended session's cookie.
+    clearSessionCookies(ctx.cookies);
     if (ctx.user) await recordAudit({ actor: actorOf(ctx.user), action: "auth.logout", targetType: "user", targetId: ctx.user.id, meta: ctx.meta });
     return { signedOut: true as const };
   },

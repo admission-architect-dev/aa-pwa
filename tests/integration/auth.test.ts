@@ -239,7 +239,7 @@ describe("AUTH-01/02/03 with Better Auth", () => {
 
       await call(verifyEmailDefinition, { token: lastLink(adult.email) });
       const { outcome, jar } = await call(signInDefinition, { email: adult.email, password: adult.password });
-      expect(outcome).toEqual({ ok: true, data: { signedIn: true } });
+      expect(outcome).toEqual({ ok: true, data: { signedIn: true, home: "/dashboard" } });
       const cookie = sessionCookie(jar);
       expect(cookie).toMatch(/^aa\.session_token=/);
 

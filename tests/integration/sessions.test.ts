@@ -182,6 +182,16 @@ describe("AUTH-05/06/07 sessions, devices and reset", () => {
       expect(await whoIs(second)).toBeNull();
     });
 
+    it("doesn't email when a device that was signed out on purpose comes back (it's just refused)", async () => {
+      await register();
+      const laptop = await signIn();
+      const phone = await signIn();
+      await call(signOutEverywhereDefinition, {}, { cookie: laptop });
+      outbox.length = 0;
+      expect(await whoIs(phone)).toBeNull();
+      expect(outbox).toHaveLength(0);
+    });
+
     it("ends a session used from a different country and emails the owner", async () => {
       await register();
       const cookie = await signIn(person.email, person.password, { country: "PK" });
@@ -266,6 +276,15 @@ describe("AUTH-05/06/07 sessions, devices and reset", () => {
       expect(await whoIs(before)).toBeNull();
       const again = await call(resetPasswordDefinition, { token, newPassword: "yet another passphrase" });
       expect(!again.outcome.ok && again.outcome.error.details[0]?.code).toBe("invalid_token");
+      await expect(signIn(person.email, "another fine passphrase")).resolves.toBeTruthy();
+    });
+
+    it("lifts the login lock, since the lockout email tells people to reset", async () => {
+      await register();
+      for (let i = 0; i < 5; i += 1) await call(signInDefinition, { email: person.email, password: `wrong ${i}` });
+      await expect(signIn()).rejects.toThrow(/Too many failed attempts/);
+      await call(requestPasswordResetDefinition, { email: person.email, turnstileToken: "ok-token" });
+      await call(resetPasswordDefinition, { token: lastToken(person.email, "/reset-password"), newPassword: "another fine passphrase" });
       await expect(signIn(person.email, "another fine passphrase")).resolves.toBeTruthy();
     });
 

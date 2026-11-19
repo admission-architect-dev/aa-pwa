@@ -8,6 +8,7 @@ import { v7 as uuidv7 } from "uuid";
 import { recordAudit } from "@/lib/audit/record-audit";
 import type { RequestMeta } from "@/lib/http/request-meta";
 import type { ServerDeps } from "@/lib/server-deps";
+import { clearHold } from "@/lib/rate-limit/rate-limit";
 import { DAY_MS, MINUTE_MS } from "@/lib/time/clock";
 
 import "./auth-indexes";
@@ -88,6 +89,8 @@ function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
       onPasswordReset: async ({ user }) => {
         const now = clock.now();
         await revokeSessions(user.id, "password_reset", clock);
+        // The lockout email tells people to reset; after a reset the lock has done its job.
+        await clearHold("auth.login-lock", user.email.toLowerCase());
         // A reset proves the person controls the email, so it also confirms it.
         const record = await UserModel.findById(user.id).lean();
         if (record?.status === "pending_verification") {

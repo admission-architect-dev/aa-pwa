@@ -20,10 +20,8 @@ import { emailSchema } from "@/lib/validation/common";
 import { hitRateLimit } from "@/lib/rate-limit/rate-limit";
 import { HOUR_MS, MINUTE_MS } from "@/lib/time/clock";
 
-import { applySetCookies } from "./set-cookies";
+import { applySetCookies, clearSessionCookies, SESSION_COOKIE_NAMES } from "./set-cookies";
 
-/** Session cookie names (secure prefix in staging/production). */
-const SESSION_COOKIE_NAMES = ["__Secure-aa.session_token", "aa.session_token"] as const;
 
 type SessionRow = {
   _id: string;
@@ -46,11 +44,6 @@ function signedInUser(ctx: GuardContext): SessionUser {
   return ctx.user;
 }
 
-function clearSessionCookies(ctx: GuardContext): void {
-  for (const name of SESSION_COOKIE_NAMES) ctx.cookies.delete(name);
-  ctx.cookies.delete("aa.session_data");
-  ctx.cookies.delete("__Secure-aa.session_data");
-}
 
 const BREACHED = "This password has appeared in a data breach. Choose a different one.";
 
@@ -104,7 +97,7 @@ export const signOutDeviceDefinition = {
     // Scoped to the caller: someone else's session id finds nothing → 404 (RBAC-02).
     const ended = await revokeSessions(user.id, "device_sign_out", ctx.deps.clock, { onlySessionId: input.sessionId });
     if (ended === 0) throw new AppError("NOT_FOUND", "That device isn't signed in.");
-    if (input.sessionId === user.sessionId) clearSessionCookies(ctx);
+    if (input.sessionId === user.sessionId) clearSessionCookies(ctx.cookies);
     await recordAudit({ actor: actorOf(user), action: "auth.device_signed_out", targetType: "session", targetId: input.sessionId, meta: ctx.meta });
     return { signedOut: true as const, wasThisDevice: input.sessionId === user.sessionId };
   },
@@ -118,7 +111,7 @@ export const signOutEverywhereDefinition = {
   handler: async (_input, ctx) => {
     const user = signedInUser(ctx);
     const ended = await revokeSessions(user.id, "all_devices", ctx.deps.clock);
-    clearSessionCookies(ctx);
+    clearSessionCookies(ctx.cookies);
     await recordAudit({ actor: actorOf(user), action: "auth.signed_out_everywhere", targetType: "user", targetId: user.id, meta: ctx.meta, after: { sessionsEnded: ended } });
     return { signedOut: true as const, sessionsEnded: ended };
   },

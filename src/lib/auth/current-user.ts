@@ -5,7 +5,7 @@ import { cache } from "react";
 
 import { deferAfterResponse } from "@/lib/access/defer";
 import { prepareDatabase } from "@/lib/access/prepare-database";
-import { requestMetaFromHeaders } from "@/lib/http/request-meta";
+import { resolveClientCountry } from "@/lib/http/request-meta";
 import { getServerDeps } from "@/lib/server-deps";
 
 import { getSessionUser, type SessionUser } from "./session";
@@ -18,10 +18,10 @@ import { getSessionUser, type SessionUser } from "./session";
 export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   const requestHeaders = await headers();
   const deps = getServerDeps();
-  const meta = requestMetaFromHeaders(requestHeaders, deps.env.trustProxyHops, deps.env.onVercel);
   return getSessionUser(requestHeaders, {
     deps,
-    country: meta.country ?? null,
+    // Only the country is needed here (no request id: generating one reads the clock while prerendering).
+    country: resolveClientCountry(requestHeaders, deps.env.onVercel),
     prepare: () => prepareDatabase(deps),
     defer: deferAfterResponse,
   });
