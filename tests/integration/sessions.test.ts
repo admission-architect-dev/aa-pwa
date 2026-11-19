@@ -306,5 +306,41 @@ describe("AUTH-05/06/07 sessions, devices and reset", () => {
       await call(resetPasswordDefinition, { token: lastToken("late@example.com", "/reset-password"), newPassword: "another fine passphrase" });
       expect((await UserModel.findOne({ email: "late@example.com" }).lean())?.status).toBe("active");
     });
+
+    it("allows 3 reset emails per address per hour; the 4th gets 429, for unknown addresses too", async () => {
+      await register();
+      for (const email of [person.email, "nobody@example.com"]) {
+        const results = [];
+        for (let i = 0; i < 4; i += 1) {
+          results.push(await call(requestPasswordResetDefinition, { email, turnstileToken: "ok-token" }, { ip: `198.51.100.${i + (email === person.email ? 30 : 40)}` }));
+        }
+        expect(results.map((r) => (r.outcome.ok ? 200 : r.outcome.status))).toEqual([200, 200, 200, 429]);
+      }
+    });
+  });
+
+  describe("limits and role changes", () => {
+    it("change password: 5 attempts per 15 minutes, then 429 even with the right password", async () => {
+      await register();
+      const here = await signIn();
+      for (let i = 0; i < 5; i += 1) {
+        await call(changePasswordDefinition, { currentPassword: `wrong ${i}`, newPassword: "a brand new passphrase" }, { cookie: here });
+      }
+      const sixth = await call(changePasswordDefinition, { currentPassword: person.password, newPassword: "a brand new passphrase" }, { cookie: here });
+      expect(!sixth.outcome.ok && sixth.outcome.status).toBe(429);
+    });
+
+    it("a role change ends every session (SRD 3.2), recorded as revoked without warning the owner", async () => {
+      await register();
+      const first = await signIn();
+      const second = await signIn();
+      const user = await whoIs(first);
+      const { revokeSessions } = await import("@/lib/auth/revoked-sessions");
+      expect(await revokeSessions(user?.id ?? "", "role_change", deps.clock)).toBe(2);
+      outbox.length = 0;
+      expect(await whoIs(first)).toBeNull();
+      expect(await whoIs(second)).toBeNull();
+      expect(outbox).toHaveLength(0);
+    });
   });
 });

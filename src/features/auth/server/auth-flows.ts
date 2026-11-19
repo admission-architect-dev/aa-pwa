@@ -61,9 +61,8 @@ export const signUpDefinition = {
     }
 
     // Answers the same way whether or not the email already has an account (requireEmailVerification).
-    let userId: string;
-    try {
-      const result = await getAuth(ctx.deps).api.signUpEmail({
+    const createAccount = () =>
+      getAuth(ctx.deps).api.signUpEmail({
         body: {
           name: input.name,
           email: input.email,
@@ -75,13 +74,23 @@ export const signUpDefinition = {
         },
         headers: authHeaders(ctx.headers, ctx.meta),
       });
-      userId = result.user.id;
+    let userId: string;
+    try {
+      userId = (await createAccount()).user.id;
     } catch (error) {
+      if (!isAPIError(error)) throw error;
       // Lost a race with a simultaneous sign-up for the same email (unique index):
       // answer exactly like any other existing email.
-      const raced = isAPIError(error) && (await UserModel.exists({ email: input.email }));
-      if (!raced) throw error;
-      return { status: "check_your_email" as const };
+      if (await UserModel.exists({ email: input.email })) return { status: "check_your_email" as const };
+      // Otherwise MongoDB refused the write for a transient reason (e.g. "catalog
+      // changes" while an index builds), which Better Auth doesn't retry: try once more.
+      if (error.body?.code !== "FAILED_TO_CREATE_USER") throw error;
+      try {
+        userId = (await createAccount()).user.id;
+      } catch (retryError) {
+        if (isAPIError(retryError) && (await UserModel.exists({ email: input.email }))) return { status: "check_your_email" as const };
+        throw retryError;
+      }
     }
 
     // Emails, links and the audit entry happen after the response, so timing
