@@ -20,6 +20,8 @@ export function SignInForm() {
   const [formError, setFormError] = useState<string | null>(null);
   const [needsCaptcha, setNeedsCaptcha] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  // A Turnstile token works once: after each attempt, remount the widget for a fresh one.
+  const [captchaRound, setCaptchaRound] = useState(0);
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const onToken = useCallback((token: string | null) => setCaptchaToken(token), []);
@@ -38,6 +40,10 @@ export function SignInForm() {
         router.push("/dashboard");
         router.refresh();
         return;
+      }
+      if (captchaToken) {
+        setCaptchaToken(null);
+        setCaptchaRound((round) => round + 1);
       }
       const codes = new Set(result.error.details.map((detail) => detail.code));
       setNeedsCaptcha(codes.has("captcha_required") || needsCaptcha);
@@ -64,7 +70,7 @@ export function SignInForm() {
       {notice ? <FormAlert tone="success">{notice}</FormAlert> : null}
       <TextField name="email" label="Email" type="email" autoComplete="email" required error={errors.email} />
       <TextField name="password" label="Password" type="password" autoComplete="current-password" required error={errors.password} />
-      {needsCaptcha ? <TurnstileWidget onToken={onToken} /> : null}
+      {needsCaptcha ? <TurnstileWidget key={captchaRound} onToken={onToken} /> : null}
       <Button type="submit" size="lg" disabled={pending || (needsCaptcha && !captchaToken)}>
         {pending ? "Signing in…" : "Log in"}
       </Button>

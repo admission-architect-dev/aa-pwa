@@ -3,8 +3,10 @@
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
 
-/** Cloudflare's published test site key (always passes); used only when no real key is configured. */
+/** Cloudflare's published test site key (always passes): development only. */
 const TEST_SITE_KEY = "1x00000000000000000000AA";
+/** Inlined at build time, so a production build without it must not fall back to the test key. */
+const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? (process.env.NODE_ENV === "production" ? null : TEST_SITE_KEY);
 
 type TurnstileApi = {
   render: (element: HTMLElement, options: { sitekey: string; callback: (token: string) => void; "expired-callback": () => void }) => string;
@@ -22,15 +24,18 @@ export function TurnstileWidget({ onToken }: { onToken: (token: string | null) =
 
   useEffect(() => {
     const api = turnstileApi();
-    if (!loaded || !api || !container.current) return;
+    if (!loaded || !api || !container.current || !SITE_KEY) return;
     const widgetId = api.render(container.current, {
-      sitekey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? TEST_SITE_KEY,
+      sitekey: SITE_KEY,
       callback: (token) => onToken(token),
       "expired-callback": () => onToken(null),
     });
     return () => api.remove(widgetId);
   }, [loaded, onToken]);
 
+  if (!SITE_KEY) {
+    return <p className="text-sm text-danger">The security check isn&apos;t available right now. Please try again later.</p>;
+  }
   return (
     <>
       <Script

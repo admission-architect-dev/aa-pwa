@@ -18,10 +18,10 @@ import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import { authHeaders, getAuth } from "@/lib/auth/auth";
 import { isPasswordBreached } from "@/lib/auth/breached-password";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
-import { SIGNED_IN_STATUSES, UserModel } from "@/lib/auth/user.model";
+import { ACCOUNT_STATUSES, SIGNED_IN_STATUSES, UserModel } from "@/lib/auth/user.model";
 import { AppError } from "@/lib/errors/app-error";
 import type { CookieJar } from "@/lib/http/cookie-jar";
-import { MFA_REQUIRED_ROLES } from "@/lib/permissions/roles";
+import { MFA_REQUIRED_ROLES, ROLES } from "@/lib/permissions/roles";
 import { getHold, hitRateLimit, peekRateLimit, setHold } from "@/lib/rate-limit/rate-limit";
 import { HOUR_MS, MINUTE_MS } from "@/lib/time/clock";
 
@@ -141,6 +141,9 @@ export const resendVerificationDefinition = {
 
 // ─── Sign-in with lockout (AUTH-03) ────────────────────────────────────────
 
+/** The fields Better Auth returns for the signed-in user (role and status are our additional fields). */
+const signedInUserSchema = z.object({ id: z.string().min(1), role: z.enum(ROLES), status: z.enum(ACCOUNT_STATUSES) });
+
 export const signInDefinition = {
   name: "auth.sign-in",
   access: { kind: "public" },
@@ -162,7 +165,7 @@ export const signInDefinition = {
 
     const auth = getAuth(env);
     let setCookie: string | null;
-    let userId: string;
+    let signedIn: z.infer<typeof signedInUserSchema>;
     try {
       const result = await auth.api.signInEmail({
         body: { email: input.email, password: input.password, rememberMe: true },
@@ -170,7 +173,7 @@ export const signInDefinition = {
         returnHeaders: true,
       });
       setCookie = result.headers.get("set-cookie");
-      userId = result.response.user.id;
+      signedIn = signedInUserSchema.parse(result.response.user);
     } catch (error) {
       if (isAPIError(error) && error.body?.code === "INVALID_EMAIL_OR_PASSWORD") {
         await recordFailedSignIn(input.email, ctx);
@@ -185,13 +188,13 @@ export const signInDefinition = {
       throw error;
     }
 
-    const user = await UserModel.findById(userId).lean();
+    const user = { _id: signedIn.id, role: signedIn.role, status: signedIn.status };
     const refuse = async (error: AppError) => {
       // Undo the session Better Auth just created before refusing.
       await auth.api.signOut({ headers: withCookies(ctx.headers, setCookie) }).catch(() => undefined);
       throw error;
     };
-    if (!user || !SIGNED_IN_STATUSES.has(user.status)) {
+    if (!SIGNED_IN_STATUSES.has(user.status)) {
       return refuse(new AppError("FORBIDDEN", "This account can't sign in. Contact support if you think this is a mistake."));
     }
     // Fail closed until TOTP lands (AUTH branch 4): MFA roles can't sign in with a password alone (SRD 3.2).
@@ -207,9 +210,11 @@ export const signInDefinition = {
 
 async function recordFailedSignIn(email: string, ctx: GuardContext): Promise<void> {
   const { clock } = ctx.deps;
-  await hitRateLimit("auth.login-failed.ip", ctx.meta.ip, IP_FAILURE_RULE, clock);
-  const account = await hitRateLimit("auth.login-failed.account", email, ACCOUNT_FAILURE_RULE, clock);
-  const user = await UserModel.findOne({ email }).lean();
+  const [, account, user] = await Promise.all([
+    hitRateLimit("auth.login-failed.ip", ctx.meta.ip, IP_FAILURE_RULE, clock),
+    hitRateLimit("auth.login-failed.account", email, ACCOUNT_FAILURE_RULE, clock),
+    UserModel.findOne({ email }).lean(),
+  ]);
   await recordAudit({
     actor: { type: "guest" },
     action: "auth.login_failed",
