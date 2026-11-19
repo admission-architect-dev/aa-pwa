@@ -19,6 +19,7 @@ describe("loadEnv (SRD 2.4: secrets server-only, validated with Zod)", () => {
     expect(env.appUrl).toBe("http://localhost:3000");
     expect(env.mongodbUri).toBeNull();
     expect(env.authSecret).toBeNull();
+    expect(env.trustProxyHops).toBe(0);
   });
 
   it("accepts a complete production configuration", () => {

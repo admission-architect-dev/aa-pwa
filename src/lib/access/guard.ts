@@ -1,0 +1,163 @@
+import { z } from "zod";
+
+import { getSessionUser, type SessionUser } from "@/lib/auth/session";
+import { AppError, type ErrorBody, toErrorBody } from "@/lib/errors/app-error";
+import type { CookieJar } from "@/lib/http/cookie-jar";
+import type { RequestMeta } from "@/lib/http/request-meta";
+import type { Permission } from "@/lib/permissions/permissions";
+import { hitRateLimit, type RateLimitRule } from "@/lib/rate-limit/rate-limit";
+import type { ServerDeps } from "@/lib/server-deps";
+
+/**
+ * Who may call an action or route (SRD golden rule "deny by default", RBAC-01).
+ * - public: anyone (listed as public in the SRD: enquiries, content, cost calculator…).
+ * - authenticated: any signed-in user (self-service actions on their own data).
+ * - permission: a signed-in user whose role grants that permission.
+ * Ownership (which records) is checked in the handler (RBAC-02).
+ */
+export type AccessRule = { kind: "public" } | { kind: "authenticated" } | { kind: "permission"; permission: Permission };
+
+export type GuardContext = {
+  meta: RequestMeta;
+  /** The signed-in user; always set for "authenticated" and "permission" access. */
+  user: SessionUser | null;
+  deps: ServerDeps;
+  cookies: CookieJar;
+  /** Runs work after the response is sent, so response time can't reveal which branch ran. */
+  defer: (task: () => Promise<void>) => void;
+};
+
+export type GuardDefinition<TSchema extends z.ZodType, TResult> = {
+  /** Stable name, used in logs and as the rate-limit bucket, e.g. "leads.submit". */
+  name: string;
+  access: AccessRule;
+  /** Every input is untrusted. Unknown top-level fields are rejected (SRD 5.3 whitelist mode). */
+  input: TSchema;
+  rateLimit?: RateLimitRule;
+  /** Business logic. Scope every query by the caller and return 404 for other people's records (RBAC-02). */
+  handler: (input: z.output<TSchema>, ctx: GuardContext) => Promise<TResult>;
+};
+
+export type GuardFailure = {
+  ok: false;
+  status: number;
+  error: ErrorBody["error"];
+  retryAfterSeconds?: number;
+};
+
+export type GuardOutcome<T> = { ok: true; data: T } | GuardFailure;
+
+export type GuardRequest = {
+  headers: Headers;
+  meta: RequestMeta;
+  /** Opens the database, only after the caller has been allowed in. */
+  prepare?: () => Promise<void>;
+  cookies: CookieJar;
+  defer: (task: () => Promise<void>) => void;
+};
+
+/** Top-level keys the client sent that the schema doesn't know (SRD 5.3: rejected, not ignored). */
+function unknownKeys(schema: z.ZodType, raw: unknown): string[] {
+  if (!(schema instanceof z.ZodObject) || typeof raw !== "object" || raw === null || Array.isArray(raw)) return [];
+  const known = new Set(Object.keys(schema.shape));
+  return Object.keys(raw).filter((key) => !known.has(key));
+}
+
+/**
+ * The one access check every Server Action and Route Handler goes through:
+ * validate → authenticate → authorise → open the database → rate limit →
+ * handler (ownership). Fails closed: any unexpected error becomes a generic 500.
+ */
+export async function runGuarded<TSchema extends z.ZodType, TResult>(
+  definition: GuardDefinition<TSchema, TResult>,
+  rawInput: unknown,
+  request: GuardRequest,
+  deps: ServerDeps,
+): Promise<GuardOutcome<TResult>> {
+  try {
+    // 1. Validate (unknown fields first, then the schema).
+    const extra = unknownKeys(definition.input, rawInput);
+    if (extra.length > 0) {
+      throw new AppError(
+        "VALIDATION_FAILED",
+        "Some fields are not valid.",
+        extra.map((field) => ({ field, code: "unrecognized_key", message: "This field isn't accepted" })),
+      );
+    }
+    const parsed = definition.input.safeParse(rawInput);
+    if (!parsed.success) {
+      throw new AppError(
+        "VALIDATION_FAILED",
+        "Some fields are not valid.",
+        parsed.error.issues.map((issue) => ({
+          field: issue.path.map(String).join(".") || undefined,
+          code: issue.code,
+          message: issue.message,
+        })),
+      );
+    }
+
+    // 2–3. Authenticate and authorise before any database work, so refused callers can't make us open connections.
+    const user = await authorise(definition.access, request.headers);
+
+    await request.prepare?.();
+
+    // 4. Rate limit (MongoDB counters, so it holds across server instances).
+    if (definition.rateLimit) {
+      const result = await hitRateLimit(definition.name, request.meta.ip, definition.rateLimit, deps.clock);
+      if (!result.allowed) {
+        const failure = fail(new AppError("RATE_LIMITED", "Too many requests. Please try again later."), request.meta);
+        return { ...failure, retryAfterSeconds: result.retryAfterSeconds };
+      }
+    }
+
+    // 5. Handler, which checks ownership of the exact records it touches.
+    const data = await definition.handler(parsed.data, {
+      meta: request.meta,
+      user,
+      deps,
+      cookies: request.cookies,
+      defer: request.defer,
+    });
+    return { ok: true, data };
+  } catch (error) {
+    return fail(error, request.meta);
+  }
+}
+
+async function authorise(access: AccessRule, headers: Headers): Promise<SessionUser | null> {
+  switch (access.kind) {
+    case "public":
+      return getSessionUser(headers);
+    case "authenticated": {
+      const user = await getSessionUser(headers);
+      if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+      return user;
+    }
+    case "permission": {
+      const user = await getSessionUser(headers);
+      if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+      if (!user.permissions.has(access.permission)) throw new AppError("FORBIDDEN", "You don't have access to this.");
+      return user;
+    }
+  }
+}
+
+function fail(error: unknown, meta: RequestMeta): GuardFailure {
+  const { status, body } = toErrorBody(error, meta.requestId);
+  return { ok: false, status, error: body.error };
+}
+
+// Marker so the RBAC-01 registry test can prove every exported action and route went through this check.
+const GUARDED = Symbol.for("admission-architect.guarded");
+
+export function markGuarded<T extends object>(target: T, name: string): T {
+  Object.defineProperty(target, GUARDED, { value: name, enumerable: false });
+  return target;
+}
+
+export function guardedName(target: unknown): string | null {
+  if (typeof target !== "function") return null;
+  const value: unknown = Reflect.get(target, GUARDED);
+  return typeof value === "string" ? value : null;
+}

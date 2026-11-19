@@ -26,6 +26,12 @@ const envSchema = z
       .optional(),
     /** Secret for the auth library (Better Auth or Auth.js: open decision #12). At least 32 characters. */
     AUTH_SECRET: z.string().trim().min(32, "Use at least 32 random characters").optional(),
+    /**
+     * How many reverse proxies to trust in X-Forwarded-For when working out the
+     * client IP for rate limits. 0 = trust none (local); 1 on Vercel or behind one proxy.
+     * Wrong values let attackers fake their IP and dodge limits.
+     */
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
     /** Groq API key for the AI gateway (src/lib/ai, server-only). */
     GROQ_API_KEY: optionalValue,
     /** Cloudflare Turnstile CAPTCHA: secret (server) and site key (public, shown in forms). */
@@ -53,6 +59,7 @@ export type AppEnvConfig = {
   appEnv: AppEnv;
   /** Without a trailing slash. */
   appUrl: string;
+  trustProxyHops: number;
   mongodbUri: string | null;
   authSecret: string | null;
   groqApiKey: string | null;
@@ -92,6 +99,7 @@ export function loadEnv(source: Record<string, string | undefined>): AppEnvConfi
   return {
     appEnv: env.APP_ENV,
     appUrl: env.APP_URL.replace(/\/+$/, ""),
+    trustProxyHops: env.TRUST_PROXY_HOPS,
     mongodbUri: env.MONGODB_URI ?? null,
     authSecret: env.AUTH_SECRET ?? null,
     groqApiKey: env.GROQ_API_KEY ?? null,
