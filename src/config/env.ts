@@ -33,6 +33,10 @@ const envSchema = z
      * in staging and production: with 0 every visitor shares one rate-limit bucket.
      */
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).optional(),
+    /** Resend API key for transactional email (SRD 2.2: Postmark, SES or Resend; Resend chosen 2026-11-19). */
+    RESEND_API_KEY: optionalValue,
+    /** Sender for transactional email, e.g. "Admission Architect <no-reply@example.com>". */
+    EMAIL_FROM: z.string().trim().min(3).max(200).optional(),
     /** Groq API key for the AI gateway (src/lib/ai, server-only). */
     GROQ_API_KEY: optionalValue,
     /** Cloudflare Turnstile CAPTCHA: secret (server) and site key (public, shown in forms). */
@@ -48,6 +52,8 @@ const REQUIRED_OUTSIDE_LOCAL = [
   "GROQ_API_KEY",
   "TURNSTILE_SECRET_KEY",
   "NEXT_PUBLIC_TURNSTILE_SITE_KEY",
+  "RESEND_API_KEY",
+  "EMAIL_FROM",
 ] as const;
 
 /** Public variables whose names look secret-like but are meant for the browser. */
@@ -66,6 +72,8 @@ export type AppEnvConfig = {
   groqApiKey: string | null;
   turnstileSecretKey: string | null;
   turnstileSiteKey: string | null;
+  resendApiKey: string | null;
+  emailFrom: string | null;
 };
 
 function fail(problems: string[]): never {
@@ -109,6 +117,8 @@ export function loadEnv(source: Record<string, string | undefined>): AppEnvConfi
     groqApiKey: env.GROQ_API_KEY ?? null,
     turnstileSecretKey: env.TURNSTILE_SECRET_KEY ?? null,
     turnstileSiteKey: env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null,
+    resendApiKey: env.RESEND_API_KEY ?? null,
+    emailFrom: env.EMAIL_FROM ?? null,
   };
 }
 

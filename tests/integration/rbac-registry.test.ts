@@ -33,6 +33,12 @@ describe("RBAC-01: every endpoint declares its access rule", () => {
     expect(problems).toEqual([]);
   });
 
+  it("finds Server Action files by their \"use server\" directive, whatever they are called", () => {
+    const files = findEntryPointFiles(SRC).map((file) => relative(SRC, file).split("\\").join("/"));
+    expect(files).toContain("features/auth/server/actions.ts");
+    expect(files).toContain("app/api/v1/health/route.ts");
+  });
+
   it("acceptance test: a route without a declaration is caught", () => {
     const sneakyRoute = { GET: async () => new Response("no access check") };
     expect(unguardedExports(sneakyRoute)).toEqual(["GET"]);

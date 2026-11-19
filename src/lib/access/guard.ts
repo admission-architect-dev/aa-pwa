@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { getSessionUser, type SessionUser } from "@/lib/auth/session";
+import { getSessionUser, type SessionLookup, type SessionUser } from "@/lib/auth/session";
 import { AppError, type ErrorBody, toErrorBody } from "@/lib/errors/app-error";
 import type { CookieJar } from "@/lib/http/cookie-jar";
 import type { RequestMeta } from "@/lib/http/request-meta";
@@ -19,6 +19,8 @@ export type AccessRule = { kind: "public" } | { kind: "authenticated" } | { kind
 
 export type GuardContext = {
   meta: RequestMeta;
+  /** The incoming request headers (cookies, user agent). Never trust X-Forwarded-For from here: use meta.ip. */
+  headers: Headers;
   /** The signed-in user; always set for "authenticated" and "permission" access. */
   user: SessionUser | null;
   deps: ServerDeps;
@@ -103,7 +105,8 @@ function unwrap(schema: z.core.$ZodType): z.core.$ZodType {
 /**
  * The one access check every Server Action and Route Handler goes through:
  * validate → authenticate → authorise → open the database → rate limit →
- * handler (ownership). Fails closed: any unexpected error becomes a generic 500.
+ * handler (ownership). Authentication opens the database only when the
+ * request carries a session cookie. Fails closed: any unexpected error becomes a generic 500.
  */
 export async function runGuarded<TSchema extends z.ZodType, TResult>(
   definition: GuardDefinition<TSchema, TResult>,
@@ -134,8 +137,9 @@ export async function runGuarded<TSchema extends z.ZodType, TResult>(
       );
     }
 
-    // 2–3. Authenticate and authorise before any database work, so refused callers can't make us open connections.
-    const user = await authorise(definition.access, request.headers);
+    // 2–3. Authenticate and authorise. Sessions live in the database, but a caller
+    // without a session cookie is refused before any database work.
+    const user = await authorise(definition.access, request.headers, { env: deps.env, prepare: request.prepare });
 
     await request.prepare?.();
 
@@ -151,6 +155,7 @@ export async function runGuarded<TSchema extends z.ZodType, TResult>(
     // 5. Handler, which checks ownership of the exact records it touches.
     const data = await definition.handler(parsed.data, {
       meta: request.meta,
+      headers: request.headers,
       user,
       deps,
       cookies: request.cookies,
@@ -162,17 +167,17 @@ export async function runGuarded<TSchema extends z.ZodType, TResult>(
   }
 }
 
-async function authorise(access: AccessRule, headers: Headers): Promise<SessionUser | null> {
+async function authorise(access: AccessRule, headers: Headers, lookup: SessionLookup): Promise<SessionUser | null> {
   switch (access.kind) {
     case "public":
-      return getSessionUser(headers);
+      return getSessionUser(headers, lookup);
     case "authenticated": {
-      const user = await getSessionUser(headers);
+      const user = await getSessionUser(headers, lookup);
       if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
       return user;
     }
     case "permission": {
-      const user = await getSessionUser(headers);
+      const user = await getSessionUser(headers, lookup);
       if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
       if (!user.permissions.has(access.permission)) throw new AppError("FORBIDDEN", "You don't have access to this.");
       return user;

@@ -3,8 +3,8 @@ export type CookieOptions = {
   secure: boolean;
   sameSite: "lax" | "strict";
   path: string;
-  /** Seconds. */
-  maxAge: number;
+  /** Seconds. Omitted: a browser-session cookie. */
+  maxAge?: number;
 };
 
 /**

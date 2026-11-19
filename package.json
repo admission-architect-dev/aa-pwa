@@ -12,6 +12,9 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@better-auth/mongo-adapter": "1.7.16",
+    "@node-rs/argon2": "2.2.2",
+    "better-auth": "1.7.16",
     "clsx": "^2.1.1",
     "formik": "^2.4.9",
     "framer-motion": "^14.14.0",

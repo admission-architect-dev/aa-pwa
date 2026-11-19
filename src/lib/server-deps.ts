@@ -2,6 +2,7 @@ import "server-only";
 
 import { type AppEnvConfig, getEnv } from "@/config/env";
 import { connectDb } from "@/lib/db/connect";
+import { type EmailSender, emailSenderFor } from "@/lib/email/send-email";
 import { type Clock, systemClock } from "@/lib/time/clock";
 
 /**
@@ -12,12 +13,16 @@ import { type Clock, systemClock } from "@/lib/time/clock";
 export type ServerDeps = {
   env: AppEnvConfig;
   clock: Clock;
+  email: EmailSender;
 };
 
 let cached: ServerDeps | null = null;
 
 export function getServerDeps(): ServerDeps {
-  cached ??= { env: getEnv(), clock: systemClock };
+  if (!cached) {
+    const env = getEnv();
+    cached = { env, clock: systemClock, email: emailSenderFor(env) };
+  }
   return cached;
 }
 
