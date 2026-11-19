@@ -39,13 +39,32 @@ export type RateLimitRule = {
 
 export type RateLimitResult = { allowed: true } | { allowed: false; retryAfterSeconds: number };
 
-function windowKey(bucket: string, subject: string | null, rule: RateLimitRule, now: number) {
-  const windowStart = Math.floor(now / rule.windowMs) * rule.windowMs;
-  const subjectHash = createHash("sha256")
+function hashSubject(subject: string | null): string {
+  return createHash("sha256")
     .update(subject ?? "unknown")
     .digest("base64url")
     .slice(0, 22);
-  return { key: `${bucket}:${subjectHash}:${windowStart}`, expiresAt: new Date(windowStart + rule.windowMs) };
+}
+
+function windowKey(bucket: string, subject: string | null, rule: RateLimitRule, now: number) {
+  const windowStart = Math.floor(now / rule.windowMs) * rule.windowMs;
+  return { key: `${bucket}:${hashSubject(subject)}:${windowStart}`, expiresAt: new Date(windowStart + rule.windowMs) };
+}
+
+/**
+ * Puts a timed hold on `bucket` + `subject` (e.g. an account lock) until `until`.
+ * Reads compare against the app clock, not the TTL index, which can lag a minute.
+ */
+export async function setHold(bucket: string, subject: string | null, until: Date): Promise<void> {
+  const key = `${bucket}:${hashSubject(subject)}:hold`;
+  await RateLimitModel.updateOne({ _id: key }, { $set: { count: 1, expiresAt: until } }, { upsert: true });
+}
+
+/** When the hold ends, or null if there is none right now. */
+export async function getHold(bucket: string, subject: string | null, clock: Clock): Promise<Date | null> {
+  const key = `${bucket}:${hashSubject(subject)}:hold`;
+  const hold = await RateLimitModel.findById(key).lean();
+  return hold && hold.expiresAt.getTime() > clock.now().getTime() ? hold.expiresAt : null;
 }
 
 /** Current count for `bucket` + `subject` in this window, without adding a hit. */

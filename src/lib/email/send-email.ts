@@ -1,0 +1,63 @@
+import "server-only";
+
+import type { AppEnvConfig } from "@/config/env";
+
+/** One transactional email. Keep `text` as the full message; `html` is optional. */
+export type EmailMessage = {
+  to: string;
+  subject: string;
+  text: string;
+  html?: string;
+};
+
+export type EmailSender = {
+  send(message: EmailMessage): Promise<void>;
+};
+
+const RESEND_ENDPOINT = "https://api.resend.com/emails";
+const SEND_TIMEOUT_MS = 10_000;
+
+/**
+ * Development and tests: prints the email (including its links) to the server
+ * console instead of sending it. Never used outside development/test, because
+ * staging and production require RESEND_API_KEY (src/config/env.ts).
+ */
+export function createConsoleEmailSender(log: (line: string) => void = console.info): EmailSender {
+  return {
+    send: async (message) => {
+      log(JSON.stringify({ level: "info", event: "email.console", to: message.to, subject: message.subject, text: message.text }));
+    },
+  };
+}
+
+/** Resend over plain fetch (no SDK package). Failures throw without echoing the API response. */
+export function createResendEmailSender(options: {
+  apiKey: string;
+  from: string;
+  fetchImpl?: typeof fetch;
+}): EmailSender {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  return {
+    send: async (message) => {
+      const response = await fetchImpl(RESEND_ENDPOINT, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${options.apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          from: options.from,
+          to: [message.to],
+          subject: message.subject,
+          text: message.text,
+          ...(message.html ? { html: message.html } : {}),
+        }),
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+      });
+      if (!response.ok) throw new Error(`Email provider refused the message (status ${response.status})`);
+    },
+  };
+}
+
+/** Resend when configured, otherwise the console sender (development/test only). */
+export function emailSenderFor(env: AppEnvConfig): EmailSender {
+  if (env.resendApiKey && env.emailFrom) return createResendEmailSender({ apiKey: env.resendApiKey, from: env.emailFrom });
+  return createConsoleEmailSender();
+}
