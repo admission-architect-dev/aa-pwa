@@ -1,0 +1,291 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { z } from "zod";
+
+import { signInDefinition, signOutDefinition, signUpDefinition, verifyEmailDefinition } from "@/features/auth/server/auth-flows";
+import {
+  changePasswordDefinition,
+  listDevicesDefinition,
+  refreshSessionDefinition,
+  requestPasswordResetDefinition,
+  resetPasswordDefinition,
+  signOutDeviceDefinition,
+  signOutEverywhereDefinition,
+} from "@/features/auth/server/session-flows";
+import { type GuardDefinition, runGuarded } from "@/lib/access/guard";
+import { prepareDatabase } from "@/lib/access/prepare-database";
+import { getSessionUser } from "@/lib/auth/session";
+import { UserModel } from "@/lib/auth/user.model";
+import type { EmailMessage } from "@/lib/email/send-email";
+import { createMemoryCookieJar } from "@/lib/http/cookie-jar";
+import type { ServerDeps } from "@/lib/server-deps";
+import { DAY_MS, HOUR_MS } from "@/lib/time/clock";
+
+import { startTestDb } from "../helpers/test-db";
+
+vi.mock("next/server", () => ({ connection: () => Promise.resolve(), after: () => undefined }));
+
+let now = new Date("2026-11-20T09:00:00Z");
+const outbox: EmailMessage[] = [];
+let deps: ServerDeps;
+
+vi.stubGlobal(
+  "fetch",
+  vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.startsWith("https://api.pwnedpasswords.com/range/")) {
+      const { createHash } = await import("node:crypto");
+      const suffix = createHash("sha1").update("pwned-password-123").digest("hex").toUpperCase().slice(5);
+      return new Response(`${suffix}:999`);
+    }
+    if (url.startsWith("https://challenges.cloudflare.com/")) {
+      return Response.json({ success: new URLSearchParams(String(init?.body)).get("response") === "ok-token" });
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  }),
+);
+
+type CallOptions = { ip?: string; cookie?: string; country?: string | null; userAgent?: string };
+
+async function call<TSchema extends z.ZodType, TResult>(definition: GuardDefinition<TSchema, TResult>, input: unknown, options: CallOptions = {}) {
+  const tasks: (() => Promise<void>)[] = [];
+  const jar = createMemoryCookieJar();
+  const userAgent = options.userAgent ?? "Mozilla/5.0 (Windows NT 10.0) Chrome/131.0 Safari/537.36";
+  const headers = new Headers({ "user-agent": userAgent, ...(options.cookie ? { cookie: options.cookie } : {}) });
+  const started = performance.now();
+  const outcome = await runGuarded(
+    definition,
+    input,
+    {
+      headers,
+      meta: { requestId: `req-${Math.random().toString(36).slice(2, 10)}`, ip: options.ip ?? "203.0.113.7", userAgent, country: options.country ?? null },
+      prepare: () => prepareDatabase(deps),
+      cookies: jar,
+      defer: (task) => tasks.push(task),
+    },
+    deps,
+  );
+  const elapsedMs = performance.now() - started;
+  for (const task of tasks) await task();
+  return { outcome, jar, elapsedMs };
+}
+
+const cookieOf = (jar: ReturnType<typeof createMemoryCookieJar>) => [...jar.values].map(([n, v]) => `${n}=${v}`).join("; ");
+const whoIs = (cookie: string, country: string | null = null) => getSessionUser(new Headers({ cookie }), { deps, country });
+
+const person = { name: "Bilal Ahmed", email: "bilal@example.com", password: "a long enough passphrase", dateOfBirth: "1999-05-05", countryCode: "PK", acceptTerms: true };
+
+function lastToken(to: string, path: string): string {
+  const message = outbox.filter((m) => m.to === to && m.text.includes(path)).at(-1);
+  const match = message?.text.match(/token=([A-Za-z0-9_%-]+)/);
+  if (!match?.[1]) throw new Error(`no ${path} link sent to ${to}`);
+  return decodeURIComponent(match[1]);
+}
+
+async function register(overrides: Partial<typeof person> = {}) {
+  const who = { ...person, ...overrides };
+  await call(signUpDefinition, who);
+  await call(verifyEmailDefinition, { token: lastToken(who.email, "/verify-email") });
+  return who;
+}
+
+async function signIn(email = person.email, password = person.password, options: CallOptions = {}) {
+  const { outcome, jar } = await call(signInDefinition, { email, password }, options);
+  if (!outcome.ok) throw new Error(`sign-in failed: ${outcome.error.message}`);
+  return cookieOf(jar);
+}
+
+describe("AUTH-05/06/07 sessions, devices and reset", () => {
+  let db: Awaited<ReturnType<typeof startTestDb>>;
+
+  beforeAll(async () => {
+    db = await startTestDb();
+    deps = {
+      env: {
+        appEnv: "test",
+        appUrl: "http://localhost:3000",
+        trustProxyHops: 0,
+        onVercel: false,
+        mongodbUri: db.uri,
+        authSecret: null,
+        groqApiKey: null,
+        turnstileSecretKey: null,
+        turnstileSiteKey: null,
+        resendApiKey: null,
+        emailFrom: null,
+      },
+      clock: { now: () => now },
+      email: { send: async (message) => void outbox.push(message) },
+    };
+  });
+  afterAll(async () => {
+    await db.stop();
+  });
+  beforeEach(async () => {
+    outbox.length = 0;
+    now = new Date(now.getTime() + DAY_MS);
+    for (const name of ["users", "accounts", "sessions", "verifications", "emailVerificationTokens", "rateLimits", "revokedSessions"]) {
+      await UserModel.db.collection(name).deleteMany({});
+    }
+  });
+
+  describe("AUTH-05 devices and revocation", () => {
+    it("lists each signed-in device with label, country and 'this device', never the token", async () => {
+      await register();
+      const laptop = await signIn(person.email, person.password, { country: "PK" });
+      await signIn(person.email, person.password, { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Mobile Safari/604.1" });
+      const { outcome } = await call(listDevicesDefinition, {}, { cookie: laptop, country: "PK" });
+      expect(outcome.ok).toBe(true);
+      if (!outcome.ok) return;
+      expect(outcome.data).toHaveLength(2);
+      expect(outcome.data.find((d) => d.current)).toMatchObject({ label: "Chrome on Windows", country: "PK" });
+      expect(outcome.data.find((d) => !d.current)?.label).toBe("Safari on iOS");
+      expect(JSON.stringify(outcome.data)).not.toMatch(/token/i);
+    });
+
+    it("copy a cookie, log out the original: the copy is refused and the owner is emailed once a day", async () => {
+      await register();
+      const cookie = await signIn();
+      const copy = cookie;
+      await call(signOutDefinition, {}, { cookie });
+      outbox.length = 0;
+      expect(await whoIs(copy)).toBeNull();
+      expect(await whoIs(copy)).toBeNull();
+      expect(outbox.map((m) => m.subject)).toEqual(["Unusual activity on your Admission Architect account"]);
+    });
+
+    it("signs out one other device by id, and refuses someone else's device id (404)", async () => {
+      await register();
+      await register({ email: "other@example.com" });
+      const mine = await signIn();
+      const phone = await signIn();
+      const theirs = await signIn("other@example.com");
+      const phoneId = (await whoIs(phone))?.sessionId;
+      const theirId = (await whoIs(theirs))?.sessionId;
+
+      const foreign = await call(signOutDeviceDefinition, { sessionId: theirId }, { cookie: mine });
+      expect(!foreign.outcome.ok && foreign.outcome.status).toBe(404);
+      expect(await whoIs(theirs)).not.toBeNull();
+
+      expect((await call(signOutDeviceDefinition, { sessionId: phoneId }, { cookie: mine })).outcome.ok).toBe(true);
+      expect(await whoIs(phone)).toBeNull();
+      expect(await whoIs(mine)).not.toBeNull();
+    });
+
+    it("AUTH-06: 'sign out of all devices' ends every session, including this one", async () => {
+      await register();
+      const first = await signIn();
+      const second = await signIn();
+      const { outcome, jar } = await call(signOutEverywhereDefinition, {}, { cookie: first });
+      expect(outcome).toEqual({ ok: true, data: { signedOut: true, sessionsEnded: 2 } });
+      expect(jar.values.size).toBe(0);
+      expect(await whoIs(first)).toBeNull();
+      expect(await whoIs(second)).toBeNull();
+    });
+
+    it("ends a session used from a different country and emails the owner", async () => {
+      await register();
+      const cookie = await signIn(person.email, person.password, { country: "PK" });
+      expect(await whoIs(cookie, "PK")).not.toBeNull();
+      outbox.length = 0;
+      expect(await whoIs(cookie, "GB")).toBeNull();
+      expect(await whoIs(cookie, "PK")).toBeNull();
+      expect(outbox).toHaveLength(1);
+    });
+
+    it("ends a staff session 8 hours after sign-in, however active", async () => {
+      await register();
+      await UserModel.updateOne({ email: person.email }, { $set: { role: "mentor" } });
+      const cookie = await signIn();
+      now = new Date(now.getTime() + 7 * HOUR_MS);
+      expect(await whoIs(cookie)).toMatchObject({ role: "mentor" });
+      now = new Date(now.getTime() + HOUR_MS + 1000);
+      expect(await whoIs(cookie)).toBeNull();
+    });
+
+    it("refreshes the cookie with the session's remaining lifetime (R16)", async () => {
+      await register();
+      const cookie = await signIn();
+      const { outcome, jar } = await call(refreshSessionDefinition, {}, { cookie });
+      expect(outcome).toEqual({ ok: true, data: { refreshed: true } });
+      expect(cookieOf(jar)).toBe(cookie);
+    });
+  });
+
+  describe("change password (session rotation)", () => {
+    it("refuses a wrong current password, then rotates: every old session ends and this device gets a new one", async () => {
+      await register();
+      const here = await signIn();
+      const elsewhere = await signIn();
+      const wrong = await call(changePasswordDefinition, { currentPassword: "not my password", newPassword: "a brand new passphrase" }, { cookie: here });
+      expect(!wrong.outcome.ok && wrong.outcome.error.details[0]?.field).toBe("currentPassword");
+
+      const { outcome, jar } = await call(changePasswordDefinition, { currentPassword: person.password, newPassword: "a brand new passphrase" }, { cookie: here });
+      expect(outcome).toEqual({ ok: true, data: { changed: true } });
+      expect(await whoIs(here)).toBeNull();
+      expect(await whoIs(elsewhere)).toBeNull();
+      expect(await whoIs(cookieOf(jar))).not.toBeNull();
+      await expect(signIn(person.email, "a brand new passphrase")).resolves.toBeTruthy();
+    });
+
+    it("refuses a breached new password", async () => {
+      await register();
+      const here = await signIn();
+      const { outcome } = await call(changePasswordDefinition, { currentPassword: person.password, newPassword: "pwned-password-123" }, { cookie: here });
+      expect(!outcome.ok && outcome.error.details[0]?.code).toBe("password_breached");
+    });
+  });
+
+  describe("AUTH-07 password reset", () => {
+    it("requires the security check", async () => {
+      const { outcome } = await call(requestPasswordResetDefinition, { email: person.email, turnstileToken: "bad" });
+      expect(!outcome.ok && outcome.error.details[0]?.code).toBe("captcha_required");
+    });
+
+    it("answers identically for known and unknown emails, within ±100 ms", async () => {
+      await register();
+      const known: number[] = [];
+      const unknown: number[] = [];
+      for (let i = 0; i < 3; i += 1) {
+        const a = await call(requestPasswordResetDefinition, { email: person.email, turnstileToken: "ok-token" }, { ip: `198.51.100.${i}` });
+        const b = await call(requestPasswordResetDefinition, { email: `nobody${i}@example.com`, turnstileToken: "ok-token" }, { ip: `198.51.100.${i + 10}` });
+        expect(a.outcome).toEqual(b.outcome);
+        known.push(a.elapsedMs);
+        unknown.push(b.elapsedMs);
+      }
+      const median = (values: number[]) => [...values].sort((x, y) => x - y)[1] ?? 0;
+      expect(Math.abs(median(known) - median(unknown))).toBeLessThan(100);
+      expect(outbox.filter((m) => m.subject === "Reset your password")).toHaveLength(3);
+    });
+
+    it("works once, ends every session, and the new password signs in", async () => {
+      await register();
+      const before = await signIn();
+      await call(requestPasswordResetDefinition, { email: person.email, turnstileToken: "ok-token" });
+      const token = lastToken(person.email, "/reset-password");
+      expect((await call(resetPasswordDefinition, { token, newPassword: "another fine passphrase" })).outcome.ok).toBe(true);
+      expect(await whoIs(before)).toBeNull();
+      const again = await call(resetPasswordDefinition, { token, newPassword: "yet another passphrase" });
+      expect(!again.outcome.ok && again.outcome.error.details[0]?.code).toBe("invalid_token");
+      await expect(signIn(person.email, "another fine passphrase")).resolves.toBeTruthy();
+    });
+
+    it("refuses an expired link (30 minutes) and a breached new password", async () => {
+      await register();
+      await call(requestPasswordResetDefinition, { email: person.email, turnstileToken: "ok-token" });
+      const token = lastToken(person.email, "/reset-password");
+      const breached = await call(resetPasswordDefinition, { token, newPassword: "pwned-password-123" });
+      expect(!breached.outcome.ok && breached.outcome.error.details[0]?.code).toBe("password_breached");
+      // Better Auth checks reset expiry against real time: age the stored record instead.
+      await UserModel.db.collection("verifications").updateMany({}, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+      const late = await call(resetPasswordDefinition, { token, newPassword: "another fine passphrase" });
+      expect(!late.outcome.ok && late.outcome.error.details[0]?.code).toBe("invalid_token");
+    });
+
+    it("confirms an unverified email, since the reset proves the person owns it", async () => {
+      await call(signUpDefinition, { ...person, email: "late@example.com" });
+      await call(requestPasswordResetDefinition, { email: "late@example.com", turnstileToken: "ok-token" });
+      await call(resetPasswordDefinition, { token: lastToken("late@example.com", "/reset-password"), newPassword: "another fine passphrase" });
+      expect((await UserModel.findOne({ email: "late@example.com" }).lean())?.status).toBe("active");
+    });
+  });
+});

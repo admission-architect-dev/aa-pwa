@@ -21,11 +21,11 @@ import { isPasswordBreached } from "@/lib/auth/breached-password";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
 import { ACCOUNT_STATUSES, SIGNED_IN_STATUSES, UserModel } from "@/lib/auth/user.model";
 import { AppError } from "@/lib/errors/app-error";
-import type { CookieJar } from "@/lib/http/cookie-jar";
 import { MFA_REQUIRED_ROLES, ROLES } from "@/lib/permissions/roles";
 import { getHold, hitRateLimit, peekRateLimit, setHold } from "@/lib/rate-limit/rate-limit";
 import { HOUR_MS, MINUTE_MS } from "@/lib/time/clock";
 
+import { applySetCookies } from "./set-cookies";
 import { consumeVerificationToken, issueVerificationLink, sendExistingAccountNotice, sendVerificationEmail } from "./email-verification";
 
 /** AUTH-03: 5 failed attempts per account in 15 minutes → 15-minute lock. */
@@ -263,25 +263,6 @@ export const signOutDefinition = {
 } satisfies GuardDefinition<typeof signOutSchema, { signedOut: true }>;
 
 // ─── Cookies ───────────────────────────────────────────────────────────────
-
-/** Copies Better Auth's Set-Cookie headers into our cookie jar (Server Actions set them on the response). */
-function applySetCookies(setCookie: string | null, jar: CookieJar): void {
-  if (!setCookie) return;
-  for (const [name, attributes] of parseSetCookieHeader(setCookie)) {
-    const maxAge = attributes["max-age"];
-    if (attributes.value === "" || maxAge === 0) {
-      jar.delete(name);
-      continue;
-    }
-    jar.set(name, attributes.value, {
-      httpOnly: attributes.httponly === true,
-      secure: attributes.secure === true,
-      sameSite: attributes.samesite === "strict" ? "strict" : "lax",
-      path: attributes.path ?? "/",
-      ...(maxAge === undefined ? {} : { maxAge }),
-    });
-  }
-}
 
 /** Request headers carrying the cookies from a Set-Cookie header (to act on a session just created). */
 function withCookies(headers: Headers, setCookie: string | null): Headers {
