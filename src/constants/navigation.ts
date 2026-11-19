@@ -1,0 +1,62 @@
+export type NavItem = {
+  href: string;
+  label: string;
+};
+
+export const PUBLIC_NAV: readonly NavItem[] = [
+  { href: "/about", label: "About" },
+  { href: "/guides", label: "Guides" },
+  { href: "/insights", label: "Insights" },
+  { href: "/cost-calculator", label: "Cost calculator" },
+  { href: "/verify", label: "Verify certificate" },
+  { href: "/contact", label: "Contact" },
+];
+
+export const PORTAL_NAV: readonly NavItem[] = [
+  { href: "/dashboard", label: "Dashboard" },
+  { href: "/command-center", label: "Command center" },
+  { href: "/university-finder", label: "University finder" },
+  { href: "/mock-tests", label: "Mock tests" },
+  { href: "/speaking", label: "Speaking practice" },
+  { href: "/ai-assistant", label: "AI assistant" },
+  { href: "/documents", label: "Documents" },
+  { href: "/mentorship", label: "Mentorship" },
+  { href: "/internships", label: "Internships" },
+  { href: "/services", label: "Services" },
+  { href: "/payments", label: "Payments" },
+  { href: "/notifications", label: "Notifications" },
+  { href: "/profile", label: "Profile" },
+  { href: "/settings", label: "Settings" },
+];
+
+export const ADMIN_NAV: readonly NavItem[] = [
+  { href: "/admin/dashboard", label: "Dashboard" },
+  { href: "/admin/users", label: "Users" },
+  { href: "/admin/leads", label: "Leads" },
+  { href: "/admin/universities", label: "Universities" },
+  { href: "/admin/courses", label: "Courses" },
+  { href: "/admin/question-bank", label: "Question bank" },
+  { href: "/admin/knowledge-base", label: "Knowledge base" },
+  { href: "/admin/content", label: "Content" },
+  { href: "/admin/internships", label: "Internships" },
+  { href: "/admin/bookings", label: "Bookings" },
+  { href: "/admin/service-requests", label: "Service requests" },
+  { href: "/admin/payments", label: "Payments" },
+  { href: "/admin/reports", label: "Reports" },
+  { href: "/admin/settings", label: "Settings" },
+];
+
+export const MENTOR_NAV: readonly NavItem[] = [
+  { href: "/mentor/dashboard", label: "Dashboard" },
+  { href: "/mentor/availability", label: "Availability" },
+  { href: "/mentor/bookings", label: "Bookings" },
+  { href: "/mentor/sessions", label: "Sessions" },
+  { href: "/mentor/students", label: "Students" },
+];
+
+export const PARTNER_NAV: readonly NavItem[] = [
+  { href: "/partner/dashboard", label: "Dashboard" },
+  { href: "/partner/programmes", label: "Programmes" },
+  { href: "/partner/applicants", label: "Applicants" },
+  { href: "/partner/submissions", label: "Submissions" },
+];

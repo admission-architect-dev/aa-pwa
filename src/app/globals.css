@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens. These are the single source of truth for color, type,
+ * radius and layout width. Use the generated Tailwind utilities
+ * (bg-surface, text-ink, border-line, text-brand, rounded-card, ...)
+ * instead of arbitrary values in components.
+ *
+ * Colours and font are placeholders (teal from the Frontend Style Guide's
+ * example) until the business supplies brand guidelines.
+ */
+@theme {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+
+  --color-ink: #172b3a;
+  --color-ink-muted: #4f6474;
+  --color-canvas: #f6f8fa;
+  --color-surface: #ffffff;
+  --color-line: #d8e1e8;
+  --color-line-strong: #b9c7d2;
+
+  --color-brand: #087e8b;
+  --color-brand-strong: #06636d;
+  --color-brand-soft: #e3f2f3;
+  --color-on-brand: #ffffff;
+
+  --color-accent: #e0a526;
+  --color-accent-soft: #fbf1db;
+
+  --color-success: #1d7a46;
+  --color-warning: #9a6200;
+  --color-danger: #b42318;
+  --color-danger-soft: #fdecea;
+
+  --radius-card: 0.75rem;
+  --container-content: 80rem;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a {
+    color: inherit;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

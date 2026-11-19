@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+
+import { loadEnv } from "./env";
+
+const productionSecrets = {
+  NODE_ENV: "production",
+  APP_URL: "https://theadmissionarchitect.com",
+  MONGODB_URI: "mongodb+srv://user:pass@cluster0.example.mongodb.net/aa_prod",
+  AUTH_SECRET: "x".repeat(32),
+  GROQ_API_KEY: "gsk_test",
+  TURNSTILE_SECRET_KEY: "turnstile-secret",
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: "turnstile-site-key",
+};
+
+describe("loadEnv (SRD 2.4: secrets server-only, validated with Zod)", () => {
+  it("works in development with nothing set (fresh clone, no .env.local)", () => {
+    const env = loadEnv({ NODE_ENV: "development" });
+    expect(env.appEnv).toBe("development");
+    expect(env.appUrl).toBe("http://localhost:3000");
+    expect(env.mongodbUri).toBeNull();
+    expect(env.authSecret).toBeNull();
+  });
+
+  it("accepts a complete production configuration", () => {
+    expect(loadEnv(productionSecrets).appEnv).toBe("production");
+  });
+
+  it("requires every secret in staging and production, naming each missing key", () => {
+    for (const key of ["MONGODB_URI", "AUTH_SECRET", "GROQ_API_KEY", "TURNSTILE_SECRET_KEY", "NEXT_PUBLIC_TURNSTILE_SITE_KEY"]) {
+      expect(() => loadEnv({ ...productionSecrets, [key]: undefined }), key).toThrow(new RegExp(key));
+    }
+    expect(() => loadEnv({ ...productionSecrets, NODE_ENV: "production", APP_ENV: "staging", AUTH_SECRET: undefined })).toThrow(
+      /AUTH_SECRET/,
+    );
+  });
+
+  it("requires https for APP_URL outside development", () => {
+    expect(() => loadEnv({ ...productionSecrets, APP_URL: "http://theadmissionarchitect.com" })).toThrow(/APP_URL/);
+  });
+
+  it("rejects a non-MongoDB URI without echoing its value", () => {
+    const run = () => loadEnv({ NODE_ENV: "development", MONGODB_URI: "postgres://secret-password@host/db" });
+    expect(run).toThrow(/MONGODB_URI/);
+    expect(run).not.toThrow(/secret-password/);
+  });
+
+  it("trims values before validating them", () => {
+    expect(loadEnv({ NODE_ENV: "development", MONGODB_URI: "  mongodb://localhost/aa_dev  " }).mongodbUri).toBe(
+      "mongodb://localhost/aa_dev",
+    );
+  });
+
+  it("refuses a short AUTH_SECRET", () => {
+    expect(() => loadEnv({ NODE_ENV: "development", AUTH_SECRET: "short" })).toThrow(/AUTH_SECRET/);
+  });
+
+  it("refuses secrets exposed to the browser through NEXT_PUBLIC_", () => {
+    for (const name of ["NEXT_PUBLIC_API_KEY", "NEXT_PUBLIC_GROQ_KEY", "NEXT_PUBLIC_AUTH_SECRET", "NEXT_PUBLIC_DB_PASSWORD", "NEXT_PUBLIC_ACCESS_TOKEN"]) {
+      expect(() => loadEnv({ NODE_ENV: "development", [name]: "leaked" }), name).toThrow(new RegExp(name));
+    }
+    // The Turnstile site key is public by design and allowed.
+    expect(() => loadEnv({ NODE_ENV: "development", NEXT_PUBLIC_TURNSTILE_SITE_KEY: "public" })).not.toThrow();
+  });
+});
