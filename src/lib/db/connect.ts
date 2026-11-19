@@ -48,16 +48,24 @@ const cache = cacheForThisMongoose();
  */
 export function connectDb(uri: string, options: { autoIndex: boolean }): Promise<typeof mongoose> {
   if (cache.promise && cache.uri === uri) return cache.promise;
+  // A different URI: close the old connection first (mongoose refuses to reopen an active one).
+  const previous = cache.promise;
+  const closed = previous
+    ? previous.then(
+        () => mongoose.disconnect(),
+        () => undefined,
+      )
+    : Promise.resolve();
   cache.uri = uri;
-  cache.promise = mongoose
-    .connect(uri, {
+  cache.promise = closed
+    .then(() => mongoose.connect(uri, {
       maxPoolSize: 10,
       // Fail fast so a database outage returns 503 quickly instead of hanging requests.
       serverSelectionTimeoutMS: 5_000,
       connectTimeoutMS: 5_000,
       // Index creation is off in production; indexes ship with deploys (risk A10).
       autoIndex: options.autoIndex,
-    })
+    }))
     .catch((error: unknown) => {
       cache.promise = null;
       cache.uri = null;
@@ -70,10 +78,6 @@ export async function disconnectDb(): Promise<void> {
   cache.promise = null;
   cache.uri = null;
   await mongoose.disconnect();
-}
-
-export function isDbConnected(): boolean {
-  return mongoose.connection.readyState === mongoose.ConnectionStates.connected;
 }
 
 /** Runs `work` in a MongoDB transaction (needs a replica set; Atlas always is one). */

@@ -92,10 +92,7 @@ async function readInput(request: Request, source: "query" | "json" | "none"): P
 
   const declaredLength = Number(request.headers.get("content-length") ?? "0");
   if (declaredLength > MAX_JSON_BODY_BYTES) throw new AppError("VALIDATION_FAILED", "The request is too large.");
-  const text = await request.text();
-  if (Buffer.byteLength(text, "utf8") > MAX_JSON_BODY_BYTES) {
-    throw new AppError("VALIDATION_FAILED", "The request is too large.");
-  }
+  const text = await readBodyWithLimit(request, MAX_JSON_BODY_BYTES);
   if (text.length === 0) return {};
   try {
     const parsed: unknown = JSON.parse(text);
@@ -103,4 +100,27 @@ async function readInput(request: Request, source: "query" | "json" | "none"): P
   } catch {
     throw new AppError("VALIDATION_FAILED", "The request body is not valid JSON.");
   }
+}
+
+/**
+ * Reads the body as text, stopping as soon as it passes `limit` bytes. A chunked
+ * request has no Content-Length, so the header check alone can't stop a huge body
+ * from being buffered into memory.
+ */
+async function readBodyWithLimit(request: Request, limit: number): Promise<string> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limit) {
+      await reader.cancel();
+      throw new AppError("VALIDATION_FAILED", "The request is too large.");
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
 }

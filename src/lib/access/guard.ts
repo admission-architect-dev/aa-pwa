@@ -31,7 +31,7 @@ export type GuardDefinition<TSchema extends z.ZodType, TResult> = {
   /** Stable name, used in logs and as the rate-limit bucket, e.g. "leads.submit". */
   name: string;
   access: AccessRule;
-  /** Every input is untrusted. Unknown top-level fields are rejected (SRD 5.3 whitelist mode). */
+  /** Every input is untrusted. Unknown fields, at any depth, are rejected (SRD 5.3 whitelist mode). */
   input: TSchema;
   rateLimit?: RateLimitRule;
   /** Business logic. Scope every query by the caller and return 404 for other people's records (RBAC-02). */
@@ -56,11 +56,48 @@ export type GuardRequest = {
   defer: (task: () => Promise<void>) => void;
 };
 
-/** Top-level keys the client sent that the schema doesn't know (SRD 5.3: rejected, not ignored). */
-function unknownKeys(schema: z.ZodType, raw: unknown): string[] {
-  if (!(schema instanceof z.ZodObject) || typeof raw !== "object" || raw === null || Array.isArray(raw)) return [];
-  const known = new Set(Object.keys(schema.shape));
-  return Object.keys(raw).filter((key) => !known.has(key));
+/**
+ * Fields the client sent that the schema doesn't know, at any depth (SRD 5.3:
+ * rejected, not ignored). Returns dotted paths such as "address.isAdmin".
+ * Plain z.object() would silently strip them; this check runs first instead.
+ */
+export function unknownKeyPaths(schema: z.core.$ZodType, raw: unknown, path: string[] = []): string[] {
+  const inner = unwrap(schema);
+  if (inner instanceof z.ZodArray) {
+    if (!Array.isArray(raw)) return [];
+    const element: z.core.$ZodType = inner.element;
+    return raw.flatMap((item, index) => unknownKeyPaths(element, item, [...path, String(index)]));
+  }
+  if (!(inner instanceof z.ZodObject) || typeof raw !== "object" || raw === null || Array.isArray(raw)) return [];
+  const shape: Record<string, z.core.$ZodType> = inner.shape;
+  const record: Record<string, unknown> = Object.fromEntries(Object.entries(raw));
+  return Object.keys(record).flatMap((key) => {
+    const child = Object.hasOwn(shape, key) ? shape[key] : undefined;
+    if (!child) return [[...path, key].join(".")];
+    return unknownKeyPaths(child, record[key], [...path, key]);
+  });
+}
+
+/** Looks through optional/nullable/default/pipe wrappers to the schema that checks the shape. */
+function unwrap(schema: z.core.$ZodType): z.core.$ZodType {
+  let current: z.core.$ZodType = schema;
+  for (let depth = 0; depth < 20; depth += 1) {
+    if (
+      current instanceof z.ZodOptional ||
+      current instanceof z.ZodNullable ||
+      current instanceof z.ZodDefault ||
+      current instanceof z.ZodPrefault ||
+      current instanceof z.ZodReadonly ||
+      current instanceof z.ZodCatch
+    ) {
+      current = current.unwrap();
+    } else if (current instanceof z.ZodPipe) {
+      current = current.in;
+    } else {
+      return current;
+    }
+  }
+  return current;
 }
 
 /**
@@ -75,8 +112,8 @@ export async function runGuarded<TSchema extends z.ZodType, TResult>(
   deps: ServerDeps,
 ): Promise<GuardOutcome<TResult>> {
   try {
-    // 1. Validate (unknown fields first, then the schema).
-    const extra = unknownKeys(definition.input, rawInput);
+    // 1. Validate (unknown fields first, at any depth, then the schema).
+    const extra = unknownKeyPaths(definition.input, rawInput);
     if (extra.length > 0) {
       throw new AppError(
         "VALIDATION_FAILED",

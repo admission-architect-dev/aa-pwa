@@ -54,6 +54,19 @@ describe("RBAC-01: every endpoint declares its access rule", () => {
     const tooBig = await send(JSON.stringify({ note: "x".repeat(1024 * 1024 + 1) }));
     expect(tooBig.status).toBe(400);
     expect((await tooBig.json()).error.message).toBe("The request is too large.");
+    // Chunked body with no Content-Length: stopped while streaming, not after buffering it all.
+    const chunk = new TextEncoder().encode("x".repeat(64 * 1024));
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sent += 1;
+        if (sent > 64) controller.close();
+        else controller.enqueue(chunk);
+      },
+    });
+    const chunked = await POST(new Request("http://localhost/api/v1/test", { method: "POST", body: stream, duplex: "half" } as RequestInit));
+    expect(chunked.status).toBe(400);
+    expect(sent).toBeLessThan(64);
     const broken = await send("{not json");
     expect(broken.status).toBe(400);
     expect((await broken.json()).error).toMatchObject({ code: "VALIDATION_FAILED", requestId: expect.any(String) });

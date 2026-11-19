@@ -22,6 +22,8 @@ jobs:
       # `next build` runs with NODE_ENV=production; CI has no secrets, so use the test rules.
       APP_ENV: test
       NEXT_TELEMETRY_DISABLED: "1"
+      # Where mongodb-memory-server keeps its MongoDB binary, so the cache step below can reuse it.
+      MONGOMS_DOWNLOAD_DIR: /home/runner/.cache/mongodb-binaries
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -70,6 +70,15 @@ for (const operation of BLOCKED_OPERATIONS) {
     throw new Error(`auditLog is append-only: ${operation} is not allowed`);
   });
 }
+// Document methods (entry.updateOne(), entry.deleteOne()) and Model.bulkWrite skip query hooks.
+for (const operation of ["updateOne", "deleteOne"] as const) {
+  auditEntrySchema.pre(operation, { document: true, query: false }, function blockDocumentMutation() {
+    throw new Error(`auditLog is append-only: ${operation} is not allowed`);
+  });
+}
+auditEntrySchema.pre("bulkWrite", function blockBulkWrite() {
+  throw new Error("auditLog is append-only: bulkWrite is not allowed");
+});
 auditEntrySchema.pre("save", function blockResave() {
   if (!this.isNew) throw new Error("auditLog is append-only: existing entries cannot be changed");
 });

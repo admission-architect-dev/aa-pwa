@@ -100,6 +100,23 @@ describe("shared access check (RBAC-01, SRD 2.3/2.4/5.3)", () => {
     expect(!result.ok && result.error.details).toEqual([{ field: "role", code: "unrecognized_key", message: "This field isn't accepted" }]);
   });
 
+  it("rejects unknown fields inside nested objects and arrays too", async () => {
+    const nested = {
+      name: "test.nested",
+      access: { kind: "public" },
+      input: z.object({
+        address: z.object({ city: z.string() }).optional(),
+        people: z.array(z.object({ name: z.string() })).default([]),
+        tags: z.record(safeKeySchema, z.string()).optional(),
+      }),
+      handler: async () => "ok",
+    } satisfies GuardDefinition<z.ZodType, string>;
+    const result = await call(nested, { address: { city: "Lahore", isAdmin: true }, people: [{ name: "A" }, { name: "B", role: "x" }] });
+    expect(!result.ok && result.error.details.map((detail) => detail.field)).toEqual(["address.isAdmin", "people.1.role"]);
+    // Record keys are data, not fields: any safe key is allowed.
+    expect(await call(nested, { address: { city: "Lahore" }, tags: { anything: "x" } })).toEqual({ ok: true, data: "ok" });
+  });
+
   it("rejects MongoDB operators hidden in input (SRD 2.4)", async () => {
     expect((await call(echo, { name: { $ne: "" } })).ok).toBe(false);
     expect((await call(echo, { name: "Ayesha", tags: { $where: "1" } })).ok).toBe(false);
@@ -178,6 +195,10 @@ describe("shared access check (RBAC-01, SRD 2.3/2.4/5.3)", () => {
       await recordAudit({ actor: { type: "guest" }, action: "test.event", targetType: "test" });
       await expect(AuditEntryModel.updateOne({ action: "test.event" }, { $set: { action: "x" } })).rejects.toThrow(/append-only/);
       await expect(AuditEntryModel.deleteMany({})).rejects.toThrow(/append-only/);
+      await expect(AuditEntryModel.bulkWrite([{ deleteMany: { filter: {} } }])).rejects.toThrow(/append-only/);
+      const entry = await AuditEntryModel.findOne({ action: "test.event" });
+      await expect(entry?.deleteOne()).rejects.toThrow(/append-only/);
+      await expect(entry?.updateOne({ $set: { action: "x" } })).rejects.toThrow(/append-only/);
       expect(await AuditEntryModel.countDocuments({ action: "test.event" })).toBe(1);
     });
   });
