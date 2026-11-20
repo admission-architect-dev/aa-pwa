@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { getSessionUser, type SessionLookup, type SessionUser } from "@/lib/auth/session";
-import { PROFILE_INCOMPLETE_STATUSES, SIGNED_IN_STATUSES } from "@/lib/auth/user.model";
+import { PROFILE_INCOMPLETE_STATUSES, SIGNED_IN_OR_PROFILE_STATUSES } from "@/lib/auth/user.model";
 import { AppError, type ErrorBody, toErrorBody } from "@/lib/errors/app-error";
 import type { CookieJar } from "@/lib/http/cookie-jar";
 import type { RequestMeta } from "@/lib/http/request-meta";
@@ -24,7 +24,6 @@ export type AccessRule =
   | { kind: "permission"; permission: Permission }
   | { kind: "profile-incomplete" };
 
-const PROFILE_OR_SIGNED_IN = new Set([...SIGNED_IN_STATUSES, ...PROFILE_INCOMPLETE_STATUSES]);
 
 export type GuardContext = {
   meta: RequestMeta;
@@ -197,7 +196,7 @@ async function authorise(access: AccessRule, headers: Headers, lookup: SessionLo
       return user;
     }
     case "profile-incomplete": {
-      const user = await getSessionUser(headers, lookup, PROFILE_OR_SIGNED_IN);
+      const user = await getSessionUser(headers, lookup, SIGNED_IN_OR_PROFILE_STATUSES);
       if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
       if (!PROFILE_INCOMPLETE_STATUSES.has(user.status)) throw new AppError("FORBIDDEN", "Your account is already set up.");
       return user;

@@ -9,20 +9,34 @@ import { resolveClientCountry } from "@/lib/http/request-meta";
 import { getServerDeps } from "@/lib/server-deps";
 
 import { getSessionUser, type SessionUser } from "./session";
+import { type AccountStatus, SIGNED_IN_OR_PROFILE_STATUSES, SIGNED_IN_STATUSES } from "./user.model";
 
 /**
  * The signed-in user for Server Components and layouts (once per request).
  * Same rules as the shared access check. A layout check alone never protects
  * data: Server Actions and Route Handlers check again (RBAC-01).
  */
-export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
+export const getCurrentUser = cache(async (): Promise<SessionUser | null> => readUser(SIGNED_IN_STATUSES));
+
+/**
+ * Like getCurrentUser, but also returns someone who signed up with Google and
+ * hasn't finished the account yet (status pending_profile, AUTH-04). Only for
+ * the pages that route them: /continue and /finish-account.
+ */
+export const getCurrentUserOrProfile = cache(async (): Promise<SessionUser | null> => readUser(SIGNED_IN_OR_PROFILE_STATUSES));
+
+async function readUser(statuses: ReadonlySet<AccountStatus>): Promise<SessionUser | null> {
   const requestHeaders = await headers();
   const deps = getServerDeps();
-  return getSessionUser(requestHeaders, {
-    deps,
-    // Only the country is needed here (no request id: generating one reads the clock while prerendering).
-    country: resolveClientCountry(requestHeaders, deps.env.onVercel),
-    prepare: () => prepareDatabase(deps),
-    defer: deferAfterResponse,
-  });
-});
+  return getSessionUser(
+    requestHeaders,
+    {
+      deps,
+      // Only the country is needed here (no request id: generating one reads the clock while prerendering).
+      country: resolveClientCountry(requestHeaders, deps.env.onVercel),
+      prepare: () => prepareDatabase(deps),
+      defer: deferAfterResponse,
+    },
+    statuses,
+  );
+}

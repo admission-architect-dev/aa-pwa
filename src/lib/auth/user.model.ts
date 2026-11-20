@@ -26,6 +26,9 @@ export const SIGNED_IN_STATUSES: ReadonlySet<AccountStatus> = new Set(["active",
 /** Signed in only to finish the account (the "profile-incomplete" access rule); signed out everywhere else. */
 export const PROFILE_INCOMPLETE_STATUSES: ReadonlySet<AccountStatus> = new Set(["pending_profile"]);
 
+/** Signed in, including accounts still finishing their profile. */
+export const SIGNED_IN_OR_PROFILE_STATUSES: ReadonlySet<AccountStatus> = new Set([...SIGNED_IN_STATUSES, ...PROFILE_INCOMPLETE_STATUSES]);
+
 /**
  * The `users` collection, owned by Better Auth (it creates and signs in
  * users). This model is for our own reads and for the fields Better Auth

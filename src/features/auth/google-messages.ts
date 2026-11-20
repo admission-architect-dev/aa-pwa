@@ -1,0 +1,34 @@
+/**
+ * AUTH-04: what to show for the ?error= code Google sign-in sends people back
+ * with. Only fixed text is ever shown; the code itself is never echoed.
+ */
+type ErrorParam = string | string[] | undefined;
+
+const SIGN_IN_MESSAGES: Record<string, string> = {
+  account_not_linked:
+    "An account with this email already exists. Sign in with your password, then connect Google in Settings → Security. Forgot it? Reset your password first.",
+  access_denied: "Google sign-in was cancelled.",
+};
+const SIGN_IN_FALLBACK = "We couldn't sign you in with Google. Try again, or use your email and password.";
+
+const LINK_MESSAGES: Record<string, string> = {
+  email_does_not_match: "That Google account uses a different email. Choose the Google account with this account's email.",
+  account_already_linked_to_different_user: "That Google account is already connected to another Admission Architect account.",
+  access_denied: "Connecting Google was cancelled.",
+};
+const LINK_FALLBACK = "We couldn't connect Google. Try again.";
+
+function lookup(code: ErrorParam, messages: Record<string, string>, fallback: string): string | null {
+  if (typeof code !== "string" || code === "") return null;
+  return Object.hasOwn(messages, code) ? (messages[code] ?? fallback) : fallback;
+}
+
+/** For /login and /register. */
+export function googleSignInMessage(code: ErrorParam): string | null {
+  return lookup(code, SIGN_IN_MESSAGES, SIGN_IN_FALLBACK);
+}
+
+/** For Settings → Security after trying to connect Google. */
+export function googleLinkMessage(code: ErrorParam): string | null {
+  return lookup(code, LINK_MESSAGES, LINK_FALLBACK);
+}
