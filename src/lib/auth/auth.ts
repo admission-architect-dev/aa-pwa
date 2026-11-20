@@ -11,10 +11,13 @@ import type { ServerDeps } from "@/lib/server-deps";
 import { clearHold } from "@/lib/rate-limit/rate-limit";
 import { DAY_MS, MINUTE_MS } from "@/lib/time/clock";
 
+import { MFA_REQUIRED_ROLES } from "@/lib/permissions/roles";
+
 import "./auth-indexes";
+import { googleProviderOptions } from "./google";
 import { hashPassword, verifyPassword } from "./password";
 import { revokeSessions } from "./revoked-sessions";
-import { statusAfterEmailConfirmed, UserModel } from "./user.model";
+import { PROFILE_INCOMPLETE_STATUSES, SIGNED_IN_STATUSES, statusAfterEmailConfirmed, UserModel } from "./user.model";
 
 /** Development/test only (env.ts requires AUTH_SECRET in staging and production). */
 const LOCAL_ONLY_SECRET = "local-development-secret-not-for-real-use-0000";
@@ -39,9 +42,15 @@ const RESET_LINK_SECONDS = (30 * MINUTE_MS) / 1000;
 
 type AuthDeps = Pick<ServerDeps, "env" | "clock" | "email">;
 
+/** True when Better Auth is running its OAuth callback (Sign in with Google, AUTH-04). */
+function isOAuthCallback(context: { path?: string } | null | undefined): boolean {
+  return typeof context?.path === "string" && context.path.startsWith("/callback/");
+}
+
 function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
   const { env, clock } = deps;
   const isLocal = env.appEnv === "development" || env.appEnv === "test";
+  const google = googleProviderOptions(env);
   return betterAuth({
     appName: "Admission Architect",
     baseURL: env.appUrl,
@@ -59,6 +68,9 @@ function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
     // Our own MongoDB rate limits run in the shared access check instead.
     rateLimit: { enabled: false },
     trustedOrigins: [env.appUrl],
+    // Failed Google sign-ins land on the login page with ?error=<code>.
+    onAPIError: { errorURL: `${env.appUrl}/login` },
+    socialProviders: google ? { google } : {},
     emailAndPassword: {
       enabled: true,
       // Also makes sign-up answer identically whether or not the email exists (AUTH-01).
@@ -128,17 +140,59 @@ function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
       },
     },
     databaseHooks: {
+      user: {
+        create: {
+          // AUTH-04 / SRD 3.3: Google has verified the email; date of birth, country and Terms come next.
+          before: async (user, context) => {
+            if (!isOAuthCallback(context)) return;
+            return { data: { ...user, role: "student", status: "pending_profile", emailVerified: true } };
+          },
+          after: async (user, context) => {
+            if (!isOAuthCallback(context)) return;
+            await recordAudit({
+              actor: { type: "user", id: user.id, role: "student" },
+              action: "user.registered",
+              targetType: "user",
+              targetId: user.id,
+              after: { method: "google", status: "pending_profile" },
+            });
+          },
+        },
+      },
       session: {
         create: {
           before: async (session, context) => {
+            if (isOAuthCallback(context)) {
+              // Same rules as password sign-in: no suspended or deactivated accounts, and
+              // no Admin/Super Admin until two-factor exists (SRD 3.2).
+              const user = await UserModel.findById(session.userId).select({ role: 1, status: 1 }).lean();
+              const allowed = user && (SIGNED_IN_STATUSES.has(user.status) || PROFILE_INCOMPLETE_STATUSES.has(user.status));
+              if (!user || !allowed || MFA_REQUIRED_ROLES.has(user.role)) return false;
+            }
             const now = clock.now();
             const country = context?.headers?.get(CLIENT_COUNTRY_HEADER) ?? null;
             return { data: { ...session, country, signedInAt: now, lastSeenAt: now } };
           },
+          after: async (session, context) => {
+            if (!isOAuthCallback(context)) return;
+            const user = await UserModel.findById(session.userId).select({ role: 1 }).lean();
+            await recordAudit({
+              actor: { type: "user", id: session.userId, role: user?.role ?? "student" },
+              action: "auth.login",
+              targetType: "user",
+              targetId: session.userId,
+              after: { method: "google" },
+            });
+          },
         },
       },
     },
-    account: { modelName: "accounts" },
+    account: {
+      modelName: "accounts",
+      // AUTH-04: never attach Google to an existing account on its own. The owner signs in
+      // with their password and links Google from Settings (prevents account takeover).
+      accountLinking: { enabled: true, disableImplicitLinking: true, requireLocalEmailVerified: true, allowDifferentEmails: false },
+    },
     verification: { modelName: "verifications", storeIdentifier: "hashed" },
     advanced: {
       cookiePrefix: "aa",

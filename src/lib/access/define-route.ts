@@ -19,6 +19,12 @@ export type RouteDefinition<TSchema extends z.ZodType, TResult> = GuardDefinitio
   /** Where the input comes from. */
   source: "query" | "json" | "none";
   successStatus?: number;
+  /**
+   * "json" (default) answers with the handler's result as JSON. "response" returns
+   * the handler's own Response (redirects), used only by the Google callback
+   * (AUTH-04): the one route allowed to pass the auth library's Set-Cookie through.
+   */
+  respond?: "json" | "response";
 };
 
 /**
@@ -77,6 +83,12 @@ export function defineRoute<TSchema extends z.ZodType, TResult>(
     );
 
     if (outcome.ok) {
+      if (definition.respond === "response") {
+        if (!(outcome.data instanceof Response)) throw new Error(`${definition.name} must return a Response`);
+        const headers = new Headers(outcome.data.headers);
+        for (const [name, value] of Object.entries(baseHeaders)) headers.set(name, value);
+        return new Response(outcome.data.body, { status: outcome.data.status, headers });
+      }
       return Response.json(outcome.data, { status: definition.successStatus ?? 200, headers: baseHeaders });
     }
     const errorHeaders: Record<string, string> = { ...baseHeaders };

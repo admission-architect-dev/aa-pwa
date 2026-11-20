@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { z } from "zod";
 
 import { signInDefinition, signUpDefinition, verifyEmailDefinition } from "@/features/auth/server/auth-flows";
+import { googleCallbackDefinition, startGoogleSignInDefinition } from "@/features/auth/server/google-flows";
 import { type GuardDefinition, runGuarded } from "@/lib/access/guard";
 import { prepareDatabase } from "@/lib/access/prepare-database";
 import { UserModel } from "@/lib/auth/user.model";
@@ -152,4 +153,131 @@ describe("AUTH-04 Sign in with Google", () => {
       expect(outcome).toMatchObject({ ok: false, status: 401 });
     });
   });
+
+  describe("signing in", () => {
+    const sessionCount = () => UserModel.db.collection("sessions").countDocuments();
+    const googleAccounts = () => UserModel.db.collection("accounts").countDocuments({ providerId: "google" });
+
+    it("creates a new Gmail user as pending_profile, verified, student, and signs them in", async () => {
+      const { response, location } = await googleRoundTrip(google.idToken({ email: "ada@gmail.com", name: "Ada Lovelace" }));
+      expect(response.status).toBe(302);
+      expect(location.pathname).toBe("/finish-account");
+      const user = await UserModel.findOne({ email: "ada@gmail.com" }).lean();
+      expect(user).toMatchObject({ status: "pending_profile", emailVerified: true, role: "student", name: "Ada Lovelace" });
+      expect(await googleAccounts()).toBe(1);
+      expect(response.headers.getSetCookie().some((c) => c.startsWith("aa.session_token="))).toBe(true);
+    });
+
+    it("Forge a token with wrong audience: rejected", async () => {
+      const { location, response } = await googleRoundTrip(google.idToken({ aud: "someone-else.apps.googleusercontent.com" }));
+      expect(location.pathname).toBe("/login");
+      expect(location.searchParams.get("error")).toBeTruthy();
+      expect(await UserModel.countDocuments()).toBe(0);
+      expect(await sessionCount()).toBe(0);
+      expect(response.headers.getSetCookie().some((c) => c.startsWith("aa.session_token=") && !c.startsWith("aa.session_token=;"))).toBe(false);
+    });
+
+    it("Sign in with Google using an existing email: linking prompt returned, not silent login", async () => {
+      await register({ email: "ada@gmail.com" });
+      const { location } = await googleRoundTrip(google.idToken({ email: "ada@gmail.com" }));
+      expect(location.pathname).toBe("/login");
+      expect(location.searchParams.get("error")).toBe("account_not_linked");
+      expect(await sessionCount()).toBe(0);
+      expect(await googleAccounts()).toBe(0);
+    });
+
+    it("doesn't link to an unverified (pre-registered) account with the same email either", async () => {
+      await register({ email: "ada@gmail.com" }, { verify: false });
+      const { location } = await googleRoundTrip(google.idToken({ email: "ada@gmail.com" }));
+      expect(location.searchParams.get("error")).toBe("account_not_linked");
+      expect(await sessionCount()).toBe(0);
+      expect(await googleAccounts()).toBe(0);
+    });
+
+    it("signs a returning Google user in and sends them on to /continue", async () => {
+      await googleRoundTrip(google.idToken());
+      const { location, response } = await googleRoundTrip(google.idToken());
+      expect(location.pathname).toBe("/continue");
+      expect(response.headers.getSetCookie().some((c) => c.startsWith("aa.session_token="))).toBe(true);
+      expect(await sessionCount()).toBe(2);
+    });
+
+    it.each([
+      ["a suspended account", { status: "suspended" }],
+      ["an Admin (needs two-factor, not available yet)", { status: "active", role: "admin" }],
+    ])("refuses %s, with no session", async (_label, change) => {
+      await googleRoundTrip(google.idToken());
+      await UserModel.db.collection("sessions").deleteMany({});
+      await UserModel.updateOne({ email: "ada@gmail.com" }, { $set: change });
+      const { location } = await googleRoundTrip(google.idToken());
+      expect(location.pathname).toBe("/login");
+      expect(location.searchParams.get("error")).toBeTruthy();
+      expect(await sessionCount()).toBe(0);
+    });
+
+    it("sends someone who pressed Cancel at Google back to /login with access_denied", async () => {
+      const { location, response } = await googleRoundTrip(null, { extra: { error: "access_denied" } });
+      expect(response.status).toBe(302);
+      expect(location.pathname).toBe("/login");
+      expect(location.searchParams.get("error")).toBe("access_denied");
+    });
+
+    it("accepts the extra parameters Google adds to the callback", async () => {
+      const extra = { scope: "email profile openid https://www.googleapis.com/auth/userinfo.email", authuser: "0", prompt: "consent", hd: "example.com", iss: "https://accounts.google.com" };
+      const { location } = await googleRoundTrip(google.idToken(), { extra });
+      expect(location.pathname).toBe("/finish-account");
+    });
+
+    it("refuses a callback without this browser's state cookie", async () => {
+      const { location } = await googleRoundTrip(google.idToken(), { dropStateCookie: true });
+      expect(location.pathname).toBe("/login");
+      expect(await sessionCount()).toBe(0);
+    });
+
+    it("refuses a replayed callback (same state twice)", async () => {
+      const first = await googleRoundTrip(google.idToken());
+      expect(first.location.pathname).toBe("/finish-account");
+      google.queueIdToken(google.idToken());
+      const { outcome } = await call(googleCallbackDefinition, { code: "fake-code", state: first.state }, { cookie: first.stateCookie });
+      if (!outcome.ok) throw new Error(outcome.error.message);
+      const replay = new URL(outcome.data.headers.get("location") ?? "", "http://localhost:3000");
+      expect(replay.pathname).toBe("/login");
+      expect(await sessionCount()).toBe(1);
+    });
+
+    it("can't start when Google isn't configured", async () => {
+      const off = { ...deps, env: { ...deps.env, googleClientId: null, googleClientSecret: null } };
+      const outcome = await runGuarded(
+        startGoogleSignInDefinition,
+        {},
+        { headers: new Headers(), meta: { requestId: "req-off", ip: "203.0.113.9", userAgent: "vitest", country: null }, prepare: () => prepareDatabase(off), cookies: createMemoryCookieJar(), defer: () => undefined },
+        off,
+      );
+      expect(outcome).toMatchObject({ ok: false, status: 404 });
+    });
+  });
 });
+
+/**
+ * Start → (Google) → callback, the way a browser does it: the state from
+ * Google's URL, the state cookie from the start response, and a code Google's
+ * fake token endpoint exchanges for `idToken`.
+ */
+async function googleRoundTrip(
+  idToken: string | null,
+  options: { cookie?: string; extra?: Record<string, string>; dropStateCookie?: boolean } = {},
+) {
+  const start = await call(startGoogleSignInDefinition, {}, { cookie: options.cookie });
+  if (!start.outcome.ok) throw new Error(`start failed: ${start.outcome.error.message}`);
+  const googleUrl = new URL(start.outcome.data.url);
+  expect(googleUrl.origin).toBe("https://accounts.google.com");
+  expect(googleUrl.searchParams.get("redirect_uri")).toBe("http://localhost:3000/api/auth/callback/google");
+  const state = googleUrl.searchParams.get("state") ?? "";
+  const stateCookie = [options.cookie, options.dropStateCookie ? null : cookieOf(start.jar)].filter(Boolean).join("; ");
+  if (idToken) google.queueIdToken(idToken);
+  const query = { state, ...(idToken ? { code: "fake-code" } : {}), ...options.extra };
+  const { outcome } = await call(googleCallbackDefinition, query, { cookie: stateCookie });
+  if (!outcome.ok) throw new Error(`callback failed: ${outcome.status} ${outcome.error.message}`);
+  const response = outcome.data;
+  return { response, location: new URL(response.headers.get("location") ?? "", "http://localhost:3000"), state, stateCookie };
+}
