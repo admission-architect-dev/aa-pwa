@@ -28,7 +28,8 @@ export function SignInForm() {
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const values = formValues(event.currentTarget);
+    const form = event.currentTarget;
+    const values = formValues(form);
     setNotice(null);
     startTransition(async () => {
       const result = await signIn({
@@ -37,6 +38,9 @@ export function SignInForm() {
         ...(captchaToken ? { turnstileToken: captchaToken } : {}),
       });
       if (result.ok) {
+        // Next keeps visited pages alive in the background with what was typed into them:
+        // clear the password so it isn't still sitting in this form after signing out.
+        form.reset();
         // RBAC-04: Admin and Super Admin continue to the two-step code.
         router.push(result.data.status === "signed_in" ? result.data.home : "/two-step");
         router.refresh();
