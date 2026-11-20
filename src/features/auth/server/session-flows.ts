@@ -15,6 +15,7 @@ import { sessionEndReason, STAFF_ROLES } from "@/lib/auth/session-policy";
 import type { SessionUser } from "@/lib/auth/session";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
 import { UserModel } from "@/lib/auth/user.model";
+import { MFA_REQUIRED_ROLES } from "@/lib/permissions/roles";
 import { AppError } from "@/lib/errors/app-error";
 import { describeUserAgent } from "@/lib/http/user-agent";
 import { emailSchema } from "@/lib/validation/common";
@@ -32,6 +33,7 @@ type SessionRow = {
   country?: string | null;
   signedInAt?: Date | null;
   lastSeenAt?: Date | null;
+  mfaVerifiedAt?: Date | null;
   createdAt: Date;
   expiresAt: Date;
 };
@@ -92,6 +94,7 @@ export const listDevicesDefinition = {
         sessionCountry: null,
         requestCountry: null,
         now,
+        mfaVerifiedAt: row.mfaVerifiedAt ?? null,
       });
       if (reason) await revokeSessions(user.id, reason, ctx.deps.clock, { onlySessionId: row._id });
       else rows.push(row);
@@ -191,6 +194,10 @@ export const changePasswordDefinition = {
       returnHeaders: true,
     });
     if (keepSignedInAt) await sessionRows().updateMany({ userId: user.id }, { $set: { signedInAt: keepSignedInAt } });
+    // RBAC-04: this person already passed the two-step code in this session; the fresh one keeps that.
+    if (MFA_REQUIRED_ROLES.has(user.role) && current?.mfaVerifiedAt) {
+      await sessionRows().updateMany({ userId: user.id }, { $set: { mfaVerifiedAt: current.mfaVerifiedAt } });
+    }
     applySetCookies(fresh.headers.get("set-cookie"), ctx.cookies);
     await recordAudit({ actor: actorOf(user), action: "auth.password_changed", targetType: "user", targetId: user.id, meta: ctx.meta });
     return { changed: true as const };

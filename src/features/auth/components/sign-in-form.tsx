@@ -37,7 +37,8 @@ export function SignInForm() {
         ...(captchaToken ? { turnstileToken: captchaToken } : {}),
       });
       if (result.ok) {
-        router.push(result.data.home);
+        // RBAC-04: Admin and Super Admin continue to the two-step code.
+        router.push(result.data.status === "signed_in" ? result.data.home : "/two-step");
         router.refresh();
         return;
       }

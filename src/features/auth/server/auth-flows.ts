@@ -22,6 +22,7 @@ import { isPasswordBreached } from "@/lib/auth/breached-password";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
 import { ACCOUNT_STATUSES, SIGNED_IN_STATUSES, UserModel } from "@/lib/auth/user.model";
 import { AppError } from "@/lib/errors/app-error";
+import { MfaFactorModel } from "@/lib/auth/mfa.model";
 import { MFA_REQUIRED_ROLES, ROLES } from "@/lib/permissions/roles";
 import { getHold, hitRateLimit, peekRateLimit, setHold } from "@/lib/rate-limit/rate-limit";
 import { HOUR_MS, MINUTE_MS } from "@/lib/time/clock";
@@ -208,18 +209,25 @@ export const signInDefinition = {
     if (!SIGNED_IN_STATUSES.has(user.status)) {
       return refuse(new AppError("FORBIDDEN", "This account can't sign in. Contact support if you think this is a mistake."));
     }
-    // Fail closed until TOTP lands (AUTH branch 4): MFA roles can't sign in with a password alone (SRD 3.2).
+    // RBAC-04: Admin and Super Admin keep a session that counts as signed out until the
+    // two-step code is checked (src/features/auth/server/mfa-flows.ts).
     if (MFA_REQUIRED_ROLES.has(user.role)) {
-      return refuse(new AppError("MFA_REQUIRED", "This account needs two-factor sign-in, which isn't available yet."));
+      applySetCookies(setCookie, ctx.cookies);
+      const factor = await MfaFactorModel.findById(user._id).select({ enabledAt: 1 }).lean();
+      await recordAudit({ actor: { type: "user", id: user._id, role: user.role }, action: "auth.login_password_ok", targetType: "user", targetId: user._id, meta: ctx.meta });
+      return { status: "mfa_required" as const, step: factor?.enabledAt ? ("verify" as const) : ("enroll" as const) };
     }
 
     applySetCookies(setCookie, ctx.cookies);
     await recordAudit({ actor: { type: "user", id: user._id, role: user.role }, action: "auth.login", targetType: "user", targetId: user._id, meta: ctx.meta });
-    return { signedIn: true as const, home: homePathFor(user.role) };
+    return { status: "signed_in" as const, home: homePathFor(user.role) };
   },
-} satisfies GuardDefinition<typeof signInSchema, { signedIn: true; home: string }>;
+} satisfies GuardDefinition<typeof signInSchema, SignInResult>;
 
-async function recordFailedSignIn(email: string, ctx: GuardContext): Promise<void> {
+export type SignInResult = { status: "signed_in"; home: string } | { status: "mfa_required"; step: "verify" | "enroll" };
+
+/** AUTH-03 bookkeeping for a failed attempt (also used for wrong two-step codes, RBAC-04). */
+export async function recordFailedSignIn(email: string, ctx: GuardContext): Promise<void> {
   const { clock } = ctx.deps;
   const [, account, user] = await Promise.all([
     hitRateLimit("auth.login-failed.ip", ctx.meta.ip, IP_FAILURE_RULE, clock),

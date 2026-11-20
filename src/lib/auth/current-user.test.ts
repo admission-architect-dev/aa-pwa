@@ -4,7 +4,7 @@
 // session check saw the just-ended session "reused". cookies() reflects the change.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const getSessionUser = vi.fn(async (_headers: Headers) => null);
+const getSessionUser = vi.fn<(headers: Headers) => Promise<null>>(async () => null);
 let requestCookieHeader = "";
 let currentCookies = "";
 
