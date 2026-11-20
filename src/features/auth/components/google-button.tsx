@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
 import { Button } from "@/components/ui/button";
@@ -26,12 +26,24 @@ function GoogleMark() {
 export function GoogleButton() {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // Stays on while the browser loads Google: the action finishes long before the page
+  // leaves, and each extra click would start sign-in again and restart the trip.
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    // Back from Google restores this page from the cache: let the person try again.
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setLeaving(false);
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
 
   function onClick() {
     setError(null);
     startTransition(async () => {
       const result = await startGoogleSignIn({});
       if (result.ok) {
+        setLeaving(true);
         window.location.assign(result.data.url);
         return;
       }
@@ -42,9 +54,9 @@ export function GoogleButton() {
   return (
     <div className="flex flex-col gap-3">
       {error ? <FormAlert tone="error">{error}</FormAlert> : null}
-      <Button type="button" variant="secondary" size="lg" onClick={onClick} disabled={pending} className="gap-3">
+      <Button type="button" variant="secondary" size="lg" onClick={onClick} disabled={pending || leaving} className="gap-3">
         <GoogleMark />
-        {pending ? "Opening Google…" : "Continue with Google"}
+        {pending || leaving ? "Opening Google…" : "Continue with Google"}
       </Button>
     </div>
   );

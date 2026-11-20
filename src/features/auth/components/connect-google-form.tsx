@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useState, useTransition } from "react";
+import { type FormEvent, useEffect, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
 import { TextField } from "@/components/forms/text-field";
@@ -14,6 +14,15 @@ export function ConnectGoogleForm() {
   const [pending, startTransition] = useTransition();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  // Same as the sign-in button: stay disabled while the browser loads Google.
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setLeaving(false);
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -21,6 +30,7 @@ export function ConnectGoogleForm() {
     startTransition(async () => {
       const result = await linkGoogle({ currentPassword: values.currentPassword ?? "" });
       if (result.ok) {
+        setLeaving(true);
         window.location.assign(result.data.url);
         return;
       }
@@ -41,8 +51,8 @@ export function ConnectGoogleForm() {
         required
         error={errors.currentPassword}
       />
-      <Button type="submit" variant="secondary" disabled={pending}>
-        {pending ? "Opening Google…" : "Connect Google"}
+      <Button type="submit" variant="secondary" disabled={pending || leaving}>
+        {pending || leaving ? "Opening Google…" : "Connect Google"}
       </Button>
     </form>
   );
