@@ -21,6 +21,23 @@ pnpm dev
 
 Open http://localhost:3000.
 
+### Database
+
+Put the MongoDB Atlas link in `.env.local` as `MONGODB_URI`, with `/aa_dev` before the `?` so data goes to the development database. Get the link privately from the project owner; never share it in chat or code.
+
+### Test as an Admin (development only)
+
+Sign up in the app, then:
+
+```bash
+pnpm make-admin you@example.com                    # make the account an admin
+pnpm make-admin you@example.com --role super_admin
+pnpm make-admin you@example.com --reset-two-step   # set up two-step login again
+pnpm make-admin you@example.com --role student     # undo
+```
+
+It signs that account out, so log in again. Admins set up two-step login on the next login. It only runs against `aa_dev`.
+
 ## Workflow
 
 - Never commit to `main`. Branch per requirement: `feature/AUTH-01-register`.
