@@ -25,7 +25,7 @@ describe("AUTH-01: sign-up survives MongoDB's transient catalog-change error", (
   beforeAll(async () => {
     db = await startTestDb();
     deps = {
-      env: { appEnv: "test", appUrl: "http://localhost:3000", trustProxyHops: 0, onVercel: false, mongodbUri: db.uri, authSecret: null, groqApiKey: null, turnstileSecretKey: null, turnstileSiteKey: null, resendApiKey: null, emailFrom: null },
+      env: { appEnv: "test", appUrl: "http://localhost:3000", trustProxyHops: 0, onVercel: false, mongodbUri: db.uri, authSecret: null, groqApiKey: null, turnstileSecretKey: null, turnstileSiteKey: null, resendApiKey: null, emailFrom: null, googleClientId: null, googleClientSecret: null },
       clock: { now: () => new Date("2026-11-20T09:00:00Z") },
       email: { send: async () => undefined },
     };
