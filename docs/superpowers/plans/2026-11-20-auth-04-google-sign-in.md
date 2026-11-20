@@ -181,3 +181,13 @@ Error copy (exact):
 - [ ] **Step 2:** `pnpm lint && pnpm typecheck && pnpm test && pnpm build`. All green, with exact counts reported.
 - [ ] **Step 3:** Manual real-Google test on `http://localhost:3000`, with the keys from `.env.local`. This needs Irtaza's client to list that redirect URI, and our account to be a test user.
 - [ ] **Step 4:** `requesting-code-review`, fix findings test-first, then `finishing-a-development-branch` (push and open the PR only on your go-ahead).
+
+---
+
+## Changes made while building (2026-11-20)
+
+- Task 2's tests live in `tests/integration/google-sign-in.test.ts` (the access suite has no signed-in users).
+- Task 3: a refused session arrives as Better Auth's own redirect (`/login?error=unable_to_create_session`), so no extra wrapper was needed.
+- Task 4: a wrong password answers 400 `invalid_password` with a per-user limit of 5 per hour (like change password). It doesn't touch the AUTH-03 sign-in lock, because the person is already signed in.
+- Task 5: everyone, under-18s included, goes to `homePathFor(role)` after finishing (same as password sign-in).
+- Task 6: the error copy lives in `src/features/auth/google-messages.ts`, unit-tested. Settings shows a "Google sign-in" section with the password form.
