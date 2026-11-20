@@ -15,6 +15,7 @@ import type { SessionUser } from "@/lib/auth/session";
 import { homePathFor } from "@/lib/auth/session-policy";
 import { base32Encode, newTotpSecret, otpauthUri, verifyTotp } from "@/lib/auth/totp";
 import { UserModel } from "@/lib/auth/user.model";
+import { op } from "@/lib/db/connect";
 import { AppError } from "@/lib/errors/app-error";
 import { getHold, hitRateLimit } from "@/lib/rate-limit/rate-limit";
 import { MINUTE_MS } from "@/lib/time/clock";
@@ -182,9 +183,9 @@ export const verifyMfaDefinition = {
       if (used.modifiedCount === 0) return wrongCode(user, ctx, "code");
     } else {
       const hash = hashRecoveryCode(input.recoveryCode ?? "");
-      // Driver call, not Mongoose: Mongoose's casting of $elemMatch on this array dropped the match.
-      const used = await mongoose.connection.collection<{ _id: string }>("mfaFactors").updateOne(
-        { _id: user.id, recoveryCodes: { $elemMatch: { hash, usedAt: null } } },
+      // Our own operator, so it's marked trusted: sanitizeFilter (src/lib/db/connect.ts) neuters untrusted ones.
+      const used = await MfaFactorModel.updateOne(
+        { _id: user.id, recoveryCodes: op({ $elemMatch: { hash, usedAt: null } }) },
         { $set: { "recoveryCodes.$.usedAt": now, updatedAt: now } },
       );
       if (used.modifiedCount === 0) return wrongCode(user, ctx, "recoveryCode");

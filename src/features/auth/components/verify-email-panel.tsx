@@ -24,7 +24,7 @@ export function VerifyEmailPanel({ token }: { token: string | null }) {
       <div className="flex flex-col gap-5">
         <FormAlert tone="success">
           {result.guardian
-            ? "Your email is confirmed. Because you're under 18, a parent or guardian needs to approve your account before you can book or pay."
+            ? "Your email is confirmed. Because you're under 18, a parent or guardian needs to approve your account before you can book or pay. Log in, then send them a request from the Parent or guardian approval page."
             : "Your email is confirmed. You can log in now."}
         </FormAlert>
         <Link href="/login" className={buttonClassName({ size: "lg" })}>
