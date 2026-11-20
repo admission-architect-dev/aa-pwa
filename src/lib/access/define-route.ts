@@ -25,7 +25,19 @@ export type RouteDefinition<TSchema extends z.ZodType, TResult> = GuardDefinitio
    * (AUTH-04): the one route allowed to pass the auth library's Set-Cookie through.
    */
   respond?: "json" | "response";
+  /**
+   * With respond "response": where a refused request sends the browser instead of a
+   * JSON error (e.g. "/login"), as `?error=invalid_callback_request | rate_limited |
+   * internal_server_error`. A person who arrives by navigation never sees raw JSON.
+   */
+  failureRedirectPath?: string;
 };
+
+function failureCode(status: number): string {
+  if (status === 400) return "invalid_callback_request";
+  if (status === 429) return "rate_limited";
+  return "internal_server_error";
+}
 
 /**
  * Wraps a Route Handler in the shared access check and the standard error body
@@ -50,12 +62,18 @@ export function defineRoute<TSchema extends z.ZodType, TResult>(
     }
     const meta = requestMetaFromHeaders(request.headers, deps.env.trustProxyHops, deps.env.onVercel);
     const baseHeaders = { "X-Request-Id": meta.requestId, "Cache-Control": "no-store" };
+    const redirectPath = definition.respond === "response" ? definition.failureRedirectPath : undefined;
+    const failureRedirect = (status: number, extra: Record<string, string> = {}) => {
+      const location = `${deps.env.appUrl}${redirectPath}?error=${failureCode(status)}`;
+      return new Response(null, { status: 302, headers: { ...baseHeaders, ...extra, Location: location } });
+    };
 
     let rawInput: unknown;
     try {
       rawInput = await readInput(request, definition.source);
     } catch (error) {
       const { status, body } = toErrorBody(error, meta.requestId);
+      if (redirectPath) return failureRedirect(status);
       return Response.json(body, { status, headers: baseHeaders });
     }
 
@@ -93,6 +111,7 @@ export function defineRoute<TSchema extends z.ZodType, TResult>(
     }
     const errorHeaders: Record<string, string> = { ...baseHeaders };
     if (outcome.retryAfterSeconds) errorHeaders["Retry-After"] = String(outcome.retryAfterSeconds);
+    if (redirectPath) return failureRedirect(outcome.status, outcome.retryAfterSeconds ? { "Retry-After": String(outcome.retryAfterSeconds) } : {});
     return Response.json({ error: outcome.error }, { status: outcome.status, headers: errorHeaders });
   };
   return markGuarded(handler, definition.name);

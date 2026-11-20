@@ -8,6 +8,7 @@ const SIGN_IN_MESSAGES: Record<string, string> = {
   account_not_linked:
     "An account with this email already exists. Sign in with your password, then connect Google in Settings → Security. Forgot it? Reset your password first.",
   access_denied: "Google sign-in was cancelled.",
+  rate_limited: "Too many Google sign-ins from your network just now. Wait a few minutes and try again.",
 };
 const SIGN_IN_FALLBACK = "We couldn't sign you in with Google. Try again, or use your email and password.";
 

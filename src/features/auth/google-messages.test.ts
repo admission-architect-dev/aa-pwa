@@ -13,6 +13,10 @@ describe("AUTH-04 Google error messages", () => {
     expect(googleSignInMessage("access_denied")).toBe("Google sign-in was cancelled.");
   });
 
+  it("asks people who hit the rate limit to wait (shared networks: campus wifi, mobile carriers)", () => {
+    expect(googleSignInMessage("rate_limited")).toBe("Too many Google sign-ins from your network just now. Wait a few minutes and try again.");
+  });
+
   it("falls back to a generic message for any other code, never echoing it", () => {
     const message = googleSignInMessage("<script>alert(1)</script>");
     expect(message).toBe("We couldn't sign you in with Google. Try again, or use your email and password.");
