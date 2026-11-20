@@ -60,6 +60,11 @@ export async function setHold(bucket: string, subject: string | null, until: Dat
   await RateLimitModel.updateOne({ _id: key }, { $set: { count: 1, expiresAt: until } }, { upsert: true });
 }
 
+/** Lifts a hold early (e.g. a password reset ends the login lock). */
+export async function clearHold(bucket: string, subject: string | null): Promise<void> {
+  await RateLimitModel.deleteOne({ _id: `${bucket}:${hashSubject(subject)}:hold` });
+}
+
 /** When the hold ends, or null if there is none right now. */
 export async function getHold(bucket: string, subject: string | null, clock: Clock): Promise<Date | null> {
   const key = `${bucket}:${hashSubject(subject)}:hold`;

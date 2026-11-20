@@ -46,6 +46,9 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   reactCompiler: true,
   poweredByHeader: false,
+  // The dev server logs every Server Function call with its arguments, which
+  // would print passwords from sign-in, sign-up and reset forms into terminals.
+  logging: { serverFunctions: false },
   turbopack: {
     rules: {
       "*.css": {

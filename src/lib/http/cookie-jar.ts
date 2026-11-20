@@ -17,6 +17,17 @@ export type CookieJar = {
   delete(name: string): void;
 };
 
+/**
+ * Options that expire a cookie. A plain `delete(name)` sends no Secure flag,
+ * and browsers ignore a Set-Cookie for a `__Secure-`/`__Host-` name without
+ * Secure (RFC 6265bis), so the cookie would survive. Our session cookies use
+ * the `__Secure-` prefix in staging and production.
+ */
+export function expiredCookieOptions(name: string): CookieOptions & { maxAge: 0 } {
+  const secure = name.startsWith("__Secure-") || name.startsWith("__Host-");
+  return { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: 0 };
+}
+
 /** Parses a Cookie request header. Malformed parts are skipped. */
 export function parseCookieHeader(header: string | null): Map<string, string> {
   const cookies = new Map<string, string>();

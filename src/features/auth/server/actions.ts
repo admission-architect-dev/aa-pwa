@@ -9,10 +9,26 @@ import {
   signUpDefinition,
   verifyEmailDefinition,
 } from "./auth-flows";
+import {
+  changePasswordDefinition,
+  listDevicesDefinition,
+  refreshSessionDefinition,
+  requestPasswordResetDefinition,
+  resetPasswordDefinition,
+  signOutDeviceDefinition,
+  signOutEverywhereDefinition,
+} from "./session-flows";
 
-/** AUTH-01, AUTH-02, AUTH-03. Every action goes through the shared access check (RBAC-01). */
+/** AUTH-01 to AUTH-07. Every action goes through the shared access check (RBAC-01). */
 export const signUp = defineAction(signUpDefinition);
 export const verifyEmail = defineAction(verifyEmailDefinition);
 export const resendVerification = defineAction(resendVerificationDefinition);
 export const signIn = defineAction(signInDefinition);
 export const signOut = defineAction(signOutDefinition);
+export const listDevices = defineAction(listDevicesDefinition);
+export const signOutDevice = defineAction(signOutDeviceDefinition);
+export const signOutEverywhere = defineAction(signOutEverywhereDefinition);
+export const changePassword = defineAction(changePasswordDefinition);
+export const requestPasswordReset = defineAction(requestPasswordResetDefinition);
+export const resetPassword = defineAction(resetPasswordDefinition);
+export const refreshSession = defineAction(refreshSessionDefinition);

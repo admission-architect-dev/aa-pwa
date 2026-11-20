@@ -37,6 +37,8 @@ const envSchema = z
     RESEND_API_KEY: optionalValue,
     /** Sender for transactional email, e.g. "Admission Architect <no-reply@example.com>". */
     EMAIL_FROM: z.string().trim().min(3).max(200).optional(),
+    /** Set to "1" by Vercel on its servers. Only then are Vercel's geo headers trusted. */
+    VERCEL: z.string().optional(),
     /** Groq API key for the AI gateway (src/lib/ai, server-only). */
     GROQ_API_KEY: optionalValue,
     /** Cloudflare Turnstile CAPTCHA: secret (server) and site key (public, shown in forms). */
@@ -67,6 +69,8 @@ export type AppEnvConfig = {
   /** Without a trailing slash. */
   appUrl: string;
   trustProxyHops: number;
+  /** Running on Vercel: its x-vercel-ip-country header can be trusted (AUTH-05 device country). */
+  onVercel: boolean;
   mongodbUri: string | null;
   authSecret: string | null;
   groqApiKey: string | null;
@@ -112,6 +116,7 @@ export function loadEnv(source: Record<string, string | undefined>): AppEnvConfi
     appEnv: env.APP_ENV,
     appUrl: env.APP_URL.replace(/\/+$/, ""),
     trustProxyHops: env.TRUST_PROXY_HOPS ?? 0,
+    onVercel: env.VERCEL === "1",
     mongodbUri: env.MONGODB_URI ?? null,
     authSecret: env.AUTH_SECRET ?? null,
     groqApiKey: env.GROQ_API_KEY ?? null,

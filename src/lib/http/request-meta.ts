@@ -6,6 +6,8 @@ export type RequestMeta = {
   ip: string | null;
   /** Shown in "your devices" lists; never trusted for security decisions. */
   userAgent?: string | null;
+  /** ISO country of the client, from the hosting platform (AUTH-05). Null when unknown. */
+  country?: string | null;
 };
 
 const INCOMING_ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
@@ -32,10 +34,21 @@ export function resolveClientIp(headers: Headers, trustedHops: number): string |
   return candidate && IP_PATTERN.test(candidate) ? candidate : null;
 }
 
-export function requestMetaFromHeaders(headers: Headers, trustedHops: number): RequestMeta {
+/**
+ * Client country from Vercel's edge (`x-vercel-ip-country`). Only trusted when
+ * running on Vercel, which sets it itself; anywhere else a client could send it.
+ */
+export function resolveClientCountry(headers: Headers, onVercel: boolean): string | null {
+  if (!onVercel) return null;
+  const country = headers.get("x-vercel-ip-country")?.trim().toUpperCase();
+  return country && /^[A-Z]{2}$/.test(country) ? country : null;
+}
+
+export function requestMetaFromHeaders(headers: Headers, trustedHops: number, onVercel = false): RequestMeta {
   return {
     requestId: resolveRequestId(headers),
     ip: resolveClientIp(headers, trustedHops),
     userAgent: headers.get("user-agent")?.slice(0, 300) ?? null,
+    country: resolveClientCountry(headers, onVercel),
   };
 }

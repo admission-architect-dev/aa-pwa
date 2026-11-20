@@ -16,15 +16,17 @@ import { CURRENT_TERMS_VERSION } from "@/config/legal";
 import type { GuardContext, GuardDefinition } from "@/lib/access/guard";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import { authHeaders, getAuth } from "@/lib/auth/auth";
+import { revokeSessions } from "@/lib/auth/revoked-sessions";
+import { homePathFor } from "@/lib/auth/session-policy";
 import { isPasswordBreached } from "@/lib/auth/breached-password";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
 import { ACCOUNT_STATUSES, SIGNED_IN_STATUSES, UserModel } from "@/lib/auth/user.model";
 import { AppError } from "@/lib/errors/app-error";
-import type { CookieJar } from "@/lib/http/cookie-jar";
 import { MFA_REQUIRED_ROLES, ROLES } from "@/lib/permissions/roles";
 import { getHold, hitRateLimit, peekRateLimit, setHold } from "@/lib/rate-limit/rate-limit";
 import { HOUR_MS, MINUTE_MS } from "@/lib/time/clock";
 
+import { applySetCookies, clearSessionCookies } from "./set-cookies";
 import { consumeVerificationToken, issueVerificationLink, sendExistingAccountNotice, sendVerificationEmail } from "./email-verification";
 
 /** AUTH-03: 5 failed attempts per account in 15 minutes → 15-minute lock. */
@@ -59,9 +61,8 @@ export const signUpDefinition = {
     }
 
     // Answers the same way whether or not the email already has an account (requireEmailVerification).
-    let userId: string;
-    try {
-      const result = await getAuth(ctx.deps.env).api.signUpEmail({
+    const createAccount = () =>
+      getAuth(ctx.deps).api.signUpEmail({
         body: {
           name: input.name,
           email: input.email,
@@ -71,15 +72,25 @@ export const signUpDefinition = {
           termsVersion: CURRENT_TERMS_VERSION,
           termsAcceptedAt: now,
         },
-        headers: authHeaders(ctx.headers, ctx.meta.ip),
+        headers: authHeaders(ctx.headers, ctx.meta),
       });
-      userId = result.user.id;
+    let userId: string;
+    try {
+      userId = (await createAccount()).user.id;
     } catch (error) {
+      if (!isAPIError(error)) throw error;
       // Lost a race with a simultaneous sign-up for the same email (unique index):
       // answer exactly like any other existing email.
-      const raced = isAPIError(error) && (await UserModel.exists({ email: input.email }));
-      if (!raced) throw error;
-      return { status: "check_your_email" as const };
+      if (await UserModel.exists({ email: input.email })) return { status: "check_your_email" as const };
+      // Otherwise MongoDB refused the write for a transient reason (e.g. "catalog
+      // changes" while an index builds), which Better Auth doesn't retry: try once more.
+      if (error.body?.code !== "FAILED_TO_CREATE_USER") throw error;
+      try {
+        userId = (await createAccount()).user.id;
+      } catch (retryError) {
+        if (isAPIError(retryError) && (await UserModel.exists({ email: input.email }))) return { status: "check_your_email" as const };
+        throw retryError;
+      }
     }
 
     // Emails, links and the audit entry happen after the response, so timing
@@ -163,13 +174,13 @@ export const signInDefinition = {
     // Locks are keyed by the email typed, so unknown emails lock too and reveal nothing.
     if (await getHold("auth.login-lock", input.email, clock)) throw new AppError("RATE_LIMITED", LOCKED);
 
-    const auth = getAuth(env);
+    const auth = getAuth(ctx.deps);
     let setCookie: string | null;
     let signedIn: z.infer<typeof signedInUserSchema>;
     try {
       const result = await auth.api.signInEmail({
         body: { email: input.email, password: input.password, rememberMe: true },
-        headers: authHeaders(ctx.headers, ip),
+        headers: authHeaders(ctx.headers, ctx.meta),
         returnHeaders: true,
       });
       setCookie = result.headers.get("set-cookie");
@@ -204,9 +215,9 @@ export const signInDefinition = {
 
     applySetCookies(setCookie, ctx.cookies);
     await recordAudit({ actor: { type: "user", id: user._id, role: user.role }, action: "auth.login", targetType: "user", targetId: user._id, meta: ctx.meta });
-    return { signedIn: true as const };
+    return { signedIn: true as const, home: homePathFor(user.role) };
   },
-} satisfies GuardDefinition<typeof signInSchema, { signedIn: true }>;
+} satisfies GuardDefinition<typeof signInSchema, { signedIn: true; home: string }>;
 
 async function recordFailedSignIn(email: string, ctx: GuardContext): Promise<void> {
   const { clock } = ctx.deps;
@@ -250,35 +261,20 @@ export const signOutDefinition = {
   access: { kind: "public" },
   input: signOutSchema,
   handler: async (_input, ctx) => {
-    const result = await getAuth(ctx.deps.env)
+    // Recorded as revoked first, so a copy of this cookie used later is noticed (AUTH-05).
+    if (ctx.user) await revokeSessions(ctx.user.id, "logout", ctx.deps.clock, { onlySessionId: ctx.user.sessionId });
+    const result = await getAuth(ctx.deps)
       .api.signOut({ headers: ctx.headers, returnHeaders: true })
       .catch(() => null);
     applySetCookies(result?.headers.get("set-cookie") ?? null, ctx.cookies);
+    // Whatever Better Auth answered, this browser must not keep the ended session's cookie.
+    clearSessionCookies(ctx.cookies);
     if (ctx.user) await recordAudit({ actor: actorOf(ctx.user), action: "auth.logout", targetType: "user", targetId: ctx.user.id, meta: ctx.meta });
     return { signedOut: true as const };
   },
 } satisfies GuardDefinition<typeof signOutSchema, { signedOut: true }>;
 
 // ─── Cookies ───────────────────────────────────────────────────────────────
-
-/** Copies Better Auth's Set-Cookie headers into our cookie jar (Server Actions set them on the response). */
-function applySetCookies(setCookie: string | null, jar: CookieJar): void {
-  if (!setCookie) return;
-  for (const [name, attributes] of parseSetCookieHeader(setCookie)) {
-    const maxAge = attributes["max-age"];
-    if (attributes.value === "" || maxAge === 0) {
-      jar.delete(name);
-      continue;
-    }
-    jar.set(name, attributes.value, {
-      httpOnly: attributes.httponly === true,
-      secure: attributes.secure === true,
-      sameSite: attributes.samesite === "strict" ? "strict" : "lax",
-      path: attributes.path ?? "/",
-      ...(maxAge === undefined ? {} : { maxAge }),
-    });
-  }
-}
 
 /** Request headers carrying the cookies from a Set-Cookie header (to act on a session just created). */
 function withCookies(headers: Headers, setCookie: string | null): Headers {

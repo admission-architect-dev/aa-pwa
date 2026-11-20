@@ -37,7 +37,7 @@ export function SignInForm() {
         ...(captchaToken ? { turnstileToken: captchaToken } : {}),
       });
       if (result.ok) {
-        router.push("/dashboard");
+        router.push(result.data.home);
         router.refresh();
         return;
       }

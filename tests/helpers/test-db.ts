@@ -10,7 +10,11 @@ import { connectDb, disconnectDb } from "@/lib/db/connect";
 export async function startTestDb(): Promise<{ uri: string; stop: () => Promise<void> }> {
   const replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   const uri = replSet.getUri("aa_test");
-  await connectDb(uri, { autoIndex: true });
+  const mongoose = await connectDb(uri, { autoIndex: true });
+  // Wait for every model's collection and indexes to exist before tests write.
+  // Otherwise the first transaction can hit MongoDB's "catalog changes, please
+  // retry" error while an index build is still running (found 2026-11-20).
+  await Promise.all(mongoose.modelNames().map((name) => mongoose.model(name).init()));
   return {
     uri,
     stop: async () => {
