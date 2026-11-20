@@ -159,6 +159,19 @@ function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
           },
         },
       },
+      account: {
+        create: {
+          after: async (account, context) => {
+            // Google is added to an account with a password only by the explicit link in
+            // Settings → Security; a Google sign-up has no password and is audited as user.registered.
+            if (!isOAuthCallback(context) || account.providerId !== "google") return;
+            const hasPassword = await mongoose.connection.collection("accounts").countDocuments({ userId: account.userId, providerId: "credential" }, { limit: 1 });
+            const user = await UserModel.findById(account.userId).select({ role: 1 }).lean();
+            if (!user || hasPassword === 0) return;
+            await recordAudit({ actor: { type: "user", id: account.userId, role: user.role }, action: "auth.google_linked", targetType: "user", targetId: account.userId });
+          },
+        },
+      },
       session: {
         create: {
           before: async (session, context) => {

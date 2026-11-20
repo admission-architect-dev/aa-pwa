@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { z } from "zod";
 
 import { signInDefinition, signUpDefinition, verifyEmailDefinition } from "@/features/auth/server/auth-flows";
-import { googleCallbackDefinition, startGoogleSignInDefinition } from "@/features/auth/server/google-flows";
+import { googleCallbackDefinition, linkGoogleDefinition, startGoogleSignInDefinition } from "@/features/auth/server/google-flows";
 import { type GuardDefinition, runGuarded } from "@/lib/access/guard";
 import { prepareDatabase } from "@/lib/access/prepare-database";
 import { UserModel } from "@/lib/auth/user.model";
@@ -166,6 +166,8 @@ describe("AUTH-04 Sign in with Google", () => {
       expect(user).toMatchObject({ status: "pending_profile", emailVerified: true, role: "student", name: "Ada Lovelace" });
       expect(await googleAccounts()).toBe(1);
       expect(response.headers.getSetCookie().some((c) => c.startsWith("aa.session_token="))).toBe(true);
+      expect(await audits(user?._id, "user.registered")).toEqual([expect.objectContaining({ after: { method: "google", status: "pending_profile" } })]);
+      expect(await audits(user?._id, "auth.login")).toHaveLength(1);
     });
 
     it("Forge a token with wrong audience: rejected", async () => {
@@ -245,6 +247,57 @@ describe("AUTH-04 Sign in with Google", () => {
       expect(await sessionCount()).toBe(1);
     });
 
+    it("starts Google from Settings → Security only after the password is checked, then links", async () => {
+      await register({ email: "ada@gmail.com" });
+      const cookie = await signIn("ada@gmail.com");
+      const { location } = await googleRoundTrip(google.idToken({ email: "ada@gmail.com" }), { cookie, link: { currentPassword: person.password } });
+      expect(location.pathname).toBe("/settings");
+      expect(location.searchParams.get("linked")).toBe("google");
+      const user = await UserModel.findOne({ email: "ada@gmail.com" }).lean();
+      expect(await UserModel.db.collection("accounts").countDocuments({ providerId: "google", userId: user?._id })).toBe(1);
+      expect(await audits(user?._id, "auth.google_linked")).toHaveLength(1);
+
+      // From now on Google signs this person in directly.
+      await UserModel.db.collection("sessions").deleteMany({});
+      const again = await googleRoundTrip(google.idToken({ email: "ada@gmail.com" }));
+      expect(again.location.pathname).toBe("/continue");
+      expect(await sessionCount()).toBe(1);
+    });
+
+    it("refuses to link with a wrong password", async () => {
+      await register({ email: "ada@gmail.com" });
+      const cookie = await signIn("ada@gmail.com");
+      const { outcome } = await call(linkGoogleDefinition, { currentPassword: "not my password at all" }, { cookie });
+      expect(outcome).toMatchObject({ ok: false, status: 400, error: { details: [{ field: "currentPassword", code: "invalid_password" }] } });
+    });
+
+    it("refuses to link a Google account with a different email", async () => {
+      await register();
+      const cookie = await signIn();
+      const { location } = await googleRoundTrip(google.idToken({ email: "someone.else@gmail.com" }), { cookie, link: { currentPassword: person.password } });
+      expect(location.pathname).toBe("/settings");
+      expect(location.searchParams.get("error")).toBeTruthy();
+      expect(await googleAccounts()).toBe(0);
+    });
+
+    it("refuses to link a Google account that already belongs to someone else", async () => {
+      await googleRoundTrip(google.idToken({ sub: "shared-google-id", email: "ada@gmail.com" }));
+      await register();
+      const cookie = await signIn();
+      const { location } = await googleRoundTrip(google.idToken({ sub: "shared-google-id", email: person.email }), { cookie, link: { currentPassword: person.password } });
+      expect(location.searchParams.get("error")).toBeTruthy();
+      const bilal = await UserModel.findOne({ email: person.email }).lean();
+      expect(await UserModel.db.collection("accounts").countDocuments({ providerId: "google", userId: bilal?._id })).toBe(0);
+    });
+
+    it("refuses linking for an account without a password (Google-only)", async () => {
+      const { response } = await googleRoundTrip(google.idToken());
+      await UserModel.updateOne({ email: "ada@gmail.com" }, { $set: { status: "active" } });
+      const cookie = sessionCookieFrom(response);
+      const { outcome } = await call(linkGoogleDefinition, { currentPassword: "anything at all" }, { cookie });
+      expect(outcome).toMatchObject({ ok: false, status: 403 });
+    });
+
     it("can't start when Google isn't configured", async () => {
       const off = { ...deps, env: { ...deps.env, googleClientId: null, googleClientSecret: null } };
       const outcome = await runGuarded(
@@ -258,6 +311,18 @@ describe("AUTH-04 Sign in with Google", () => {
   });
 });
 
+/** Audit entries for one user and action (AUD-01). */
+function audits(userId: string | undefined, action: string) {
+  return UserModel.db.collection("auditLog").find({ targetId: userId, action }).toArray();
+}
+
+/** The session cookie a callback response set, as a request Cookie header. */
+function sessionCookieFrom(response: Response): string {
+  const set = response.headers.getSetCookie().find((c) => c.startsWith("aa.session_token="));
+  if (!set) throw new Error("no session cookie");
+  return set.split(";")[0] ?? "";
+}
+
 /**
  * Start → (Google) → callback, the way a browser does it: the state from
  * Google's URL, the state cookie from the start response, and a code Google's
@@ -265,9 +330,11 @@ describe("AUTH-04 Sign in with Google", () => {
  */
 async function googleRoundTrip(
   idToken: string | null,
-  options: { cookie?: string; extra?: Record<string, string>; dropStateCookie?: boolean } = {},
+  options: { cookie?: string; extra?: Record<string, string>; dropStateCookie?: boolean; link?: { currentPassword: string } } = {},
 ) {
-  const start = await call(startGoogleSignInDefinition, {}, { cookie: options.cookie });
+  const start = options.link
+    ? await call(linkGoogleDefinition, options.link, { cookie: options.cookie })
+    : await call(startGoogleSignInDefinition, {}, { cookie: options.cookie });
   if (!start.outcome.ok) throw new Error(`start failed: ${start.outcome.error.message}`);
   const googleUrl = new URL(start.outcome.data.url);
   expect(googleUrl.origin).toBe("https://accounts.google.com");

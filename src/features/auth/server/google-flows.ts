@@ -1,13 +1,16 @@
 import "server-only";
 
+import mongoose from "mongoose";
 import { z } from "zod";
 
 import { googleCallbackQuerySchema } from "@/features/auth/schemas/auth.schema";
 import type { GuardDefinition } from "@/lib/access/guard";
 import { authHeaders, getAuth } from "@/lib/auth/auth";
 import { GOOGLE_REDIRECT_PATH, googleProviderOptions } from "@/lib/auth/google";
+import { verifyPassword } from "@/lib/auth/password";
 import { AppError } from "@/lib/errors/app-error";
-import { MINUTE_MS } from "@/lib/time/clock";
+import { hitRateLimit } from "@/lib/rate-limit/rate-limit";
+import { HOUR_MS, MINUTE_MS } from "@/lib/time/clock";
 
 import { applySetCookies } from "./set-cookies";
 
@@ -43,6 +46,51 @@ export const startGoogleSignInDefinition = {
     return { url };
   },
 } satisfies GuardDefinition<typeof startGoogleSchema, { url: string }>;
+
+// ─── Link Google to a signed-in account (AUTH-04) ──────────────────────────
+
+const linkGoogleSchema = z.object({ currentPassword: z.string().min(1, "Enter your current password").max(128) });
+
+/** [TBC] Not set by the SRD: password guesses here are limited per user. */
+const LINK_GOOGLE_RULE = { limit: 5, windowMs: HOUR_MS };
+
+/**
+ * AUTH-04: "If the email matches an existing password account, require the user to
+ * log in with the password once to link." Linking asks for the password again even
+ * though the person is signed in, so a borrowed or stolen session can't attach
+ * someone else's Google account. Better Auth then checks the Google email matches.
+ */
+export const linkGoogleDefinition = {
+  name: "auth.google.link",
+  access: { kind: "authenticated" },
+  input: linkGoogleSchema,
+  handler: async (input, ctx) => {
+    const user = ctx.user;
+    if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+    if (!googleProviderOptions(ctx.deps.env)) throw new AppError("NOT_FOUND", "Google sign-in isn't available.");
+    const limited = await hitRateLimit("auth.google.link.user", user.id, LINK_GOOGLE_RULE, ctx.deps.clock);
+    if (!limited.allowed) throw new AppError("RATE_LIMITED", "Too many attempts. Try again in an hour.");
+
+    const credential = await mongoose.connection
+      .collection<{ userId: string; providerId: string; password?: string | null }>("accounts")
+      .findOne({ userId: user.id, providerId: "credential" });
+    if (!credential?.password) throw new AppError("FORBIDDEN", "This account doesn't have a password to confirm with.");
+    if (!(await verifyPassword({ hash: credential.password, password: input.currentPassword }))) {
+      const message = "Your current password is incorrect.";
+      throw new AppError("VALIDATION_FAILED", message, [{ field: "currentPassword", code: "invalid_password", message }]);
+    }
+
+    const result = await getAuth(ctx.deps).api.linkSocialAccount({
+      body: { provider: "google", callbackURL: "/settings?linked=google", errorCallbackURL: "/settings", disableRedirect: true },
+      headers: authHeaders(ctx.headers, ctx.meta),
+      returnHeaders: true,
+    });
+    const url = result.response.url;
+    if (typeof url !== "string" || !url.startsWith(GOOGLE_AUTHORIZE_URL)) throw new Error("Unexpected Google sign-in URL");
+    applySetCookies(result.headers.get("set-cookie"), ctx.cookies);
+    return { url };
+  },
+} satisfies GuardDefinition<typeof linkGoogleSchema, { url: string }>;
 
 // ─── Google's redirect back to us: GET /api/auth/callback/google ───────────
 
