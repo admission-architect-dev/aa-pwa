@@ -227,16 +227,17 @@ export const signInDefinition = {
 export type SignInResult = { status: "signed_in"; home: string } | { status: "mfa_required"; step: "verify" | "enroll" };
 
 /** AUTH-03 bookkeeping for a failed attempt (also used for wrong two-step codes, RBAC-04). */
-export async function recordFailedSignIn(email: string, ctx: GuardContext): Promise<void> {
+export async function recordFailedSignIn(email: string, ctx: GuardContext, reason: "password" | "two_step_code" = "password"): Promise<void> {
   const { clock } = ctx.deps;
   const [, account, user] = await Promise.all([
     hitRateLimit("auth.login-failed.ip", ctx.meta.ip, IP_FAILURE_RULE, clock),
     hitRateLimit("auth.login-failed.account", email, ACCOUNT_FAILURE_RULE, clock),
     UserModel.findOne({ email }).lean(),
   ]);
+  // A wrong two-step code means the password was right: record it against the person (RBAC-04).
   await recordAudit({
-    actor: { type: "guest" },
-    action: "auth.login_failed",
+    actor: reason === "two_step_code" && user ? { type: "user", id: user._id, role: user.role } : { type: "guest" },
+    action: reason === "two_step_code" ? "auth.mfa_failed" : "auth.login_failed",
     targetType: "user",
     targetId: user?._id ?? null,
     meta: ctx.meta,
@@ -249,12 +250,20 @@ export async function recordFailedSignIn(email: string, ctx: GuardContext): Prom
     await deps.email.send({
       to: user.email,
       subject: "Your account was locked after failed sign-in attempts",
-      text: [
-        `Hi ${user.name},`,
-        "",
-        "There were 5 failed attempts to sign in to your Admission Architect account, so we locked it for 15 minutes.",
-        `If this wasn't you, reset your password at ${deps.env.appUrl}/forgot-password once the lock ends.`,
-      ].join("\n"),
+      text: (reason === "two_step_code"
+        ? [
+            `Hi ${user.name},`,
+            "",
+            "Your password was entered correctly, but the two-step code was wrong 5 times, so we locked your account for 15 minutes.",
+            `If this wasn't you, someone knows your password: change your password as soon as the lock ends (${deps.env.appUrl}/forgot-password) and tell the Super Admin.`,
+          ]
+        : [
+            `Hi ${user.name},`,
+            "",
+            "There were 5 failed attempts to sign in to your Admission Architect account, so we locked it for 15 minutes.",
+            `If this wasn't you, reset your password at ${deps.env.appUrl}/forgot-password once the lock ends.`,
+          ]
+      ).join("\n"),
     });
     await recordAudit({ actor: { type: "system", job: "auth.lockout" }, action: "auth.account_locked", targetType: "user", targetId: user._id });
   });

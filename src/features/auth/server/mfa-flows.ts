@@ -16,13 +16,16 @@ import { homePathFor } from "@/lib/auth/session-policy";
 import { base32Encode, newTotpSecret, otpauthUri, verifyTotp } from "@/lib/auth/totp";
 import { UserModel } from "@/lib/auth/user.model";
 import { AppError } from "@/lib/errors/app-error";
-import { hitRateLimit } from "@/lib/rate-limit/rate-limit";
+import { getHold, hitRateLimit } from "@/lib/rate-limit/rate-limit";
 import { MINUTE_MS } from "@/lib/time/clock";
 
 import { recordFailedSignIn } from "./auth-flows";
 import { clearSessionCookies } from "./set-cookies";
 
-/** RBAC-04: 5 wrong codes on one pending session end it (the 5th answer is refused). */
+/**
+ * RBAC-04: 5 wrong codes per account in 15 minutes (the 5th is refused), counted
+ * across all of that person's logins so opening more sessions buys no extra guesses.
+ */
 const WRONG_CODE_RULE = { limit: 4, windowMs: 15 * MINUTE_MS };
 const RECOVERY_CODE_COUNT = 10;
 const ISSUER = "Admission Architect";
@@ -55,16 +58,24 @@ async function emailOf(userId: string) {
   return record;
 }
 
-/** A wrong code counts toward this pending session's limit and the account lock (AUTH-03). */
+async function endThisLogin(user: SessionUser, ctx: GuardContext): Promise<never> {
+  await revokeSessions(user.id, "mfa_failed", ctx.deps.clock, { onlySessionId: user.sessionId });
+  clearSessionCookies(ctx.cookies);
+  throw new AppError("RATE_LIMITED", "Too many wrong codes. Sign in again in 15 minutes.");
+}
+
+/** Refuses any code while the account is locked (AUTH-03), even on a login opened before the lock. */
+async function refuseIfLocked(user: SessionUser, ctx: GuardContext): Promise<void> {
+  const account = await emailOf(user.id);
+  if (await getHold("auth.login-lock", account.email, ctx.deps.clock)) await endThisLogin(user, ctx);
+}
+
+/** A wrong code counts toward this account's code limit and the AUTH-03 lock. */
 async function wrongCode(user: SessionUser, ctx: GuardContext, field: "code" | "recoveryCode"): Promise<never> {
   const account = await emailOf(user.id);
-  await recordFailedSignIn(account.email, ctx);
-  const perSession = await hitRateLimit("auth.mfa-failed.session", user.sessionId, WRONG_CODE_RULE, ctx.deps.clock);
-  if (!perSession.allowed) {
-    await revokeSessions(user.id, "mfa_failed", ctx.deps.clock, { onlySessionId: user.sessionId });
-    clearSessionCookies(ctx.cookies);
-    throw new AppError("RATE_LIMITED", "Too many wrong codes. Sign in again in 15 minutes.");
-  }
+  await recordFailedSignIn(account.email, ctx, "two_step_code");
+  const perAccount = await hitRateLimit("auth.mfa-failed.user", user.id, WRONG_CODE_RULE, ctx.deps.clock);
+  if (!perAccount.allowed) return endThisLogin(user, ctx);
   throw new AppError("VALIDATION_FAILED", WRONG_CODE, [{ field, code: "invalid_code", message: WRONG_CODE }]);
 }
 
@@ -78,8 +89,14 @@ export const startMfaEnrollmentDefinition = {
   input: noInput,
   handler: async (_input, ctx) => {
     const user = pendingUser(ctx);
-    const existing = await MfaFactorModel.findById(user.id).select({ enabledAt: 1 }).lean();
+    const existing = await MfaFactorModel.findById(user.id).select({ enabledAt: 1, secretSealed: 1 }).lean();
     if (existing?.enabledAt) throw new AppError("FORBIDDEN", "Two-step login is already on for this account.");
+    const account = await emailOf(user.id);
+    // Reloading the page must not change a key the person may already have typed into their app.
+    if (existing) {
+      const secret = openSecret(existing.secretSealed, appSecretFor(ctx.deps.env));
+      return { setupKey: base32Encode(secret), otpauthUri: otpauthUri({ secret, account: account.email, issuer: ISSUER }) };
+    }
     const now = ctx.deps.clock.now();
     const secret = newTotpSecret();
     await MfaFactorModel.updateOne(
@@ -90,7 +107,6 @@ export const startMfaEnrollmentDefinition = {
       },
       { upsert: true },
     );
-    const account = await emailOf(user.id);
     return { setupKey: base32Encode(secret), otpauthUri: otpauthUri({ secret, account: account.email, issuer: ISSUER }) };
   },
 } satisfies GuardDefinition<typeof noInput, { setupKey: string; otpauthUri: string }>;
@@ -103,6 +119,7 @@ export const confirmMfaEnrollmentDefinition = {
   input: confirmSchema,
   handler: async (input, ctx) => {
     const user = pendingUser(ctx);
+    await refuseIfLocked(user, ctx);
     const now = ctx.deps.clock.now();
     const factor = await MfaFactorModel.findById(user.id).lean();
     if (!factor || factor.enabledAt) throw new AppError("FORBIDDEN", "Start setting up two-step login first.");
@@ -111,7 +128,8 @@ export const confirmMfaEnrollmentDefinition = {
 
     const recoveryCodes = Array.from({ length: RECOVERY_CODE_COUNT }, newRecoveryCode);
     const enabled = await MfaFactorModel.updateOne(
-      { _id: user.id, enabledAt: null },
+      // Only the seed this code was checked against can be turned on.
+      { _id: user.id, enabledAt: null, secretSealed: factor.secretSealed },
       { $set: { enabledAt: now, lastUsedStep: step, recoveryCodes: recoveryCodes.map((code) => ({ hash: hashRecoveryCode(code), usedAt: null })), updatedAt: now } },
     );
     if (enabled.modifiedCount === 0) throw new AppError("FORBIDDEN", "Two-step login is already on for this account.");
@@ -151,6 +169,7 @@ export const verifyMfaDefinition = {
   input: verifySchema,
   handler: async (input, ctx) => {
     const user = pendingUser(ctx);
+    await refuseIfLocked(user, ctx);
     const now = ctx.deps.clock.now();
     const factor = await MfaFactorModel.findById(user.id).lean();
     if (!factor?.enabledAt) throw new AppError("FORBIDDEN", "Set up two-step login first.");

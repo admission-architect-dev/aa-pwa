@@ -226,6 +226,51 @@ describe("RBAC-04 two-step login for Admin and Super Admin", () => {
     expect((await call(probe({ kind: "authenticated" }), {}, cookieOf(jar))).outcome).toMatchObject({ ok: true });
   });
 
+  it("review fix: wrong codes are limited per account, not per session (no guessing across many logins)", async () => {
+    await createStaff("admin");
+    const { setupKey } = await enrol();
+    now = new Date(now.getTime() + 5 * MINUTE_MS);
+    const logins = [await passwordStep(), await passwordStep(), await passwordStep()];
+    for (const login of logins) {
+      await call(verifyMfaDefinition, { code: "000000" }, login.cookie);
+      await call(verifyMfaDefinition, { code: "111111" }, login.cookie);
+    }
+    // 6 wrong codes spread over 3 logins: even the right code, on a login still open, is refused.
+    const stillOpen = logins[0]?.cookie ?? "";
+    expect((await call(verifyMfaDefinition, { code: codeFor(setupKey) }, stillOpen)).outcome).toMatchObject({ ok: false, status: 429 });
+    expect((await call(probe({ kind: "authenticated" }), {}, stillOpen)).outcome).toMatchObject({ ok: false, status: 401 });
+  });
+
+  it("review fix: a locked account can't use a pending session it opened before the lock", async () => {
+    await createStaff("admin");
+    const { setupKey } = await enrol();
+    now = new Date(now.getTime() + 5 * MINUTE_MS);
+    const early = await passwordStep();
+    const other = await passwordStep();
+    for (let attempt = 0; attempt < 5; attempt += 1) await call(verifyMfaDefinition, { code: "000000" }, other.cookie);
+    expect((await call(verifyMfaDefinition, { code: codeFor(setupKey) }, early.cookie)).outcome).toMatchObject({ ok: false, status: 429 });
+  });
+
+  it("review fix: reloading the setup page keeps the same setup key", async () => {
+    await createStaff("admin");
+    const { cookie } = await passwordStep();
+    const first = await call(startMfaEnrollmentDefinition, {}, cookie);
+    const second = await call(startMfaEnrollmentDefinition, {}, cookie);
+    expect(first.outcome.ok && second.outcome.ok && first.outcome.data.setupKey === second.outcome.data.setupKey).toBe(true);
+  });
+
+  it("review fix: wrong two-step codes are audited as such and the email says the password was right", async () => {
+    await createStaff("admin");
+    await enrol();
+    const { cookie } = await passwordStep();
+    for (let attempt = 0; attempt < 5; attempt += 1) await call(verifyMfaDefinition, { code: "000000" }, cookie);
+    const user = await UserModel.findOne({ email: admin.email }).lean();
+    expect(await UserModel.db.collection("auditLog").countDocuments({ targetId: user?._id, action: "auth.mfa_failed" })).toBe(5);
+    const lockEmail = outbox.find((m) => m.to === admin.email && /locked/i.test(m.subject));
+    expect(lockEmail?.text).toMatch(/password was entered correctly/i);
+    expect(lockEmail?.text).toMatch(/change your password/i);
+  });
+
   it("ends a pending session that isn't verified within 10 minutes", async () => {
     await createStaff("admin");
     await enrol();
