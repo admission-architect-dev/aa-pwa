@@ -349,6 +349,8 @@ describe("AUTH-05/06/07 sessions, devices and reset", () => {
       await register();
       const cookie = await signIn();
       await UserModel.updateOne({ email: person.email }, { $set: { role: "admin" } });
+      // An admin session counts only once its two-step code was checked (RBAC-04).
+      await UserModel.db.collection("sessions").updateMany({}, { $set: { mfaVerifiedAt: now } });
       now = new Date(now.getTime() + 10 * 60_000);
       expect(await whoIs(cookie)).toMatchObject({ role: "admin" });
       now = new Date(now.getTime() + 31 * 60_000);

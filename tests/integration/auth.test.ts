@@ -239,7 +239,7 @@ describe("AUTH-01/02/03 with Better Auth", () => {
 
       await call(verifyEmailDefinition, { token: lastLink(adult.email) });
       const { outcome, jar } = await call(signInDefinition, { email: adult.email, password: adult.password });
-      expect(outcome).toEqual({ ok: true, data: { signedIn: true, home: "/dashboard" } });
+      expect(outcome).toEqual({ ok: true, data: { status: "signed_in", home: "/dashboard" } });
       const cookie = sessionCookie(jar);
       expect(cookie).toMatch(/^aa\.session_token=/);
 
@@ -290,13 +290,11 @@ describe("AUTH-01/02/03 with Better Auth", () => {
       expect(passed.outcome.ok).toBe(true);
     });
 
-    it("refuses Admin and Super Admin until two-factor sign-in exists (fails closed), without leaving a session", async () => {
+    it("RBAC-04: Admin's correct password only opens the two-step code step (tests/integration/mfa.test.ts)", async () => {
       await registerAndVerify();
       await UserModel.updateOne({ email: adult.email }, { $set: { role: "admin" } });
-      const { outcome, jar } = await call(signInDefinition, { email: adult.email, password: adult.password });
-      expect(!outcome.ok && outcome.error.code).toBe("MFA_REQUIRED");
-      expect(jar.values.size).toBe(0);
-      expect(await UserModel.db.collection("sessions").countDocuments()).toBe(0);
+      const { outcome } = await call(signInDefinition, { email: adult.email, password: adult.password });
+      expect(outcome).toEqual({ ok: true, data: { status: "mfa_required", step: "enroll" } });
     });
 
     it("sign-out ends the session", async () => {

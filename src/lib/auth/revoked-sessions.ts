@@ -26,7 +26,10 @@ export type RevokeReason =
   | "staff_limit"
   | "idle"
   | "country_change"
-  | "role_change";
+  | "role_change"
+  // RBAC-04: a password-only Admin session not verified in time, or after too many wrong codes.
+  | "mfa_timeout"
+  | "mfa_failed";
 
 type RevokedSessionRecord = { _id: string; userId: string; reason: RevokeReason; revokedAt: Date; expiresAt: Date };
 

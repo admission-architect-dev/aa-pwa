@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { getSessionUser, type SessionLookup, type SessionUser } from "@/lib/auth/session";
-import { PROFILE_INCOMPLETE_STATUSES, SIGNED_IN_OR_PROFILE_STATUSES } from "@/lib/auth/user.model";
+import { PROFILE_INCOMPLETE_STATUSES, SIGNED_IN_OR_PROFILE_STATUSES, SIGNED_IN_STATUSES } from "@/lib/auth/user.model";
 import { AppError, type ErrorBody, toErrorBody } from "@/lib/errors/app-error";
 import type { CookieJar } from "@/lib/http/cookie-jar";
 import type { RequestMeta } from "@/lib/http/request-meta";
@@ -16,13 +16,16 @@ import type { ServerDeps } from "@/lib/server-deps";
  * - permission: a signed-in user whose role grants that permission.
  * - profile-incomplete: only a user who signed up with Google and hasn't finished
  *   the account yet (AUTH-04); such users count as signed out for every other rule.
+ * - mfa-pending: only an Admin/Super Admin who passed the password step and still
+ *   owes the two-step code (RBAC-04); signed out for every other rule.
  * Ownership (which records) is checked in the handler (RBAC-02).
  */
 export type AccessRule =
   | { kind: "public" }
   | { kind: "authenticated" }
   | { kind: "permission"; permission: Permission }
-  | { kind: "profile-incomplete" };
+  | { kind: "profile-incomplete" }
+  | { kind: "mfa-pending" };
 
 
 export type GuardContext = {
@@ -199,6 +202,11 @@ async function authorise(access: AccessRule, headers: Headers, lookup: SessionLo
       const user = await getSessionUser(headers, lookup, SIGNED_IN_OR_PROFILE_STATUSES);
       if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
       if (!PROFILE_INCOMPLETE_STATUSES.has(user.status)) throw new AppError("FORBIDDEN", "Your account is already set up.");
+      return user;
+    }
+    case "mfa-pending": {
+      const user = await getSessionUser(headers, lookup, SIGNED_IN_STATUSES, "pending");
+      if (!user) throw new AppError("UNAUTHENTICATED", "Sign in again to continue.");
       return user;
     }
   }

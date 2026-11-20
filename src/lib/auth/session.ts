@@ -10,6 +10,8 @@ import type { ServerDeps } from "@/lib/server-deps";
 
 import { getAuth } from "./auth";
 import { findRevokedSession, notifyUnusualActivity, revokeSessions, tokenFromCookieValue } from "./revoked-sessions";
+import { MFA_REQUIRED_ROLES } from "@/lib/permissions/roles";
+
 import { sessionEndReason, shouldTouchLastSeen } from "./session-policy";
 import { ACCOUNT_STATUSES, type AccountStatus, SIGNED_IN_STATUSES } from "./user.model";
 
@@ -40,6 +42,7 @@ const sessionDataSchema = z.object({
     country: z.string().nullish(),
     signedInAt: z.coerce.date().nullish(),
     lastSeenAt: z.coerce.date().nullish(),
+    mfaVerifiedAt: z.coerce.date().nullish(),
   }),
   user: z.object({
     id: z.string().min(1),
@@ -61,6 +64,11 @@ export async function getSessionUser(
   headers: Headers,
   lookup: SessionLookup,
   statuses: ReadonlySet<AccountStatus> = SIGNED_IN_STATUSES,
+  /**
+   * RBAC-04: "verified" (default) refuses an Admin/Super Admin session whose two-step
+   * code hasn't been checked; "pending" returns only such sessions (the mfa-pending rule).
+   */
+  mfa: "verified" | "pending" = "verified",
 ): Promise<SessionUser | null> {
   const cookieValue = getSessionCookie(headers, { cookiePrefix: "aa" });
   if (!cookieValue) return null;
@@ -93,6 +101,7 @@ export async function getSessionUser(
     sessionCountry: session.country ?? null,
     requestCountry: lookup.country ?? null,
     now,
+    mfaVerifiedAt: session.mfaVerifiedAt ?? null,
   });
   if (reason) {
     await revokeSessions(user.id, reason, deps.clock, { onlyToken: session.token });
@@ -100,6 +109,8 @@ export async function getSessionUser(
     return null;
   }
   if (!statuses.has(user.status)) return null;
+  const mfaPending = MFA_REQUIRED_ROLES.has(user.role) && !session.mfaVerifiedAt;
+  if (mfa === "verified" ? mfaPending : !mfaPending) return null;
 
   if (shouldTouchLastSeen(session.lastSeenAt ?? null, now)) {
     await mongoose.connection.collection<{ _id: string }>("sessions").updateOne({ _id: session.id }, { $set: { lastSeenAt: now } });

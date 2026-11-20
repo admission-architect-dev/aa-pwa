@@ -10,6 +10,7 @@ import {
   verifyEmailDefinition,
 } from "./auth-flows";
 import { finishAccountDefinition, linkGoogleDefinition, startGoogleSignInDefinition } from "./google-flows";
+import { confirmMfaEnrollmentDefinition, startMfaEnrollmentDefinition, verifyMfaDefinition } from "./mfa-flows";
 import {
   changePasswordDefinition,
   listDevicesDefinition,
@@ -36,3 +37,6 @@ export const refreshSession = defineAction(refreshSessionDefinition);
 export const startGoogleSignIn = defineAction(startGoogleSignInDefinition);
 export const linkGoogle = defineAction(linkGoogleDefinition);
 export const finishAccount = defineAction(finishAccountDefinition);
+export const startMfaEnrollment = defineAction(startMfaEnrollmentDefinition);
+export const confirmMfaEnrollment = defineAction(confirmMfaEnrollmentDefinition);
+export const verifyMfa = defineAction(verifyMfaDefinition);

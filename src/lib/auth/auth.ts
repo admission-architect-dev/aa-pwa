@@ -42,6 +42,11 @@ const RESET_LINK_SECONDS = (30 * MINUTE_MS) / 1000;
 
 type AuthDeps = Pick<ServerDeps, "env" | "clock" | "email">;
 
+/** The app secret (AUTH_SECRET outside local). Also keys sealed TOTP seeds (RBAC-04). */
+export function appSecretFor(env: Pick<ServerDeps["env"], "authSecret">): string {
+  return env.authSecret ?? LOCAL_ONLY_SECRET;
+}
+
 /** True when Better Auth is running its OAuth callback (Sign in with Google, AUTH-04). */
 function isOAuthCallback(context: { path?: string } | null | undefined): boolean {
   return typeof context?.path === "string" && context.path.startsWith("/callback/");
@@ -55,7 +60,7 @@ function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
     appName: "Admission Architect",
     baseURL: env.appUrl,
     basePath: "/api/auth",
-    secret: env.authSecret ?? LOCAL_ONLY_SECRET,
+    secret: appSecretFor(env),
     // Transactions need the client (Atlas and the test database are replica sets).
     database: mongodbAdapter(client.db(), { client }),
     telemetry: { enabled: false },
@@ -137,6 +142,8 @@ function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
         country: { type: "string", required: false, input: false },
         signedInAt: { type: "date", required: false, input: false },
         lastSeenAt: { type: "date", required: false, input: false },
+        // RBAC-04: set once an Admin/Super Admin passes the two-step code; null until then.
+        mfaVerifiedAt: { type: "date", required: false, input: false },
       },
     },
     databaseHooks: {

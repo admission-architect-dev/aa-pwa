@@ -14,8 +14,10 @@ export const STAFF_SESSION_MS = 8 * HOUR_MS;
 export const ADMIN_IDLE_MS = 30 * MINUTE_MS;
 /** How often "last active" is written, so busy pages don't write on every request. */
 export const LAST_SEEN_WRITE_MS = MINUTE_MS;
+/** RBAC-04: how long a password-only Admin session waits for its two-step code. */
+export const MFA_PENDING_MS = 10 * MINUTE_MS;
 
-export type SessionEndReason = "staff_limit" | "idle" | "country_change";
+export type SessionEndReason = "staff_limit" | "idle" | "country_change" | "mfa_timeout";
 
 export type SessionFacts = {
   role: Role;
@@ -24,6 +26,8 @@ export type SessionFacts = {
   sessionCountry: string | null;
   requestCountry: string | null;
   now: Date;
+  /** RBAC-04: when the two-step code was checked; null = still waiting. Omit to skip the rule. */
+  mfaVerifiedAt?: Date | null;
 };
 
 /** Why this session must end now, or null if it may continue. */
@@ -32,6 +36,9 @@ export function sessionEndReason(facts: SessionFacts): SessionEndReason | null {
   if (STAFF_ROLES.has(facts.role)) {
     // A staff session without a sign-in time predates these rules: end it rather than guess.
     if (!facts.signedInAt || now - facts.signedInAt.getTime() > STAFF_SESSION_MS) return "staff_limit";
+  }
+  if (MFA_REQUIRED_ROLES.has(facts.role) && facts.mfaVerifiedAt === null) {
+    if (!facts.signedInAt || now - facts.signedInAt.getTime() > MFA_PENDING_MS) return "mfa_timeout";
   }
   if (MFA_REQUIRED_ROLES.has(facts.role)) {
     const lastSeen = facts.lastSeenAt ?? facts.signedInAt;

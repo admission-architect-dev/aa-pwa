@@ -25,7 +25,10 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => rea
  */
 export const getCurrentUserOrProfile = cache(async (): Promise<SessionUser | null> => readUser(SIGNED_IN_OR_PROFILE_STATUSES));
 
-async function readUser(statuses: ReadonlySet<AccountStatus>): Promise<SessionUser | null> {
+/** An Admin/Super Admin who passed the password and still owes the two-step code (RBAC-04). For /two-step only. */
+export const getCurrentMfaPendingUser = cache(async (): Promise<SessionUser | null> => readUser(SIGNED_IN_STATUSES, "pending"));
+
+async function readUser(statuses: ReadonlySet<AccountStatus>, mfa: "verified" | "pending" = "verified"): Promise<SessionUser | null> {
   // The Cookie header as this request has changed it. After a Server Action signs
   // out, Next re-renders the page in the same request and headers() still holds the
   // old cookie, which looked like a stolen session being reused (2026-11-20).
@@ -42,5 +45,6 @@ async function readUser(statuses: ReadonlySet<AccountStatus>): Promise<SessionUs
       defer: deferAfterResponse,
     },
     statuses,
+    mfa,
   );
 }
