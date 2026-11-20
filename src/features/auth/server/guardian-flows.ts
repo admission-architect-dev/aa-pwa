@@ -124,23 +124,24 @@ const newAccountSchema = z.object({
 });
 const approveSchema = tokenSchema.extend({ newAccount: newAccountSchema.optional() });
 
-/** Whose approval this is: the signed-in parent, or a new Parent account made from the link. */
-async function approvingGuardian(invite: GuardianInviteRecord, input: z.output<typeof approveSchema>, ctx: GuardContext): Promise<string> {
+type NewAccount = z.output<typeof newAccountSchema>;
+
+/**
+ * Checks who is approving, with no side effects: the signed-in Parent with the
+ * invited email (their id), or valid details for a new Parent account.
+ */
+async function checkGuardian(invite: GuardianInviteRecord, input: z.output<typeof approveSchema>, ctx: GuardContext): Promise<{ existingId: string } | { newAccount: NewAccount }> {
   if (ctx.user) {
     const signedIn = await UserModel.findById(ctx.user.id).select({ email: 1, role: 1 }).lean();
     if (!signedIn || signedIn.email !== invite.guardianEmail || signedIn.role !== "parent") {
       throw new AppError("FORBIDDEN", "Sign out, then open the link again and sign in with the email it was sent to.");
     }
-    return ctx.user.id;
+    return { existingId: ctx.user.id };
   }
-  if (await UserModel.exists({ email: invite.guardianEmail })) {
-    const message = "An account with this email already exists. Sign in with it, then open the link again.";
-    throw new AppError("FORBIDDEN", message, [{ field: "token", code: "sign_in_first", message }]);
-  }
+  if (await UserModel.exists({ email: invite.guardianEmail })) throw signInFirst();
   const details = input.newAccount;
   if (!details) throw new AppError("UNAUTHENTICATED", "Create a parent account or sign in to approve.");
-  const now = ctx.deps.clock.now();
-  const age = ageOn(details.dateOfBirth, now);
+  const age = ageOn(details.dateOfBirth, ctx.deps.clock.now());
   if (age < ADULT_AGE || age > MAX_SIGN_UP_AGE) {
     const message = "A parent or guardian must be 18 or older.";
     throw new AppError("VALIDATION_FAILED", message, [{ field: "newAccount.dateOfBirth", code: "guardian_too_young", message }]);
@@ -149,6 +150,17 @@ async function approvingGuardian(invite: GuardianInviteRecord, input: z.output<t
     const message = "This password has appeared in a data breach. Choose a different one.";
     throw new AppError("VALIDATION_FAILED", message, [{ field: "newAccount.password", code: "password_breached", message }]);
   }
+  return { newAccount: details };
+}
+
+function signInFirst(): AppError {
+  const message = "An account with this email already exists. Sign in with it, then open the link again.";
+  return new AppError("FORBIDDEN", message, [{ field: "token", code: "sign_in_first", message }]);
+}
+
+/** Creates the Parent account from the link (confirmed: the link proves the email) and signs it in. Call only after claiming the invite. */
+async function createParentAccount(invite: GuardianInviteRecord, details: NewAccount, ctx: GuardContext): Promise<string> {
+  const now = ctx.deps.clock.now();
   const auth = getAuth(ctx.deps);
   let guardianId: string;
   try {
@@ -166,10 +178,13 @@ async function approvingGuardian(invite: GuardianInviteRecord, input: z.output<t
     });
     guardianId = created.user.id;
   } catch (error) {
-    if (isAPIError(error)) throw new AppError("FORBIDDEN", "Sign in with this email, then open the link again.");
+    if (isAPIError(error)) throw signInFirst();
     throw error;
   }
-  // The emailed link proves the guardian owns this address, so the account starts confirmed.
+  // For an email that already exists, Better Auth answers with a made-up user (to hide
+  // which emails are registered), so check the account really is the one just created.
+  const real = await UserModel.exists({ _id: guardianId, email: invite.guardianEmail });
+  if (!real) throw signInFirst();
   await UserModel.updateOne({ _id: guardianId }, { $set: { role: "parent", emailVerified: true, status: "active", updatedAt: now } });
   const signedIn = await auth.api.signInEmail({
     body: { email: invite.guardianEmail, password: details.password, rememberMe: true },
@@ -191,11 +206,20 @@ export const approveGuardianConsentDefinition = {
     const invite = await liveInvite(input.token, now);
     const student = await UserModel.findById(invite.studentId).select({ name: 1, email: 1, status: 1, role: 1 }).lean();
     if (!student || student.status !== "pending_guardian_consent") throw new AppError("NOT_FOUND", GONE);
-    const guardianId = await approvingGuardian(invite, input, ctx);
+    const guardian = await checkGuardian(invite, input, ctx);
 
-    // Single use: only one approval (or decline) can claim the invite.
+    // Claim the link before creating anything: only one approval (or decline) gets past
+    // here, so a lost race never leaves a Parent account without consent (code review 2026-11-21).
     const claimed = await GuardianInviteModel.updateOne({ _id: invite._id, usedAt: null }, { $set: { usedAt: now } });
     if (claimed.modifiedCount === 0) throw new AppError("NOT_FOUND", GONE);
+    let guardianId: string;
+    try {
+      guardianId = "existingId" in guardian ? guardian.existingId : await createParentAccount(invite, guardian.newAccount, ctx);
+    } catch (error) {
+      // Give the link back so the guardian can try again.
+      await GuardianInviteModel.updateOne({ _id: invite._id, usedAt: now }, { $set: { usedAt: null } });
+      throw error;
+    }
     await GuardianLinkModel.updateOne(
       { guardianId, studentId: student._id },
       {

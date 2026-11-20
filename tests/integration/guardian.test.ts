@@ -251,6 +251,42 @@ describe("AUTH-08 guardian consent for under-18 students", () => {
       expect((await call(approveGuardianConsentDefinition, { token, newAccount: parentDetails })).outcome).toMatchObject({ ok: false, status: 404 });
     });
 
+    it("review fix: two approvals at once give one consent record naming a real account", async () => {
+      const token = await invite(await minorSignedIn());
+      const results = await Promise.all([
+        call(approveGuardianConsentDefinition, { token, newAccount: parentDetails }),
+        call(approveGuardianConsentDefinition, { token, newAccount: parentDetails }),
+      ]);
+      expect(results.filter((r) => r.outcome.ok)).toHaveLength(1);
+      expect(await UserModel.countDocuments({ email: "sara@example.com" })).toBe(1);
+      const parent = await UserModel.findOne({ email: "sara@example.com" }).lean();
+      const links = await UserModel.db.collection("guardianLinks").find({}).toArray();
+      expect(links).toHaveLength(1);
+      expect(links[0]?.guardianId).toBe(parent?._id);
+    });
+
+    it("review fix: approve racing decline never leaves a Parent account without consent", async () => {
+      const token = await invite(await minorSignedIn());
+      const [approved, declined] = await Promise.all([
+        call(approveGuardianConsentDefinition, { token, newAccount: parentDetails }),
+        call(declineGuardianConsentDefinition, { token }),
+      ]);
+      expect([approved.outcome.ok, declined.outcome.ok].filter(Boolean)).toHaveLength(1);
+      if (declined.outcome.ok) {
+        expect(await UserModel.countDocuments({ email: "sara@example.com" })).toBe(0);
+        expect(cookieOf(approved.jar)).toBe("");
+      } else {
+        expect(await UserModel.db.collection("guardianLinks").countDocuments()).toBe(1);
+      }
+    });
+
+    it("review fix: a failed account creation gives the link back", async () => {
+      const token = await invite(await minorSignedIn());
+      const bad = await call(approveGuardianConsentDefinition, { token, newAccount: { ...parentDetails, dateOfBirth: "2009-01-01" } });
+      expect(bad.outcome.ok).toBe(false);
+      expect((await call(approveGuardianConsentDefinition, { token, newAccount: parentDetails })).outcome).toEqual({ ok: true, data: { status: "approved" } });
+    });
+
     it("records a decline: no consent, student told, link used", async () => {
       const token = await invite(await minorSignedIn());
       expect((await call(declineGuardianConsentDefinition, { token })).outcome).toEqual({ ok: true, data: { status: "declined" } });
