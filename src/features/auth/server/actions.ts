@@ -9,6 +9,7 @@ import {
   signUpDefinition,
   verifyEmailDefinition,
 } from "./auth-flows";
+import { finishAccountDefinition, linkGoogleDefinition, startGoogleSignInDefinition } from "./google-flows";
 import {
   changePasswordDefinition,
   listDevicesDefinition,
@@ -19,7 +20,7 @@ import {
   signOutEverywhereDefinition,
 } from "./session-flows";
 
-/** AUTH-01 to AUTH-07. Every action goes through the shared access check (RBAC-01). */
+/** AUTH-01 to AUTH-07 (AUTH-04: Google). Every action goes through the shared access check (RBAC-01). */
 export const signUp = defineAction(signUpDefinition);
 export const verifyEmail = defineAction(verifyEmailDefinition);
 export const resendVerification = defineAction(resendVerificationDefinition);
@@ -32,3 +33,6 @@ export const changePassword = defineAction(changePasswordDefinition);
 export const requestPasswordReset = defineAction(requestPasswordResetDefinition);
 export const resetPassword = defineAction(resetPasswordDefinition);
 export const refreshSession = defineAction(refreshSessionDefinition);
+export const startGoogleSignIn = defineAction(startGoogleSignInDefinition);
+export const linkGoogle = defineAction(linkGoogleDefinition);
+export const finishAccount = defineAction(finishAccountDefinition);

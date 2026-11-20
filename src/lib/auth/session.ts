@@ -54,9 +54,14 @@ const sessionDataSchema = z.object({
  * without touching the database. On top of Better Auth's own expiry it applies
  * our session rules (staff 8 hours, admin idle 30 minutes, country change) and
  * notices reuse of a session we ended (AUTH-05). Only accounts whose status
- * counts as signed in are returned.
+ * counts as signed in are returned (by default; `statuses` widens that for the
+ * "profile-incomplete" access rule).
  */
-export async function getSessionUser(headers: Headers, lookup: SessionLookup): Promise<SessionUser | null> {
+export async function getSessionUser(
+  headers: Headers,
+  lookup: SessionLookup,
+  statuses: ReadonlySet<AccountStatus> = SIGNED_IN_STATUSES,
+): Promise<SessionUser | null> {
   const cookieValue = getSessionCookie(headers, { cookiePrefix: "aa" });
   if (!cookieValue) return null;
   await lookup.prepare?.();
@@ -94,7 +99,7 @@ export async function getSessionUser(headers: Headers, lookup: SessionLookup): P
     if (reason === "country_change") await notify(user.id, "country_change");
     return null;
   }
-  if (!SIGNED_IN_STATUSES.has(user.status)) return null;
+  if (!statuses.has(user.status)) return null;
 
   if (shouldTouchLastSeen(session.lastSeenAt ?? null, now)) {
     await mongoose.connection.collection<{ _id: string }>("sessions").updateOne({ _id: session.id }, { $set: { lastSeenAt: now } });

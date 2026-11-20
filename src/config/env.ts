@@ -44,6 +44,17 @@ const envSchema = z
     /** Cloudflare Turnstile CAPTCHA: secret (server) and site key (public, shown in forms). */
     TURNSTILE_SECRET_KEY: optionalValue,
     NEXT_PUBLIC_TURNSTILE_SITE_KEY: optionalValue,
+    /** Sign in with Google (AUTH-04). Server-only; set both or neither (neither hides the button). */
+    GOOGLE_CLIENT_ID: optionalValue,
+    GOOGLE_CLIENT_SECRET: optionalValue,
+  })
+  .superRefine((env, ctx) => {
+    if (env.GOOGLE_CLIENT_ID && !env.GOOGLE_CLIENT_SECRET) {
+      ctx.addIssue({ code: "custom", path: ["GOOGLE_CLIENT_SECRET"], message: "set it too, or remove GOOGLE_CLIENT_ID" });
+    }
+    if (env.GOOGLE_CLIENT_SECRET && !env.GOOGLE_CLIENT_ID) {
+      ctx.addIssue({ code: "custom", path: ["GOOGLE_CLIENT_ID"], message: "set it too, or remove GOOGLE_CLIENT_SECRET" });
+    }
   })
   .transform((env) => ({ ...env, APP_ENV: env.APP_ENV ?? env.NODE_ENV }));
 
@@ -78,6 +89,9 @@ export type AppEnvConfig = {
   turnstileSiteKey: string | null;
   resendApiKey: string | null;
   emailFrom: string | null;
+  /** Both null when Google sign-in is off. */
+  googleClientId: string | null;
+  googleClientSecret: string | null;
 };
 
 function fail(problems: string[]): never {
@@ -124,6 +138,8 @@ export function loadEnv(source: Record<string, string | undefined>): AppEnvConfi
     turnstileSiteKey: env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null,
     resendApiKey: env.RESEND_API_KEY ?? null,
     emailFrom: env.EMAIL_FROM ?? null,
+    googleClientId: env.GOOGLE_CLIENT_ID ?? null,
+    googleClientSecret: env.GOOGLE_CLIENT_SECRET ?? null,
   };
 }
 

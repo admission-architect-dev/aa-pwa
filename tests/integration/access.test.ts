@@ -35,7 +35,7 @@ const deps: ServerDeps = {
     turnstileSecretKey: null,
     turnstileSiteKey: null,
     resendApiKey: null,
-    emailFrom: null,
+    emailFrom: null, googleClientId: null, googleClientSecret: null,
   },
   clock: { now: () => new Date("2026-11-19T09:00:00Z") },
   email: createConsoleEmailSender(() => undefined),

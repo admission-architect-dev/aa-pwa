@@ -37,6 +37,26 @@ export const resendVerificationSchema = z.object({
   email: emailSchema,
 });
 
+/** AUTH-04 "Finish your account": the sign-up details Google doesn't give us (SRD 3.3 step 1). */
+export const finishAccountSchema = signUpSchema.pick({ name: true, dateOfBirth: true, countryCode: true, acceptTerms: true });
+
+/**
+ * AUTH-04: what Google sends to /api/auth/callback/google. Unknown fields are
+ * refused by the shared access check, so this lists every parameter Google
+ * documents for the web redirect; Better Auth re-checks the ones it uses.
+ */
+export const googleCallbackQuerySchema = z.object({
+  code: z.string().trim().min(1).max(2048).optional(),
+  state: z.string().trim().min(1).max(512).optional(),
+  error: z.string().trim().min(1).max(100).optional(),
+  error_description: z.string().trim().max(500).optional(),
+  scope: z.string().trim().max(1000).optional(),
+  authuser: z.string().trim().max(10).optional(),
+  prompt: z.string().trim().max(50).optional(),
+  hd: z.string().trim().max(253).optional(),
+  iss: z.string().trim().max(100).optional(),
+});
+
 export type SignUpInput = z.infer<typeof signUpSchema>;
 export type SignInInput = z.infer<typeof signInSchema>;
 

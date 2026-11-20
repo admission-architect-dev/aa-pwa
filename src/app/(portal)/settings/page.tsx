@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { ConnectGoogleSection } from "@/features/auth/components/connect-google-section";
 import { SecurityPanel } from "@/features/auth/components/security-panel";
 
 export const metadata: Metadata = {
@@ -8,12 +10,19 @@ export const metadata: Metadata = {
   description: "Account, privacy and notification settings.",
 };
 
-export default function SettingsPage() {
+type SettingsPageProps = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+export default function SettingsPage({ searchParams }: SettingsPageProps) {
   return (
     <>
       <PageHeader title="Settings" description="Account, privacy and notification settings." />
-      <div className="mt-8">
+      <div className="mt-8 flex flex-col gap-10">
         <SecurityPanel />
+        <Suspense fallback={null}>
+          <ConnectGoogleSection searchParams={searchParams} />
+        </Suspense>
       </div>
     </>
   );

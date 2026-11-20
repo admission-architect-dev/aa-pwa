@@ -111,7 +111,7 @@ describe("AUTH-05/06/07 sessions, devices and reset", () => {
         turnstileSecretKey: null,
         turnstileSiteKey: null,
         resendApiKey: null,
-        emailFrom: null,
+        emailFrom: null, googleClientId: null, googleClientSecret: null,
       },
       clock: { now: () => now },
       email: { send: async (message) => void outbox.push(message) },

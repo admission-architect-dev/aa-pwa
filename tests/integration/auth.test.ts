@@ -109,7 +109,7 @@ describe("AUTH-01/02/03 with Better Auth", () => {
         turnstileSecretKey: null,
         turnstileSiteKey: null,
         resendApiKey: null,
-        emailFrom: null,
+        emailFrom: null, googleClientId: null, googleClientSecret: null,
       },
       clock: { now: () => now },
       email: { send: async (message) => void outbox.push(message) },

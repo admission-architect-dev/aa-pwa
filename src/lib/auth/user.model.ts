@@ -11,6 +11,8 @@ import { ROLES, type Role } from "@/lib/permissions/roles";
  */
 export const ACCOUNT_STATUSES = [
   "pending_verification",
+  // AUTH-04: signed up with Google; date of birth, country and Terms still to give (SRD 3.3 step 1).
+  "pending_profile",
   "pending_guardian_consent",
   "active",
   "suspended",
@@ -20,6 +22,12 @@ export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
 
 /** Statuses that count as signed in. Under-18s awaiting consent may browse free content (SRD 3.3 step 4). */
 export const SIGNED_IN_STATUSES: ReadonlySet<AccountStatus> = new Set(["active", "pending_guardian_consent"]);
+
+/** Signed in only to finish the account (the "profile-incomplete" access rule); signed out everywhere else. */
+export const PROFILE_INCOMPLETE_STATUSES: ReadonlySet<AccountStatus> = new Set(["pending_profile"]);
+
+/** Signed in, including accounts still finishing their profile. */
+export const SIGNED_IN_OR_PROFILE_STATUSES: ReadonlySet<AccountStatus> = new Set([...SIGNED_IN_STATUSES, ...PROFILE_INCOMPLETE_STATUSES]);
 
 /**
  * The `users` collection, owned by Better Auth (it creates and signs in

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { getSessionUser, type SessionLookup, type SessionUser } from "@/lib/auth/session";
+import { PROFILE_INCOMPLETE_STATUSES, SIGNED_IN_OR_PROFILE_STATUSES } from "@/lib/auth/user.model";
 import { AppError, type ErrorBody, toErrorBody } from "@/lib/errors/app-error";
 import type { CookieJar } from "@/lib/http/cookie-jar";
 import type { RequestMeta } from "@/lib/http/request-meta";
@@ -13,15 +14,22 @@ import type { ServerDeps } from "@/lib/server-deps";
  * - public: anyone (listed as public in the SRD: enquiries, content, cost calculator…).
  * - authenticated: any signed-in user (self-service actions on their own data).
  * - permission: a signed-in user whose role grants that permission.
+ * - profile-incomplete: only a user who signed up with Google and hasn't finished
+ *   the account yet (AUTH-04); such users count as signed out for every other rule.
  * Ownership (which records) is checked in the handler (RBAC-02).
  */
-export type AccessRule = { kind: "public" } | { kind: "authenticated" } | { kind: "permission"; permission: Permission };
+export type AccessRule =
+  | { kind: "public" }
+  | { kind: "authenticated" }
+  | { kind: "permission"; permission: Permission }
+  | { kind: "profile-incomplete" };
+
 
 export type GuardContext = {
   meta: RequestMeta;
   /** The incoming request headers (cookies, user agent). Never trust X-Forwarded-For from here: use meta.ip. */
   headers: Headers;
-  /** The signed-in user; always set for "authenticated" and "permission" access. */
+  /** The signed-in user; always set for "authenticated", "permission" and "profile-incomplete" access. */
   user: SessionUser | null;
   deps: ServerDeps;
   cookies: CookieJar;
@@ -185,6 +193,12 @@ async function authorise(access: AccessRule, headers: Headers, lookup: SessionLo
       const user = await getSessionUser(headers, lookup);
       if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
       if (!user.permissions.has(access.permission)) throw new AppError("FORBIDDEN", "You don't have access to this.");
+      return user;
+    }
+    case "profile-incomplete": {
+      const user = await getSessionUser(headers, lookup, SIGNED_IN_OR_PROFILE_STATUSES);
+      if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+      if (!PROFILE_INCOMPLETE_STATUSES.has(user.status)) throw new AppError("FORBIDDEN", "Your account is already set up.");
       return user;
     }
   }
