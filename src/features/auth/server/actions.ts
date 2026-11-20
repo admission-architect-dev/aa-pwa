@@ -9,7 +9,7 @@ import {
   signUpDefinition,
   verifyEmailDefinition,
 } from "./auth-flows";
-import { linkGoogleDefinition, startGoogleSignInDefinition } from "./google-flows";
+import { finishAccountDefinition, linkGoogleDefinition, startGoogleSignInDefinition } from "./google-flows";
 import {
   changePasswordDefinition,
   listDevicesDefinition,
@@ -35,3 +35,4 @@ export const resetPassword = defineAction(resetPasswordDefinition);
 export const refreshSession = defineAction(refreshSessionDefinition);
 export const startGoogleSignIn = defineAction(startGoogleSignInDefinition);
 export const linkGoogle = defineAction(linkGoogleDefinition);
+export const finishAccount = defineAction(finishAccountDefinition);

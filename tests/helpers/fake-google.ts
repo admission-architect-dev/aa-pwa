@@ -67,6 +67,8 @@ export function createFakeGoogle(clientId: string) {
     idToken,
     /** The ID token Google's token endpoint returns for the next code exchange. */
     queueIdToken: (token: string) => void queued.push(token),
+    /** Drops tokens no code exchange used (a callback that failed earlier), so tests don't leak into each other. */
+    reset: () => void (queued.length = 0),
     fetch,
   };
 }

@@ -2,9 +2,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { z } from "zod";
 
 import { signInDefinition, signUpDefinition, verifyEmailDefinition } from "@/features/auth/server/auth-flows";
-import { googleCallbackDefinition, linkGoogleDefinition, startGoogleSignInDefinition } from "@/features/auth/server/google-flows";
+import { finishAccountDefinition, googleCallbackDefinition, linkGoogleDefinition, startGoogleSignInDefinition } from "@/features/auth/server/google-flows";
+import { CURRENT_TERMS_VERSION } from "@/config/legal";
 import { type GuardDefinition, runGuarded } from "@/lib/access/guard";
 import { prepareDatabase } from "@/lib/access/prepare-database";
+import { homePathFor } from "@/lib/auth/session-policy";
 import { UserModel } from "@/lib/auth/user.model";
 import type { EmailMessage } from "@/lib/email/send-email";
 import { createMemoryCookieJar } from "@/lib/http/cookie-jar";
@@ -116,6 +118,7 @@ describe("AUTH-04 Sign in with Google", () => {
   });
   beforeEach(async () => {
     outbox.length = 0;
+    google.reset();
     now = new Date(now.getTime() + DAY_MS);
     for (const name of ["users", "accounts", "sessions", "verifications", "emailVerificationTokens", "rateLimits", "revokedSessions", "loginHolds"]) {
       await UserModel.db.collection(name).deleteMany({});
@@ -296,6 +299,60 @@ describe("AUTH-04 Sign in with Google", () => {
       const cookie = sessionCookieFrom(response);
       const { outcome } = await call(linkGoogleDefinition, { currentPassword: "anything at all" }, { cookie });
       expect(outcome).toMatchObject({ ok: false, status: 403 });
+    });
+
+    describe("finish your account (SRD 3.3 step 1)", () => {
+      const details = { name: "Ada Lovelace", dateOfBirth: "1999-05-05", countryCode: "GB", acceptTerms: true };
+
+      async function newGoogleUser(claims = {}) {
+        const { response } = await googleRoundTrip(google.idToken(claims));
+        return sessionCookieFrom(response);
+      }
+
+      it("activates an adult and stores the details and the Terms version", async () => {
+        const cookie = await newGoogleUser();
+        const { outcome } = await call(finishAccountDefinition, details, { cookie });
+        expect(outcome).toEqual({ ok: true, data: { home: homePathFor("student") } });
+        const user = await UserModel.findOne({ email: "ada@gmail.com" }).lean();
+        expect(user).toMatchObject({ status: "active", dateOfBirth: "1999-05-05", countryCode: "GB", termsVersion: CURRENT_TERMS_VERSION, termsAcceptedAt: now });
+        expect(await audits(user?._id, "user.profile_completed")).toHaveLength(1);
+      });
+
+      it("sends an under-18 to guardian consent (SRD 3.3 step 4)", async () => {
+        const cookie = await newGoogleUser();
+        await call(finishAccountDefinition, { ...details, dateOfBirth: "2010-01-01" }, { cookie });
+        expect(await UserModel.findOne({ email: "ada@gmail.com" }).lean()).toMatchObject({ status: "pending_guardian_consent" });
+      });
+
+      it("refuses an age outside 13–100 (AUTH-01)", async () => {
+        const cookie = await newGoogleUser();
+        const { outcome } = await call(finishAccountDefinition, { ...details, dateOfBirth: "2015-01-01" }, { cookie });
+        expect(outcome).toMatchObject({ ok: false, status: 400, error: { details: [{ field: "dateOfBirth", code: "age_out_of_range" }] } });
+        expect(await UserModel.findOne({ email: "ada@gmail.com" }).lean()).toMatchObject({ status: "pending_profile" });
+      });
+
+      it("keeps a Google name that breaks AUTH-01 rules until the person fixes it", async () => {
+        const cookie = await newGoogleUser({ name: "🦄" });
+        expect(await UserModel.findOne({ email: "ada@gmail.com" }).lean()).toMatchObject({ name: "🦄", status: "pending_profile" });
+        const bad = await call(finishAccountDefinition, { ...details, name: "🦄" }, { cookie });
+        expect(bad.outcome).toMatchObject({ ok: false, status: 400, error: { details: expect.arrayContaining([expect.objectContaining({ field: "name" })]) } });
+        const good = await call(finishAccountDefinition, details, { cookie });
+        expect(good.outcome.ok).toBe(true);
+        expect(await UserModel.findOne({ email: "ada@gmail.com" }).lean()).toMatchObject({ name: "Ada Lovelace" });
+      });
+
+      it("needs the Terms accepted", async () => {
+        const cookie = await newGoogleUser();
+        const { outcome } = await call(finishAccountDefinition, { ...details, acceptTerms: false }, { cookie });
+        expect(outcome).toMatchObject({ ok: false, status: 400 });
+      });
+
+      it("refuses an account that is already set up (403)", async () => {
+        await register();
+        const cookie = await signIn();
+        const { outcome } = await call(finishAccountDefinition, details, { cookie });
+        expect(outcome).toMatchObject({ ok: false, status: 403 });
+      });
     });
 
     it("can't start when Google isn't configured", async () => {

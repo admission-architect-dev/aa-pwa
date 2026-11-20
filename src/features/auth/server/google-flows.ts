@@ -3,11 +3,15 @@ import "server-only";
 import mongoose from "mongoose";
 import { z } from "zod";
 
-import { googleCallbackQuerySchema } from "@/features/auth/schemas/auth.schema";
+import { ageOn, finishAccountSchema, googleCallbackQuerySchema, MAX_SIGN_UP_AGE, MIN_SIGN_UP_AGE } from "@/features/auth/schemas/auth.schema";
+import { CURRENT_TERMS_VERSION } from "@/config/legal";
 import type { GuardDefinition } from "@/lib/access/guard";
 import { authHeaders, getAuth } from "@/lib/auth/auth";
 import { GOOGLE_REDIRECT_PATH, googleProviderOptions } from "@/lib/auth/google";
 import { verifyPassword } from "@/lib/auth/password";
+import { homePathFor } from "@/lib/auth/session-policy";
+import { statusAfterEmailConfirmed, UserModel } from "@/lib/auth/user.model";
+import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import { AppError } from "@/lib/errors/app-error";
 import { hitRateLimit } from "@/lib/rate-limit/rate-limit";
 import { HOUR_MS, MINUTE_MS } from "@/lib/time/clock";
@@ -91,6 +95,50 @@ export const linkGoogleDefinition = {
     return { url };
   },
 } satisfies GuardDefinition<typeof linkGoogleSchema, { url: string }>;
+
+// ─── Finish your account (Google sign-ups, SRD 3.3 step 1) ─────────────────
+
+export const finishAccountDefinition = {
+  name: "auth.finish-account",
+  access: { kind: "profile-incomplete" },
+  input: finishAccountSchema,
+  handler: async (input, ctx) => {
+    const user = ctx.user;
+    if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+    const now = ctx.deps.clock.now();
+    const age = ageOn(input.dateOfBirth, now);
+    if (age < MIN_SIGN_UP_AGE || age > MAX_SIGN_UP_AGE) {
+      const message = `You must be between ${MIN_SIGN_UP_AGE} and ${MAX_SIGN_UP_AGE} to create an account.`;
+      throw new AppError("VALIDATION_FAILED", message, [{ field: "dateOfBirth", code: "age_out_of_range", message }]);
+    }
+    // Under-18s wait for guardian consent (SRD 3.3 step 4); Google already verified the email.
+    const status = statusAfterEmailConfirmed(input.dateOfBirth, now);
+    const updated = await UserModel.updateOne(
+      { _id: user.id, status: "pending_profile" },
+      {
+        $set: {
+          name: input.name,
+          dateOfBirth: input.dateOfBirth,
+          countryCode: input.countryCode,
+          termsVersion: CURRENT_TERMS_VERSION,
+          termsAcceptedAt: now,
+          status,
+          updatedAt: now,
+        },
+      },
+    );
+    if (updated.modifiedCount === 0) throw new AppError("FORBIDDEN", "Your account is already set up.");
+    await recordAudit({
+      actor: actorOf(user),
+      action: "user.profile_completed",
+      targetType: "user",
+      targetId: user.id,
+      meta: ctx.meta,
+      after: { status, termsVersion: CURRENT_TERMS_VERSION },
+    });
+    return { home: homePathFor(user.role) };
+  },
+} satisfies GuardDefinition<typeof finishAccountSchema, { home: string }>;
 
 // ─── Google's redirect back to us: GET /api/auth/callback/google ───────────
 

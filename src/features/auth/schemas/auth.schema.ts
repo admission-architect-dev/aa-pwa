@@ -37,6 +37,9 @@ export const resendVerificationSchema = z.object({
   email: emailSchema,
 });
 
+/** AUTH-04 "Finish your account": the sign-up details Google doesn't give us (SRD 3.3 step 1). */
+export const finishAccountSchema = signUpSchema.pick({ name: true, dateOfBirth: true, countryCode: true, acceptTerms: true });
+
 /**
  * AUTH-04: what Google sends to /api/auth/callback/google. Unknown fields are
  * refused by the shared access check, so this lists every parameter Google
