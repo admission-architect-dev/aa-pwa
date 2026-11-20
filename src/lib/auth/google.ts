@@ -33,7 +33,7 @@ export function googleProviderOptions(env: AppEnvConfig): GoogleOptions | null {
       const name = typeof claims.name === "string" && claims.name.trim() ? claims.name.trim() : email.split("@")[0];
       const picture = typeof claims.picture === "string" ? claims.picture : undefined;
       return {
-        user: { id: sub, email, name, image: picture, emailVerified: true },
+        user: { email, name, image: picture, emailVerified: true },
         data: { ...claims, sub, email, email_verified: true, name, picture } as never,
       };
     },
