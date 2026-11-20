@@ -10,6 +10,7 @@ import {
   verifyEmailDefinition,
 } from "./auth-flows";
 import { finishAccountDefinition, linkGoogleDefinition, startGoogleSignInDefinition } from "./google-flows";
+import { approveGuardianConsentDefinition, declineGuardianConsentDefinition, guardianInviteInfoDefinition, inviteGuardianDefinition } from "./guardian-flows";
 import { confirmMfaEnrollmentDefinition, startMfaEnrollmentDefinition, verifyMfaDefinition } from "./mfa-flows";
 import {
   changePasswordDefinition,
@@ -40,3 +41,7 @@ export const finishAccount = defineAction(finishAccountDefinition);
 export const startMfaEnrollment = defineAction(startMfaEnrollmentDefinition);
 export const confirmMfaEnrollment = defineAction(confirmMfaEnrollmentDefinition);
 export const verifyMfa = defineAction(verifyMfaDefinition);
+export const inviteGuardian = defineAction(inviteGuardianDefinition);
+export const guardianInviteInfo = defineAction(guardianInviteInfoDefinition);
+export const approveGuardianConsent = defineAction(approveGuardianConsentDefinition);
+export const declineGuardianConsent = defineAction(declineGuardianConsentDefinition);

@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 
 import { PORTAL_NAV } from "@/constants/navigation";
+import { GuardianBanner } from "@/features/auth/components/guardian-banner";
 import { SignedInArea } from "@/features/auth/components/signed-in-area";
 import type { Role } from "@/lib/permissions/roles";
 
@@ -15,6 +16,9 @@ type LayoutProps = {
 export default function PortalLayout({ children }: LayoutProps) {
   return (
     <SignedInArea areaLabel="Student portal" navItems={PORTAL_NAV} allow={ALLOWED}>
+      <Suspense fallback={null}>
+        <GuardianBanner />
+      </Suspense>
       {children}
     </SignedInArea>
   );
