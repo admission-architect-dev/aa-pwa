@@ -1,6 +1,6 @@
 import "server-only";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { cache } from "react";
 
 import { deferAfterResponse } from "@/lib/access/defer";
@@ -26,7 +26,11 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => rea
 export const getCurrentUserOrProfile = cache(async (): Promise<SessionUser | null> => readUser(SIGNED_IN_OR_PROFILE_STATUSES));
 
 async function readUser(statuses: ReadonlySet<AccountStatus>): Promise<SessionUser | null> {
-  const requestHeaders = await headers();
+  // The Cookie header as this request has changed it. After a Server Action signs
+  // out, Next re-renders the page in the same request and headers() still holds the
+  // old cookie, which looked like a stolen session being reused (2026-11-20).
+  const requestHeaders = new Headers(await headers());
+  requestHeaders.set("cookie", (await cookies()).toString());
   const deps = getServerDeps();
   return getSessionUser(
     requestHeaders,
