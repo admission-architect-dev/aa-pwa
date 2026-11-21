@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTran
 import { FormAlert } from "@/components/feedback/form-alert";
 import { Button } from "@/components/ui/button";
 
-import { MAX_ANSWER_LENGTH, type MockItemType } from "../constants/mock.constants";
+import { MAX_ANSWER_LENGTH, type MockItemType, SAVE_GRACE_SECONDS } from "../constants/mock.constants";
 import { saveSampleAnswers, submitSample } from "../server/actions";
 import type { SampleAttemptView } from "../server/sample-attempts";
 import type { PublicForm, PublicQuestion } from "../server/sample-reads";
@@ -144,7 +144,10 @@ export function SampleTest({ form, attempt }: { form: PublicForm; attempt: InPro
     return sending.current;
   }, [send]);
 
-  /** `timeUp` submits whatever reached the server; otherwise unsaved answers stop the submit. */
+  /**
+   * By hand: unsaved answers stop the submit. At time-up the server finishes the
+   * test itself on the next read, so this only saves, waits out the grace and refreshes.
+   */
   const finish = useCallback((timeUp = false) => {
     if (finished.current) return;
     finished.current = true;
@@ -154,7 +157,12 @@ export function SampleTest({ form, attempt }: { form: PublicForm; attempt: InPro
         await flush();
         // An answer typed during that save still needs sending before scoring.
         if (queue.hasPending) await flush();
-        if (queue.hasPending && !timeUp) {
+        if (timeUp) {
+          await new Promise((resolve) => setTimeout(resolve, (SAVE_GRACE_SECONDS + 1) * 1000));
+          router.refresh();
+          return;
+        }
+        if (queue.hasPending) {
           setError("Some answers haven't saved. Check your connection and try again.");
           finished.current = false;
           setConfirming(false);
@@ -167,6 +175,10 @@ export function SampleTest({ form, attempt }: { form: PublicForm; attempt: InPro
         }
         setError(result.error.message);
       } catch {
+        if (timeUp) {
+          router.refresh();
+          return;
+        }
         setError("We couldn't reach the server. Check your connection and try again.");
       }
       finished.current = false;
@@ -175,6 +187,8 @@ export function SampleTest({ form, attempt }: { form: PublicForm; attempt: InPro
   }, [flush, queue, router]);
 
   useEffect(() => {
+    // A refresh brings a new server time: start counting again from it.
+    finished.current = false;
     const startedAt = performance.now();
     let warned = initialRemaining <= 60_000 ? 1 : initialRemaining <= 300_000 ? 5 : 0;
     const tick = () => {
@@ -196,18 +210,29 @@ export function SampleTest({ form, attempt }: { form: PublicForm; attempt: InPro
   useEffect(() => {
     const save = () => void flush();
     const autosave = setInterval(save, AUTOSAVE_MS);
-    const onHide = () => {
+    // A sleeping phone stops this page's clock, so ask the server for the time on waking.
+    const onVisibility = () => {
       if (document.visibilityState === "hidden") save();
+      else router.refresh();
     };
-    window.addEventListener("online", save);
-    document.addEventListener("visibilitychange", onHide);
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) router.refresh();
+    };
+    const onOnline = () => {
+      save();
+      if (finished.current) router.refresh();
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("pageshow", onPageShow);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       clearInterval(autosave);
-      window.removeEventListener("online", save);
-      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("pageshow", onPageShow);
+      document.removeEventListener("visibilitychange", onVisibility);
       if (changeTimer.current) clearTimeout(changeTimer.current);
     };
-  }, [flush]);
+  }, [flush, router]);
 
   function answer(id: string, value: string) {
     setValues((current) => ({ ...current, [id]: value }));

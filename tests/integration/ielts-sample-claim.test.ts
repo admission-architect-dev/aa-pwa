@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LeadActivityModel, LeadModel } from "@/features/leads/server/lead.model";
+import { submitLeadDefinition } from "@/features/leads/server/lead-submit";
 import { SAMPLE_COOKIE, SAMPLE_FORM_KEY } from "@/features/mock-tests/constants/mock.constants";
 import { MockAttemptModel, MockFormModel, MockItemModel } from "@/features/mock-tests/server/mock.model";
-import { saveSampleAnswersDefinition, startSampleDefinition, submitSampleDefinition } from "@/features/mock-tests/server/sample-attempts";
-import { claimSampleDefinition } from "@/features/mock-tests/server/sample-claim";
+import { getGuestAttemptSummary, getSampleAttemptView, saveSampleAnswersDefinition, startSampleDefinition, submitSampleDefinition } from "@/features/mock-tests/server/sample-attempts";
+import { claimSampleDefinition, dismissSampleDefinition } from "@/features/mock-tests/server/sample-claim";
 import { sampleCleanupJobDefinition } from "@/features/mock-tests/server/sample-cleanup";
 import { UserModel } from "@/lib/auth/user.model";
 import { createMemoryCookieJar } from "@/lib/http/cookie-jar";
@@ -38,8 +39,8 @@ describe("IELTS sample claim and cleanup", () => {
   let deps: ServerDeps;
   let itemIds: string[];
 
-  async function addUser(id: string, role: Role = "student") {
-    await UserModel.create({ _id: id, name: "Fake Student", email: `${id}@example.com`, emailVerified: true, role, status: "active", dateOfBirth: "2000-01-15", createdAt: START, updatedAt: START });
+  async function addUser(id: string, role: Role = "student", status: "active" | "pending_guardian_consent" = "active") {
+    await UserModel.create({ _id: id, name: "Fake Student", email: `${id}@example.com`, emailVerified: true, role, status, dateOfBirth: "2000-01-15", createdAt: START, updatedAt: START });
   }
   async function finishedGuest() {
     const cookies = createMemoryCookieJar();
@@ -86,8 +87,8 @@ describe("IELTS sample claim and cleanup", () => {
     await addUser("s1");
     const cookies = await finishedGuest();
     const outcome = await claim(cookies, "s1");
-    expect(outcome.ok && outcome.data.score.correct).toBe(1);
-    expect(outcome.ok && outcome.data.questions[0]).toMatchObject({ yourAnswer: "True", correct: true, correctAnswer: "True", explanation: "Fake explanation 1" });
+    expect(outcome.ok && outcome.data?.score.correct).toBe(1);
+    expect(outcome.ok && outcome.data?.questions[0]).toMatchObject({ yourAnswer: "True", correct: true, correctAnswer: "True", explanation: "Fake explanation 1" });
     const attempt = await MockAttemptModel.findOne().lean();
     expect(attempt).toMatchObject({ userId: "s1", tokenHash: null, deleteAfter: null, claimedAt: START });
     expect(cookies.values.has(SAMPLE_COOKIE)).toBe(false);
@@ -153,14 +154,104 @@ describe("IELTS sample claim and cleanup", () => {
     expect(second.values.has(SAMPLE_COOKIE)).toBe(false);
   });
 
-  it("refuses an attempt that is still running, and another browser's attempt", async () => {
+  it("refuses another browser's attempt", async () => {
+    await addUser("s1");
+    const stranger = await claim(createMemoryCookieJar({ [SAMPLE_COOKIE]: "guessed" }), "s1");
+    expect(!stranger.ok && stranger.status).toBe(404);
+  });
+
+  it("a test still running can be added to the account and carried on", async () => {
     await addUser("s1");
     const running = createMemoryCookieJar();
     await call(startSampleDefinition, { turnstileToken: "ok-token" }, deps, { cookies: running });
-    const unfinished = await claim(running, "s1");
-    expect(!unfinished.ok && unfinished.error.code).toBe("INVALID_STATE");
-    const stranger = await claim(createMemoryCookieJar({ [SAMPLE_COOKIE]: "guessed" }), "s1");
-    expect(!stranger.ok && stranger.status).toBe(404);
+    const outcome = await claim(running, "s1");
+    expect(outcome.ok && outcome.data).toBeNull();
+    const saved = await call(saveSampleAnswersDefinition, { answers: [{ itemId: itemIds[0]!, value: "True", seq: 1 }] }, deps, { cookies: createMemoryCookieJar(), headers: as("s1") });
+    expect(saved.ok).toBe(true);
+    const finished = await call(submitSampleDefinition, {}, deps, { cookies: createMemoryCookieJar(), headers: as("s1") });
+    expect(finished.ok && finished.data.correct).toBe(1);
+    expect(await LeadModel.countDocuments({ email: "s1@example.com" })).toBe(1);
+  });
+
+  it("C1 one student's saves can't lock out others on the same IP", async () => {
+    const ip = "198.51.100.77";
+    const noisy = createMemoryCookieJar();
+    const quiet = createMemoryCookieJar();
+    await call(startSampleDefinition, { turnstileToken: "ok-token" }, deps, { cookies: noisy, ip });
+    await call(startSampleDefinition, { turnstileToken: "ok-token" }, deps, { cookies: quiet, ip });
+    const answers = [{ itemId: itemIds[0]!, value: "True", seq: 1 }];
+    for (let index = 0; index < 300; index += 1) await call(saveSampleAnswersDefinition, { answers }, deps, { cookies: noisy, ip });
+    const blocked = await call(saveSampleAnswersDefinition, { answers }, deps, { cookies: noisy, ip });
+    expect(!blocked.ok && blocked.error.code).toBe("RATE_LIMITED");
+    expect((await call(saveSampleAnswersDefinition, { answers }, deps, { cookies: quiet, ip })).ok).toBe(true);
+  }, 60_000);
+
+  it("I1 a real enquiry replaces a sample-only lead and gets a reply clock", async () => {
+    await addUser("s1");
+    await claim(await finishedGuest(), "s1");
+    const outcome = await call(
+      submitLeadDefinition,
+      { name: "Fake Student", email: "s1@example.com", destination: "UK", level: "Masters", message: "Fake question", contactConsent: true, marketingConsent: false, turnstileToken: "ok-token" },
+      deps,
+    );
+    expect(outcome.ok).toBe(true);
+    const current = await LeadModel.findOne({ currentEmail: "s1@example.com" }).lean();
+    expect(current).toMatchObject({ source: "enquiry", status: "new", contactConsent: true, destination: "UK" });
+    expect(await LeadModel.countDocuments({ email: "s1@example.com" })).toBe(2);
+  });
+
+  it("I2 signing in on a shared browser doesn't silently use the guest's test", async () => {
+    await addUser("s2");
+    const cookies = await finishedGuest();
+    expect(await getSampleAttemptView(cookies, { id: "s2" }, deps)).toBeNull();
+    expect((await getGuestAttemptSummary(cookies, deps))?.status).toBe("submitted");
+    const save = await call(saveSampleAnswersDefinition, { answers: [{ itemId: itemIds[1]!, value: "True", seq: 2 }] }, deps, { cookies, headers: as("s2") });
+    expect(!save.ok && save.status).toBe(404);
+  });
+
+  it("I2 'not mine' forgets the guest test on this browser without claiming it", async () => {
+    await addUser("s2");
+    const cookies = await finishedGuest();
+    expect((await call(dismissSampleDefinition, {}, deps, { cookies, headers: as("s2") })).ok).toBe(true);
+    expect(cookies.values.has(SAMPLE_COOKIE)).toBe(false);
+    expect((await MockAttemptModel.findOne().lean())?.userId).toBeNull();
+    expect(await LeadModel.countDocuments()).toBe(0);
+  });
+
+  it("I3 a student who started signed in still creates a lead, once", async () => {
+    await addUser("s1");
+    const headers = as("s1");
+    await call(startSampleDefinition, { turnstileToken: "ok-token" }, deps, { cookies: createMemoryCookieJar(), headers });
+    await call(submitSampleDefinition, {}, deps, { cookies: createMemoryCookieJar(), headers });
+    await call(submitSampleDefinition, {}, deps, { cookies: createMemoryCookieJar(), headers });
+    expect(await LeadModel.countDocuments({ email: "s1@example.com", source: "ielts_sample" })).toBe(1);
+    expect(await LeadActivityModel.countDocuments({ type: "sample_completed" })).toBe(1);
+  });
+
+  it("I4 no lead for an under-18 still waiting for guardian consent", async () => {
+    await addUser("minor", "student", "pending_guardian_consent");
+    expect((await claim(await finishedGuest(), "minor")).ok).toBe(true);
+    expect(await LeadModel.countDocuments()).toBe(0);
+  });
+
+  it("I5 a save landing during submit is counted in the score", async () => {
+    const cookies = createMemoryCookieJar();
+    await call(startSampleDefinition, { turnstileToken: "ok-token" }, deps, { cookies });
+    const original = MockAttemptModel.findOneAndUpdate.bind(MockAttemptModel);
+    let injected = false;
+    const spy = vi.spyOn(MockAttemptModel, "findOneAndUpdate").mockImplementation(((...args: Parameters<typeof original>) => {
+      if (injected) return original(...args);
+      injected = true;
+      return {
+        then: (resolve: (value: unknown) => void, reject: (reason: unknown) => void) =>
+          MockAttemptModel.updateOne({ status: "in_progress" }, { $push: { answers: { itemId: itemIds[0], value: "True", seq: 1 } }, $inc: { answersRev: 1 } })
+            .then(() => original(...args))
+            .then(resolve, reject),
+      };
+    }) as never);
+    const outcome = await call(submitSampleDefinition, {}, deps, { cookies });
+    spy.mockRestore();
+    expect(outcome.ok && outcome.data.correct).toBe(1);
   });
 
   it("staff accounts claim without creating a lead", async () => {

@@ -99,6 +99,8 @@ export type MockAttempt = {
   /** From the app clock; the browser's timer is display only (MOCK-03). */
   deadlineAt: Date;
   answers: MockAnswer[];
+  /** Goes up with every stored answer, so a score can't miss a save that landed during submit. */
+  answersRev: number;
   score: AttemptScore | null;
   submittedAt: Date | null;
   claimedAt: Date | null;
@@ -123,6 +125,7 @@ const attemptSchema = new Schema<MockAttempt>(
       type: [new Schema<MockAnswer>({ itemId: { type: String, required: true }, value: { type: String, default: "" }, seq: { type: Number, required: true } }, { _id: false })],
       default: [],
     },
+    answersRev: { type: Number, required: true, default: 0 },
     score: { type: Schema.Types.Mixed, default: null },
     submittedAt: { type: Date, default: null },
     claimedAt: { type: Date, default: null },

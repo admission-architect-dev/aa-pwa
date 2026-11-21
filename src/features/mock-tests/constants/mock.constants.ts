@@ -21,5 +21,11 @@ export const SAVE_GRACE_SECONDS = 5;
 export const GUEST_ATTEMPT_DAYS = 30;
 /** Decision 6, raised from 5 because event Wi-Fi puts many students on one IP (R63). */
 export const SAMPLE_START_LIMIT_PER_HOUR = 60;
+/** Per attempt, so one phone can never use up a room's allowance on shared Wi-Fi. */
+export const SAMPLE_SAVES_PER_ATTEMPT_HOUR = 300;
+export const SAMPLE_SUBMITS_PER_ATTEMPT_HOUR = 30;
+/** Only a ceiling against floods: a full venue shares one IP. */
+export const SAMPLE_SAVE_IP_CEILING_PER_HOUR = 20_000;
+export const SAMPLE_ACTION_IP_CEILING_PER_HOUR = 2_000;
 export const MAX_ANSWER_LENGTH = 100;
 export const SAMPLE_COOKIE = "aa_ielts_sample";

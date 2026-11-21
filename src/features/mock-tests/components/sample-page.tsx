@@ -9,13 +9,13 @@ import { prepareDatabase } from "@/lib/access/prepare-database";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getServerDeps } from "@/lib/server-deps";
 
-import { getSampleAttemptView } from "../server/sample-attempts";
+import { getGuestAttemptSummary, getSampleAttemptView } from "../server/sample-attempts";
 import { getOwnSampleReview } from "../server/sample-claim";
 import { getLiveSampleForm } from "../server/sample-queries";
 import { findPublicForm } from "../server/sample-reads";
 import { SampleIntro } from "./sample-intro";
 import { SampleScore } from "./sample-result";
-import { ClaimSampleButton, SampleReviewList } from "./sample-review";
+import { ClaimSamplePrompt, SampleReviewList } from "./sample-review";
 import { SampleTest } from "./sample-test";
 
 const counsellorLink = (
@@ -33,7 +33,19 @@ async function Content() {
   await prepareDatabase(deps);
   const jar = await cookies();
   const user = await getCurrentUser();
-  const view = await getSampleAttemptView({ get: (name) => jar.get(name)?.value }, user, deps);
+  const cookieReader = { get: (name: string) => jar.get(name)?.value };
+  const view = await getSampleAttemptView(cookieReader, user, deps);
+
+  if (user && !view) {
+    const guest = await getGuestAttemptSummary(cookieReader, deps);
+    if (guest) {
+      return (
+        <Wrapped>
+          <ClaimSamplePrompt startedAt={guest.startedAt} finished={guest.status === "submitted"} />
+        </Wrapped>
+      );
+    }
+  }
 
   if (view?.status === "in_progress") {
     const form = await findPublicForm(view.formId);
@@ -45,7 +57,6 @@ async function Content() {
       <Wrapped>
         <SampleScore score={view.score} />
         {review ? <SampleReviewList review={review} /> : null}
-        {!review && user ? <ClaimSampleButton /> : null}
         {!user ? (
           <div className="mt-8 max-w-prose">
             <h2 className="text-xl font-bold">See what you got right</h2>

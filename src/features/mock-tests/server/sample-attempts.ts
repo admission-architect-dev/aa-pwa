@@ -2,12 +2,15 @@ import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";
 
+import { recordSampleLead } from "@/features/leads/server/lead-sample";
 import type { GuardContext, GuardDefinition } from "@/lib/access/guard";
 import type { SessionUser } from "@/lib/auth/session";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
+import { UserModel } from "@/lib/auth/user.model";
 import { op } from "@/lib/db/connect";
 import { AppError } from "@/lib/errors/app-error";
 import type { CookieJar } from "@/lib/http/cookie-jar";
+import { hitRateLimit } from "@/lib/rate-limit/rate-limit";
 import type { ServerDeps } from "@/lib/server-deps";
 import { DAY_MS, HOUR_MS } from "@/lib/time/clock";
 
@@ -15,8 +18,12 @@ import {
   GUEST_ATTEMPT_DAYS,
   SAMPLE_COOKIE,
   SAMPLE_FORM_KEY,
+  SAMPLE_ACTION_IP_CEILING_PER_HOUR,
   SAMPLE_MINUTES,
+  SAMPLE_SAVE_IP_CEILING_PER_HOUR,
+  SAMPLE_SAVES_PER_ATTEMPT_HOUR,
   SAMPLE_START_LIMIT_PER_HOUR,
+  SAMPLE_SUBMITS_PER_ATTEMPT_HOUR,
   SAVE_GRACE_SECONDS,
 } from "../constants/mock.constants";
 import { emptySchema, saveSampleAnswersSchema, startSampleSchema } from "../schemas/mock.schema";
@@ -26,6 +33,7 @@ import { formItems } from "./sample-reads";
 
 const NO_ATTEMPT = "We couldn't find your test. Start it again.";
 const CLOSED = "Time is up, so this answer wasn't saved.";
+const MAX_FINISH_PASSES = 5;
 
 export function hashSampleToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -35,15 +43,31 @@ function isDuplicateKey(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === 11000;
 }
 
-/** The caller's own attempt: by account first, then by this browser's guest cookie. */
-export async function findOwnAttempt(cookies: Pick<CookieJar, "get">, user: Pick<SessionUser, "id"> | null): Promise<MockAttempt | null> {
-  if (user) {
-    const owned = await MockAttemptModel.findOne({ userId: user.id, formKey: SAMPLE_FORM_KEY }).lean();
-    if (owned) return owned;
-  }
+function findGuestAttempt(cookies: Pick<CookieJar, "get">): Promise<MockAttempt | null> | null {
   const token = cookies.get(SAMPLE_COOKIE);
-  if (!token) return null;
-  return MockAttemptModel.findOne({ tokenHash: hashSampleToken(token), userId: null }).lean();
+  return token ? MockAttemptModel.findOne({ tokenHash: hashSampleToken(token), userId: null }).lean() : null;
+}
+
+/**
+ * The caller's own attempt. A signed-in user only ever gets their account's: a
+ * guest test in this browser may be someone else's on a shared device, so it
+ * joins an account only when they say it's theirs (see sample-claim).
+ */
+export async function findOwnAttempt(cookies: Pick<CookieJar, "get">, user: Pick<SessionUser, "id"> | null): Promise<MockAttempt | null> {
+  if (user) return MockAttemptModel.findOne({ userId: user.id, formKey: SAMPLE_FORM_KEY }).lean();
+  return findGuestAttempt(cookies);
+}
+
+/** MOCK-13: only active students become leads; under-18s waiting for consent do not (R64). */
+export async function recordAttemptLead(attempt: MockAttempt, now: Date): Promise<void> {
+  if (!attempt.userId) return;
+  try {
+    const account = await UserModel.findById(attempt.userId, { name: 1, email: 1, role: 1, status: 1 }).lean();
+    if (account?.role !== "student" || account.status !== "active") return;
+    await recordSampleLead({ id: attempt.userId, name: account.name, email: account.email }, attempt.utm, { clock: { now: () => now } });
+  } catch {
+    console.error(JSON.stringify({ level: "error", event: "mock.sample_lead_failed", attemptId: attempt._id }));
+  }
 }
 
 /** Scores the saved answers once. A repeat, or a lost race, returns the first result. */
@@ -52,21 +76,24 @@ async function finishAttempt(attempt: MockAttempt, now: Date): Promise<MockAttem
   const form = await MockFormModel.findById(attempt.formId).lean();
   if (!form) throw new Error("Attempt references a missing form");
   const items = await formItems(form);
-  // Re-read, so an autosave that landed just before submit is counted.
-  const latest = await MockAttemptModel.findById(attempt._id).lean();
-  if (!latest) throw new AppError("NOT_FOUND", NO_ATTEMPT);
-  if (latest.status === "submitted") return latest;
-  const answers = Object.fromEntries(latest.answers.map((answer) => [answer.itemId, answer.value]));
-  const score = scoreAttempt(items.map((item) => ({ id: item._id, type: item.type, accepted: item.accepted })), answers);
-  const finished = await MockAttemptModel.findOneAndUpdate(
-    { _id: attempt._id, status: "in_progress" },
-    { $set: { status: "submitted", score, submittedAt: now } },
-    { returnDocument: "after", lean: true },
-  );
-  if (finished) return finished;
-  const winner = await MockAttemptModel.findById(attempt._id).lean();
-  if (!winner) throw new AppError("NOT_FOUND", NO_ATTEMPT);
-  return winner;
+  for (let pass = 0; pass < MAX_FINISH_PASSES; pass += 1) {
+    const latest = await MockAttemptModel.findById(attempt._id).lean();
+    if (!latest) throw new AppError("NOT_FOUND", NO_ATTEMPT);
+    if (latest.status === "submitted") return latest;
+    const answers = Object.fromEntries(latest.answers.map((answer) => [answer.itemId, answer.value]));
+    const score = scoreAttempt(items.map((item) => ({ id: item._id, type: item.type, accepted: item.accepted })), answers);
+    // Only if no answer arrived since the read, so the score always matches the stored answers.
+    const finished = await MockAttemptModel.findOneAndUpdate(
+      { _id: attempt._id, status: "in_progress", answersRev: latest.answersRev },
+      { $set: { status: "submitted", score, submittedAt: now } },
+      { returnDocument: "after", lean: true },
+    );
+    if (finished) {
+      await recordAttemptLead(finished, now);
+      return finished;
+    }
+  }
+  throw new AppError("INVALID_STATE", "Your answers are still saving. Try again.");
 }
 
 function isPastGrace(attempt: Pick<MockAttempt, "deadlineAt">, now: Date): boolean {
@@ -100,6 +127,19 @@ export async function getSampleAttemptView(cookies: Pick<CookieJar, "get">, user
   if (!attempt) return null;
   const now = deps.clock.now();
   return toView(await settleAttempt(attempt, now), now);
+}
+
+/** A guest test in this browser, for the "is this yours?" question after signing in. */
+export async function getGuestAttemptSummary(cookies: Pick<CookieJar, "get">, deps: Pick<ServerDeps, "clock">): Promise<{ status: MockAttempt["status"]; startedAt: string } | null> {
+  const attempt = await findGuestAttempt(cookies);
+  if (!attempt) return null;
+  const settled = await settleAttempt(attempt, deps.clock.now());
+  return { status: settled.status, startedAt: settled.startedAt.toISOString() };
+}
+
+async function limitPerAttempt(bucket: string, attemptId: string, limit: number, ctx: GuardContext) {
+  const result = await hitRateLimit(bucket, attemptId, { limit, windowMs: HOUR_MS }, ctx.deps.clock);
+  if (!result.allowed) throw new AppError("RATE_LIMITED", "Too many requests. Please try again later.");
 }
 
 function setGuestCookie(ctx: GuardContext, token: string) {
@@ -164,12 +204,12 @@ export const startSampleDefinition = {
 async function storeAnswer(attemptId: string, answer: { itemId: string; value: string; seq: number }) {
   const newer = await MockAttemptModel.updateOne(
     { _id: attemptId, status: "in_progress", answers: op({ $elemMatch: { itemId: answer.itemId, seq: op({ $lt: answer.seq }) } }) },
-    { $set: { "answers.$.value": answer.value, "answers.$.seq": answer.seq } },
+    { $set: { "answers.$.value": answer.value, "answers.$.seq": answer.seq }, $inc: { answersRev: 1 } },
   );
   if (newer.modifiedCount > 0) return;
   await MockAttemptModel.updateOne(
     { _id: attemptId, status: "in_progress", "answers.itemId": op({ $ne: answer.itemId }) },
-    { $push: { answers: answer } },
+    { $push: { answers: answer }, $inc: { answersRev: 1 } },
   );
 }
 
@@ -177,10 +217,11 @@ export const saveSampleAnswersDefinition = {
   name: "mock.sample-save",
   access: { kind: "public" },
   input: saveSampleAnswersSchema,
-  rateLimit: { limit: 600, windowMs: HOUR_MS },
+  rateLimit: { limit: SAMPLE_SAVE_IP_CEILING_PER_HOUR, windowMs: HOUR_MS },
   handler: async (input, ctx) => {
     const attempt = await findOwnAttempt(ctx.cookies, ctx.user);
     if (!attempt) throw new AppError("NOT_FOUND", NO_ATTEMPT);
+    await limitPerAttempt("mock.sample-save-attempt", attempt._id, SAMPLE_SAVES_PER_ATTEMPT_HOUR, ctx);
     const now = ctx.deps.clock.now();
     if ((await settleAttempt(attempt, now)).status !== "in_progress") throw new AppError("SECTION_CLOSED", CLOSED);
     const form = await MockFormModel.findById(attempt.formId, { itemIds: 1 }).lean();
@@ -198,10 +239,11 @@ export const submitSampleDefinition = {
   name: "mock.sample-submit",
   access: { kind: "public" },
   input: emptySchema,
-  rateLimit: { limit: 60, windowMs: HOUR_MS },
+  rateLimit: { limit: SAMPLE_ACTION_IP_CEILING_PER_HOUR, windowMs: HOUR_MS },
   handler: async (_input, ctx) => {
     const attempt = await findOwnAttempt(ctx.cookies, ctx.user);
     if (!attempt) throw new AppError("NOT_FOUND", NO_ATTEMPT);
+    await limitPerAttempt("mock.sample-submit-attempt", attempt._id, SAMPLE_SUBMITS_PER_ATTEMPT_HOUR, ctx);
     const finished = await finishAttempt(attempt, ctx.deps.clock.now());
     if (!finished.score) throw new Error("Submitted attempt has no score");
     return finished.score;

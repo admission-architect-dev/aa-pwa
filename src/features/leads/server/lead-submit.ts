@@ -127,8 +127,10 @@ async function saveSubmission(input: Submission, ctx: GuardContext): Promise<Sub
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await withTransaction(async (session) => {
-        const current = await LeadModel.findOne({ currentEmail: input.email }, { lastSubmittedAt: 1 }).session(session).lean();
-        if (current && current.lastSubmittedAt.getTime() >= cutoff) {
+        const current = await LeadModel.findOne({ currentEmail: input.email }, { lastSubmittedAt: 1, source: 1, contactConsent: 1 }).session(session).lean();
+        // A sample-only lead has no consent or reply clock, so a real request starts a new lead.
+        const sampleOnly = current?.source === "ielts_sample" && !current.contactConsent;
+        if (current && !sampleOnly && current.lastSubmittedAt.getTime() >= cutoff) {
           const reopened = await mergeRepeat(current._id, input, now, ctx, session);
           return { leadId: current._id, created: false, reopened };
         }
