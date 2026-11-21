@@ -92,23 +92,24 @@ export const claimSampleDefinition = {
     if (!tokenHash) throw new AppError("NOT_FOUND", NO_RESULT);
 
     // Auto-submits a test whose time ran out, so its result can be claimed.
+    // No guest attempt can also mean a parallel claim just moved it to this account.
     const view = await getSampleAttemptView({ get: () => token }, null, ctx.deps);
-    if (!view) throw new AppError("NOT_FOUND", NO_RESULT);
-
-    try {
-      const claimed = await MockAttemptModel.findOneAndUpdate(
-        { tokenHash, userId: null },
-        { $set: { userId: user.id, tokenHash: null, claimedAt: now, deleteAfter: null } },
-        { returnDocument: "after", lean: true },
-      );
-      if (claimed) {
-        ctx.cookies.delete(SAMPLE_COOKIE);
-        // A running test records its lead when it finishes.
-        if (claimed.status === "submitted") await recordAttemptLead(claimed, now);
-        return await reviewIfFinished(claimed);
+    if (view) {
+      try {
+        const claimed = await MockAttemptModel.findOneAndUpdate(
+          { tokenHash, userId: null },
+          { $set: { userId: user.id, tokenHash: null, claimedAt: now, deleteAfter: null } },
+          { returnDocument: "after", lean: true },
+        );
+        if (claimed) {
+          ctx.cookies.delete(SAMPLE_COOKIE);
+          // A running test records its lead when it finishes.
+          if (claimed.status === "submitted") await recordAttemptLead(claimed, now);
+          return await reviewIfFinished(claimed);
+        }
+      } catch (error) {
+        if (!isDuplicateKey(error)) throw error;
       }
-    } catch (error) {
-      if (!isDuplicateKey(error)) throw error;
     }
     // Lost a parallel claim: the winner's result is this account's result.
     const winner = await MockAttemptModel.findOne({ userId: user.id, formKey: SAMPLE_FORM_KEY }).lean();

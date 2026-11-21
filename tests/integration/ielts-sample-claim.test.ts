@@ -142,6 +142,20 @@ describe("IELTS sample claim and cleanup", () => {
     expect(await LeadModel.countDocuments({ email: "s1@example.com" })).toBe(1);
   });
 
+  it("a claim that loses the race after its first check still gets the result", async () => {
+    await addUser("s1");
+    const cookies = await finishedGuest();
+    const lateRequest = createMemoryCookieJar({ [SAMPLE_COOKIE]: cookies.values.get(SAMPLE_COOKIE)! });
+    expect((await claim(cookies, "s1")).ok).toBe(true);
+    // The late request checked for an owned attempt before the winner finished.
+    const spy = vi.spyOn(MockAttemptModel, "findOne").mockImplementationOnce((() => ({ lean: async () => null })) as never);
+    const outcome = await claim(lateRequest, "s1");
+    spy.mockRestore();
+    expect(outcome.ok && outcome.data?.score.correct).toBe(1);
+    expect(lateRequest.values.has(SAMPLE_COOKIE)).toBe(false);
+    expect(await LeadModel.countDocuments({ email: "s1@example.com" })).toBe(1);
+  });
+
   it("a user with a sample keeps it and the guest copy is discarded", async () => {
     await addUser("s1");
     await claim(await finishedGuest(), "s1");
