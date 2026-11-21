@@ -1,8 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LeadActivityModel, LeadModel } from "@/features/leads/server/lead.model";
+import { csvCell, exportLeadsDefinition, marketingAudience, unsubscribeLeadDefinition, unsubscribeToken } from "@/features/leads/server/lead-consent";
+import { leadSlaJobDefinition, runLeadSlaCheck } from "@/features/leads/server/lead-sla";
 import { changeLeadStatusDefinition, getLeadDefinition, listLeadsDefinition } from "@/features/leads/server/lead-staff";
 import { joinWaitlistDefinition, submitLeadDefinition } from "@/features/leads/server/lead-submit";
+import { AuditEntryModel } from "@/lib/audit/audit-entry.model";
 import { UserModel } from "@/lib/auth/user.model";
 import type { Role } from "@/lib/permissions/roles";
 import type { ServerDeps } from "@/lib/server-deps";
@@ -317,6 +320,149 @@ describe("LEAD", () => {
       expect(!missing.ok && missing.status).toBe(400);
       expect((await call(changeLeadStatusDefinition, { leadId: mine._id, status: "lost", lostReason: "Chose another agency" }, deps, as("mentor-a", "mentor"))).ok).toBe(true);
       expect((await LeadModel.findById(mine._id).lean())?.lostReason).toBe("Chose another agency");
+    });
+  });
+
+  describe("LEAD-03 SLA alert job", () => {
+    const jobHeaders = { headers: { authorization: "Bearer test-job-secret-that-is-long-enough-000" } };
+
+    it("refuses a wrong or missing secret before any database work", async () => {
+      const prepare = vi.fn(async () => undefined);
+      const missing = await call(leadSlaJobDefinition, {}, deps, { prepare });
+      const wrong = await call(leadSlaJobDefinition, {}, deps, { prepare, headers: { authorization: "Bearer wrong" } });
+      expect(!missing.ok && missing.status).toBe(401);
+      expect(!wrong.ok && wrong.status).toBe(401);
+      expect(prepare).not.toHaveBeenCalled();
+    });
+
+    it("refuses every call when no secret is configured", async () => {
+      const noSecret = { ...deps, env: { ...deps.env, jobSecret: null } };
+      const outcome = await call(leadSlaJobDefinition, {}, noSecret, { headers: { authorization: "Bearer null" } });
+      expect(!outcome.ok && outcome.status).toBe(401);
+    });
+
+    it("alerts only after 20 hours, and only for leads still new", async () => {
+      await addUser("admin-1", "admin");
+      await call(submitLeadDefinition, enquiry, deps);
+      outbox.length = 0;
+      advance(20 * HOUR_MS - 60_000);
+      expect(await call(leadSlaJobDefinition, {}, deps, jobHeaders)).toEqual({ ok: true, data: { alerted: 0 } });
+      advance(61_000);
+      expect(await call(leadSlaJobDefinition, {}, deps, jobHeaders)).toEqual({ ok: true, data: { alerted: 1 } });
+      expect(outbox.map((m) => m.to)).toEqual(["admin-1@staff.example.com"]);
+      expect(outbox[0]?.text).not.toContain(enquiry.email);
+    });
+
+    it("skips leads already contacted", async () => {
+      await addUser("admin-1", "admin");
+      await call(submitLeadDefinition, enquiry, deps);
+      await LeadModel.updateOne({}, { $set: { status: "contacted" } });
+      advance(21 * HOUR_MS);
+      expect((await runLeadSlaCheck(deps)).alerted).toBe(0);
+    });
+
+    it("alerts each lead once, even when runs repeat or overlap", async () => {
+      await addUser("admin-1", "admin");
+      await call(submitLeadDefinition, enquiry, deps);
+      outbox.length = 0;
+      advance(21 * HOUR_MS);
+      await Promise.all([runLeadSlaCheck(deps), runLeadSlaCheck(deps)]);
+      await runLeadSlaCheck(deps);
+      expect(outbox).toHaveLength(1);
+      expect(await LeadActivityModel.countDocuments({ type: "sla_alert" })).toBe(1);
+    });
+
+    it("emails all active Admins and Super Admins, and one failure doesn't stop the rest", async () => {
+      await addUser("admin-1", "admin");
+      await addUser("owner-1", "super_admin");
+      await addUser("admin-off", "admin", "suspended");
+      await call(submitLeadDefinition, enquiry, deps);
+      outbox.length = 0;
+      emailControl.failFor.add("admin-1@staff.example.com");
+      advance(21 * HOUR_MS);
+      expect((await runLeadSlaCheck(deps)).alerted).toBe(1);
+      expect(outbox.map((m) => m.to)).toEqual(["owner-1@staff.example.com"]);
+    });
+
+    it("tries again next run when no Admin could be emailed", async () => {
+      await addUser("admin-1", "admin");
+      await call(submitLeadDefinition, enquiry, deps);
+      outbox.length = 0;
+      emailControl.failFor.add("admin-1@staff.example.com");
+      advance(21 * HOUR_MS);
+      expect((await runLeadSlaCheck(deps)).alerted).toBe(0);
+      emailControl.failFor.clear();
+      expect((await runLeadSlaCheck(deps)).alerted).toBe(1);
+    });
+  });
+
+  describe("LEAD-04 consent and unsubscribe", () => {
+    const audienceEmails = async () => {
+      const emails: string[] = [];
+      for await (const row of marketingAudience()) emails.push(row.email);
+      return emails;
+    };
+    const optedIn = async (email = enquiry.email) => {
+      await call(submitLeadDefinition, { ...enquiry, email, marketingConsent: true }, deps);
+      const lead = await LeadModel.findOne({ email }).lean();
+      if (!lead) throw new Error("setup failed");
+      return lead;
+    };
+
+    it("stores marketing consent separately, off by default", async () => {
+      await call(submitLeadDefinition, enquiry, deps);
+      expect(await LeadModel.findOne().lean()).toMatchObject({ contactConsent: true, marketingConsent: false });
+      expect(await audienceEmails()).toEqual([]);
+    });
+
+    it("unsubscribes immediately with a valid token, safely when repeated, and drops out of the export", async () => {
+      const lead = await optedIn();
+      expect(await audienceEmails()).toEqual([enquiry.email]);
+      const token = unsubscribeToken(lead._id, deps.env);
+      expect((await call(unsubscribeLeadDefinition, { token }, deps)).ok).toBe(true);
+      expect((await call(unsubscribeLeadDefinition, { token }, deps)).ok).toBe(true);
+      expect(await audienceEmails()).toEqual([]);
+      expect(await LeadActivityModel.countDocuments({ type: "unsubscribed" })).toBe(1);
+    });
+
+    it("changes nothing for a tampered token", async () => {
+      const lead = await optedIn();
+      const token = `${unsubscribeToken(lead._id, deps.env).slice(0, -2)}xx`;
+      const outcome = await call(unsubscribeLeadDefinition, { token }, deps);
+      expect(!outcome.ok && outcome.status).toBe(400);
+      expect((await LeadModel.findById(lead._id).lean())?.marketingConsent).toBe(true);
+    });
+
+    it("a resubmission can't turn marketing back on, even as a new lead after 30 days", async () => {
+      const lead = await optedIn();
+      await call(unsubscribeLeadDefinition, { token: unsubscribeToken(lead._id, deps.env) }, deps);
+      await call(submitLeadDefinition, { ...enquiry, marketingConsent: true }, deps);
+      expect((await LeadModel.findById(lead._id).lean())?.marketingConsent).toBe(false);
+      advance(31 * DAY_MS);
+      await call(submitLeadDefinition, { ...enquiry, marketingConsent: true }, deps);
+      expect(await LeadModel.countDocuments({ email: enquiry.email })).toBe(2);
+      expect(await audienceEmails()).toEqual([]);
+    });
+
+    it("includes an unsubscribe link in the confirmation of someone who opted in", async () => {
+      await optedIn();
+      expect(outbox.find((m) => m.to === enquiry.email)?.text).toContain("/unsubscribe?token=");
+    });
+
+    it("makes CSV cells safe from spreadsheet formulas", () => {
+      for (const risky of ["=cmd|' /C calc'!A0", "+1+1", "-2", "@SUM(A1)", "\t=1"]) expect(csvCell(risky).replace(/^"/, "").startsWith("'")).toBe(true);
+      expect(csvCell('say "hi", ok')).toBe('"say ""hi"", ok"');
+      expect(csvCell(null)).toBe("");
+    });
+
+    it("lets only Admins export, and records the export", async () => {
+      await optedIn();
+      const mentor = await call(exportLeadsDefinition, {}, deps, as("mentor-a", "mentor"));
+      expect(!mentor.ok && mentor.status).toBe(403);
+      const admin = await call(exportLeadsDefinition, {}, deps, as("admin-1", "admin"));
+      expect(admin.ok && admin.data.count).toBe(1);
+      expect(admin.ok && admin.data.csv).toContain(enquiry.email);
+      expect(await AuditEntryModel.countDocuments({ action: "lead.exported", "actor.id": "admin-1" })).toBeGreaterThan(0);
     });
   });
 });

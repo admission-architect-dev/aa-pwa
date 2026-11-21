@@ -5,11 +5,15 @@ import clsx from "clsx";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import type { SessionUser } from "@/lib/auth/session";
+import { AppError } from "@/lib/errors/app-error";
+import type { Role } from "@/lib/permissions/roles";
 import { getServerDeps } from "@/lib/server-deps";
 
 import { LEAD_SOURCES, LEAD_STATUSES } from "../constants/lead.constants";
 import { listLeadsFor, listLeadsSchema, type LeadStaffView } from "../server/lead-staff";
 import { formatLeadDate, LeadStatusBadge } from "./lead-labels";
+
+const SEE_EXPORT: ReadonlySet<Role> = new Set<Role>(["admin", "super_admin"]);
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -76,9 +80,10 @@ export async function LeadInbox({ basePath, searchParams }: { basePath: string; 
   let page;
   try {
     page = await listLeadsFor(user, query, getServerDeps().clock.now());
-  } catch {
-    // A tampered page cursor: go back to the first page.
-    redirect(basePath);
+  } catch (error) {
+    // A tampered page cursor: go back to the first page. Anything else is a real failure.
+    if (error instanceof AppError && error.code === "VALIDATION_FAILED") redirect(basePath);
+    throw error;
   }
 
   return (
@@ -104,6 +109,11 @@ export async function LeadInbox({ basePath, searchParams }: { basePath: string; 
           ))}
         </ul>
       )}
+      {SEE_EXPORT.has(user.role) ? (
+        <a href="/api/v1/admin/leads/export" className="self-start text-sm font-semibold">
+          Download marketing list (CSV)
+        </a>
+      ) : null}
       {page.nextCursor ? (
         <Link href={inboxHref(basePath, { status: query.status, source: query.source, cursor: page.nextCursor })} className="self-start text-sm font-semibold">
           Older leads

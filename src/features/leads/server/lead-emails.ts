@@ -6,6 +6,7 @@ import type { ServerDeps } from "@/lib/server-deps";
 import { DAY_MS } from "@/lib/time/clock";
 
 import { assignNextMentor } from "./lead-assignment";
+import { unsubscribeUrl } from "./lead-consent";
 import { type Lead, LeadModel } from "./lead.model";
 
 type EmailDeps = Pick<ServerDeps, "env" | "clock" | "email">;
@@ -41,6 +42,7 @@ export async function sendLeadConfirmation(leadId: string, deps: EmailDeps): Pro
           : "Thanks for contacting Admission Architect. A counsellor will reply within 24 hours.",
         "",
         "If this wasn't you, you can ignore this email.",
+        ...(lead.marketingConsent ? ["", `Stop marketing emails: ${unsubscribeUrl(lead._id, deps.env)}`] : []),
       ].join("\n"),
     });
   } catch (error) {

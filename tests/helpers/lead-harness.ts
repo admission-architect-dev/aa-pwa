@@ -58,7 +58,7 @@ export async function call<TSchema extends z.ZodType, TResult>(
   definition: GuardDefinition<TSchema, TResult>,
   input: unknown,
   deps: ServerDeps,
-  options: { ip?: string; headers?: Record<string, string> } = {},
+  options: { ip?: string; headers?: Record<string, string>; prepare?: () => Promise<void> } = {},
 ) {
   counter += 1;
   const tasks: (() => Promise<void>)[] = [];
@@ -73,7 +73,7 @@ export async function call<TSchema extends z.ZodType, TResult>(
         userAgent: "vitest",
         country: null,
       },
-      prepare: () => prepareDatabase(deps),
+      prepare: options.prepare ?? (() => prepareDatabase(deps)),
       cookies: createMemoryCookieJar(),
       defer: (task) => tasks.push(task),
     },
