@@ -12,6 +12,8 @@ export const STAFF_ROLES: ReadonlySet<Role> = new Set<Role>(["mentor", "content_
 export const STAFF_SESSION_MS = 8 * HOUR_MS;
 /** Admin console idle timeout (ADM-01): Admin and Super Admin. */
 export const ADMIN_IDLE_MS = 30 * MINUTE_MS;
+/** Roles under the admin idle timeout. Editors aren't, so a long article isn't lost mid-write. */
+export const IDLE_LIMIT_ROLES: ReadonlySet<Role> = new Set<Role>(["admin", "super_admin"]);
 /** How often "last active" is written, so busy pages don't write on every request. */
 export const LAST_SEEN_WRITE_MS = MINUTE_MS;
 /** RBAC-04: how long a password-only Admin session waits for its two-step code. */
@@ -40,7 +42,7 @@ export function sessionEndReason(facts: SessionFacts): SessionEndReason | null {
   if (MFA_REQUIRED_ROLES.has(facts.role) && facts.mfaVerifiedAt === null) {
     if (!facts.signedInAt || now - facts.signedInAt.getTime() > MFA_PENDING_MS) return "mfa_timeout";
   }
-  if (MFA_REQUIRED_ROLES.has(facts.role)) {
+  if (IDLE_LIMIT_ROLES.has(facts.role)) {
     const lastSeen = facts.lastSeenAt ?? facts.signedInAt;
     if (!lastSeen || now - lastSeen.getTime() > ADMIN_IDLE_MS) return "idle";
   }
@@ -63,8 +65,7 @@ export function homePathFor(role: Role): string {
     case "super_admin":
       return "/admin/dashboard";
     case "content_editor":
-      // [TBC] Content Editors' area isn't decided (risk R19): the home page for now.
-      return "/";
+      return "/studio";
   }
 }
 

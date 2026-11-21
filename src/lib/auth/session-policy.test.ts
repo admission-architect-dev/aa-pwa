@@ -27,6 +27,11 @@ describe("session rules (SRD 4.1, ADM-01, AUTH-05)", () => {
     expect(sessionEndReason({ ...base, role: "mentor", lastSeenAt: at(0), now: at(3 * HOUR_MS) })).toBeNull();
   });
 
+  it("doesn't sign Content Editors out while they write a long article, but still needs their two-step code", () => {
+    expect(sessionEndReason({ ...base, role: "content_editor", mfaVerifiedAt: signedInAt, lastSeenAt: at(0), now: at(31 * MINUTE_MS) })).toBeNull();
+    expect(sessionEndReason({ ...base, role: "content_editor", mfaVerifiedAt: null, now: at(11 * MINUTE_MS) })).toBe("mfa_timeout");
+  });
+
   it("ends a session used from a different known country, and ignores unknown countries", () => {
     expect(sessionEndReason({ ...base, role: "student", requestCountry: "GB", now: at(1) })).toBe("country_change");
     expect(sessionEndReason({ ...base, role: "student", requestCountry: null, now: at(1) })).toBeNull();
@@ -38,6 +43,7 @@ describe("session rules (SRD 4.1, ADM-01, AUTH-05)", () => {
     expect(homePathFor("mentor")).toBe("/mentor/dashboard");
     expect(homePathFor("partner")).toBe("/partner/dashboard");
     expect(homePathFor("super_admin")).toBe("/admin/dashboard");
+    expect(homePathFor("content_editor")).toBe("/studio");
   });
 
   it("writes last-active at most once a minute", () => {
