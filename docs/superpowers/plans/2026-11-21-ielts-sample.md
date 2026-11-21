@@ -27,7 +27,7 @@
 3. No band. Show score and per-question-type results, then point to Phase 1 full mocks.
 4. Claude drafts one original set, origin `ai_reviewed`. A named Admission Architect teacher must approve it. Until a live form exists, `/ielts-sample` says "coming soon".
 5. Build versioned items, attempts, server timer, autosave, resume, scoring and answer hiding. Not now: admin question editor, section locking, integrity signals, analytics, AI grading. The approved sample is loaded by script.
-6. One attempt per browser (secure cookie), Turnstile at start, 5 starts per IP per hour, one sample attempt per signed-in user. Unclaimed guest attempts are deleted after 30 days.
+6. One attempt per browser (secure cookie), Turnstile at start, 60 starts per IP per hour (changed from 5 on 2026-11-21 because event Wi-Fi shares one IP), one sample attempt per signed-in user. Unclaimed guest attempts are deleted after 30 days.
 
 ## Review Focus
 
@@ -48,7 +48,7 @@
 **Interfaces:**
 - Produces: `MockItemModel` (`mockItems`, unique `{ itemKey, version }`), `MockFormModel` (`mockForms`, unique `{ formKey, version }`, one live per `formKey`), `MockAttemptModel` (`mockAttempts`)
 - Produces: `scoreAttempt(items: ScorableItem[], answers: Record<string, string>): AttemptScore`, where `AttemptScore = { correct: number; total: number; byType: Record<MockItemType, { correct: number; total: number }> }`
-- Produces: `formFileSchema`, `answerSchema`, `SAMPLE_FORM_KEY = "ielts-reading-sample"`, `SAMPLE_MINUTES = 20`, `SAVE_GRACE_SECONDS = 5`, `GUEST_ATTEMPT_DAYS = 30`, `SAMPLE_START_LIMIT_PER_HOUR = 5`
+- Produces: `formFileSchema`, `answerSchema`, `SAMPLE_FORM_KEY = "ielts-reading-sample"`, `SAMPLE_MINUTES = 20`, `SAVE_GRACE_SECONDS = 5`, `GUEST_ATTEMPT_DAYS = 30`, `SAMPLE_START_LIMIT_PER_HOUR = 60`
 
 - [ ] **Step 1: Write failing tests** `MOCK-05 scores case, spacing and variants`, `MOCK-05 blank and unknown answers score zero`, `MOCK-05 scoring groups results by type`, `MOCK-14 rejects a form item without an origin`, `rejects a form that isn't exactly 13 items`.
 - [ ] **Step 2: Run** `pnpm vitest run src/features/mock-tests`. Expected: FAIL, modules missing.
