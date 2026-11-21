@@ -18,6 +18,7 @@ const ACTIVITY_LABELS: Record<LeadActivityType, string> = {
   reopened: "Reopened",
   status_changed: "Status changed",
   sla_alert: "Overdue alert sent",
+  sample_completed: "Finished the free IELTS sample",
   unsubscribed: "Unsubscribed from marketing",
   converted: "Became a student account",
 };

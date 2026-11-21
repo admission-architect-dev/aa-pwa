@@ -5,7 +5,7 @@ export type LeadDestination = (typeof LEAD_DESTINATIONS)[number];
 export const LEAD_LEVELS = ["Bachelors", "Masters", "PhD"] as const;
 export type LeadLevel = (typeof LEAD_LEVELS)[number];
 
-export const LEAD_SOURCES = ["enquiry", "waitlist"] as const;
+export const LEAD_SOURCES = ["enquiry", "waitlist", "ielts_sample"] as const;
 export type LeadSource = (typeof LEAD_SOURCES)[number];
 
 /** SRD 4.3: new → contacted → qualified → converted, or lost (reason required). */
@@ -28,6 +28,7 @@ export const LEAD_ACTIVITY_TYPES = [
   "sla_alert",
   "unsubscribed",
   "converted",
+  "sample_completed",
 ] as const;
 export type LeadActivityType = (typeof LEAD_ACTIVITY_TYPES)[number];
 

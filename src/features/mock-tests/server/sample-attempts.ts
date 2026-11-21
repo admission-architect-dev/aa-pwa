@@ -74,7 +74,7 @@ function isPastGrace(attempt: Pick<MockAttempt, "deadlineAt">, now: Date): boole
 }
 
 /** An attempt whose time has run out is submitted with whatever was saved (MOCK-03). */
-async function settle(attempt: MockAttempt, now: Date): Promise<MockAttempt> {
+export async function settleAttempt(attempt: MockAttempt, now: Date): Promise<MockAttempt> {
   return attempt.status === "in_progress" && isPastGrace(attempt, now) ? finishAttempt(attempt, now) : attempt;
 }
 
@@ -99,7 +99,7 @@ export async function getSampleAttemptView(cookies: Pick<CookieJar, "get">, user
   const attempt = await findOwnAttempt(cookies, user);
   if (!attempt) return null;
   const now = deps.clock.now();
-  return toView(await settle(attempt, now), now);
+  return toView(await settleAttempt(attempt, now), now);
 }
 
 function setGuestCookie(ctx: GuardContext, token: string) {
@@ -137,7 +137,7 @@ export const startSampleDefinition = {
     const now = ctx.deps.clock.now();
     const existing = await findOwnAttempt(ctx.cookies, ctx.user);
     if (existing) {
-      const settled = await settle(existing, now);
+      const settled = await settleAttempt(existing, now);
       return { deadlineAt: settled.deadlineAt.toISOString(), status: settled.status };
     }
     const form = await MockFormModel.findOne({ formKey: SAMPLE_FORM_KEY, status: "live" }, { _id: 1 }).lean();
@@ -182,7 +182,7 @@ export const saveSampleAnswersDefinition = {
     const attempt = await findOwnAttempt(ctx.cookies, ctx.user);
     if (!attempt) throw new AppError("NOT_FOUND", NO_ATTEMPT);
     const now = ctx.deps.clock.now();
-    if ((await settle(attempt, now)).status !== "in_progress") throw new AppError("SECTION_CLOSED", CLOSED);
+    if ((await settleAttempt(attempt, now)).status !== "in_progress") throw new AppError("SECTION_CLOSED", CLOSED);
     const form = await MockFormModel.findById(attempt.formId, { itemIds: 1 }).lean();
     const allowed = new Set(form?.itemIds ?? []);
     const stranger = input.answers.find((answer) => !allowed.has(answer.itemId));

@@ -23,4 +23,3 @@ export const GUEST_ATTEMPT_DAYS = 30;
 export const SAMPLE_START_LIMIT_PER_HOUR = 60;
 export const MAX_ANSWER_LENGTH = 100;
 export const SAMPLE_COOKIE = "aa_ielts_sample";
-export const MOCK_SAMPLE_CACHE_TAG = "mock-sample";
