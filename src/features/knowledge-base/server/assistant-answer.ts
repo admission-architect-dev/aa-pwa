@@ -45,10 +45,13 @@ export async function answerQuestion(
   input: { message: string; earlierQuestions: string[]; requestId: string },
   deps: { env: AppEnvConfig; clock: Clock; ai?: AiGateway },
   retriever: Retriever = retrieveChunks,
+  /** KB-05: asked once, only when a model call is actually needed. */
+  allowModelCall: () => Promise<boolean> = async () => true,
 ): Promise<AssistantReply> {
   const lastQuestion = input.earlierQuestions.at(-1);
   const chunks = await retriever(lastQuestion ? `${lastQuestion} ${input.message}` : input.message, deps);
   if (chunks.length === 0) return unknownReply();
+  if (!(await allowModelCall())) return { status: "unavailable", answer: UNAVAILABLE_ANSWER, citations: [] };
 
   const gateway = aiGatewayFor(deps);
   const user = buildUserPrompt(input.message, input.earlierQuestions, chunks);
