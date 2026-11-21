@@ -14,7 +14,7 @@ const utmValue = z
   .transform((value) => toPlainText(value))
   .optional();
 
-const utmSchema = z.object({ source: utmValue, medium: utmValue, campaign: utmValue }).optional();
+export const utmSchema = z.object({ source: utmValue, medium: utmValue, campaign: utmValue }).optional();
 
 const destinationSchema = z.enum(LEAD_DESTINATIONS, { error: "Choose where you want to study" });
 
