@@ -1,0 +1,114 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import clsx from "clsx";
+
+import { EmptyState } from "@/components/feedback/empty-state";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import type { SessionUser } from "@/lib/auth/session";
+import { getServerDeps } from "@/lib/server-deps";
+
+import { LEAD_SOURCES, LEAD_STATUSES } from "../constants/lead.constants";
+import { listLeadsFor, listLeadsSchema, type LeadStaffView } from "../server/lead-staff";
+import { formatLeadDate, LeadStatusBadge } from "./lead-labels";
+
+type SearchParams = Record<string, string | string[] | undefined>;
+
+/** Server-side check for lead pages. Layouts alone never protect data (RBAC-01). */
+export async function requireLeadStaff(): Promise<SessionUser> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (!user.permissions.has("lead:read")) notFound();
+  return user;
+}
+
+function inboxHref(basePath: string, params: { status?: string; source?: string; cursor?: string }): string {
+  const query = new URLSearchParams();
+  if (params.status) query.set("status", params.status);
+  if (params.source) query.set("source", params.source);
+  if (params.cursor) query.set("cursor", params.cursor);
+  const text = query.toString();
+  return text ? `${basePath}?${text}` : basePath;
+}
+
+function FilterLink({ href, active, label }: { href: string; active: boolean; label: string }) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "true" : undefined}
+      className={clsx(
+        "whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium capitalize no-underline",
+        active ? "bg-brand-soft text-brand-strong" : "text-ink-muted hover:bg-canvas hover:text-ink",
+      )}
+    >
+      {label}
+    </Link>
+  );
+}
+
+function LeadRow({ lead, basePath }: { lead: LeadStaffView; basePath: string }) {
+  return (
+    <li>
+      <Link href={`${basePath}/${lead.id}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-ink no-underline hover:bg-canvas">
+        <span className="min-w-0">
+          <span className="block font-semibold">{lead.name}</span>
+          <span className="block truncate text-sm text-ink-muted">
+            {lead.email} · {lead.destination}
+            {lead.level ? ` · ${lead.level}` : ""} · <span className="capitalize">{lead.source}</span>
+          </span>
+        </span>
+        <span className="flex items-center gap-3 text-sm text-ink-muted">
+          {lead.isOverdue ? <span className="font-semibold text-danger">Overdue</span> : null}
+          <span>{formatLeadDate(lead.createdAt)}</span>
+          <LeadStatusBadge status={lead.status} />
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+/** LEAD inbox shared by Admins (all leads) and Mentors (assigned leads). */
+export async function LeadInbox({ basePath, searchParams }: { basePath: string; searchParams: Promise<SearchParams> }) {
+  const user = await requireLeadStaff();
+  const raw = await searchParams;
+  const one = (key: string) => (typeof raw[key] === "string" ? raw[key] : undefined);
+  const parsed = listLeadsSchema.safeParse({ status: one("status"), source: one("source"), cursor: one("cursor") });
+  const query = parsed.success ? parsed.data : listLeadsSchema.parse({});
+  let page;
+  try {
+    page = await listLeadsFor(user, query, getServerDeps().clock.now());
+  } catch {
+    // A tampered page cursor: go back to the first page.
+    redirect(basePath);
+  }
+
+  return (
+    <div className="mt-6 flex flex-col gap-4">
+      <nav aria-label="Filter by status" className="flex gap-1 overflow-x-auto">
+        <FilterLink href={inboxHref(basePath, { source: query.source })} active={!query.status} label="All" />
+        {LEAD_STATUSES.map((status) => (
+          <FilterLink key={status} href={inboxHref(basePath, { status, source: query.source })} active={query.status === status} label={status} />
+        ))}
+      </nav>
+      <nav aria-label="Filter by source" className="flex gap-1 overflow-x-auto">
+        <FilterLink href={inboxHref(basePath, { status: query.status })} active={!query.source} label="All sources" />
+        {LEAD_SOURCES.map((source) => (
+          <FilterLink key={source} href={inboxHref(basePath, { status: query.status, source })} active={query.source === source} label={source} />
+        ))}
+      </nav>
+      {page.items.length === 0 ? (
+        <EmptyState title="No leads here" description="New enquiries and waitlist sign-ups will appear in this list." />
+      ) : (
+        <ul className="divide-y divide-line rounded-card border border-line bg-surface">
+          {page.items.map((lead) => (
+            <LeadRow key={lead.id} lead={lead} basePath={basePath} />
+          ))}
+        </ul>
+      )}
+      {page.nextCursor ? (
+        <Link href={inboxHref(basePath, { status: query.status, source: query.source, cursor: page.nextCursor })} className="self-start text-sm font-semibold">
+          Older leads
+        </Link>
+      ) : null}
+    </div>
+  );
+}

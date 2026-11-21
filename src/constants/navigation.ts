@@ -48,6 +48,7 @@ export const ADMIN_NAV: readonly NavItem[] = [
 
 export const MENTOR_NAV: readonly NavItem[] = [
   { href: "/mentor/dashboard", label: "Dashboard" },
+  { href: "/mentor/leads", label: "Leads" },
   { href: "/mentor/availability", label: "Availability" },
   { href: "/mentor/bookings", label: "Bookings" },
   { href: "/mentor/sessions", label: "Sessions" },

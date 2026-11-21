@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LeadActivityModel, LeadModel } from "@/features/leads/server/lead.model";
+import { changeLeadStatusDefinition, getLeadDefinition, listLeadsDefinition } from "@/features/leads/server/lead-staff";
 import { joinWaitlistDefinition, submitLeadDefinition } from "@/features/leads/server/lead-submit";
 import { UserModel } from "@/lib/auth/user.model";
 import type { Role } from "@/lib/permissions/roles";
@@ -11,6 +12,18 @@ import { call, clockState, emailControl, leadDeps, outbox, stubTurnstile } from 
 import { startTestDb } from "../helpers/test-db";
 
 vi.mock("next/server", () => ({ connection: () => Promise.resolve(), after: () => undefined }));
+// A test header stands in for a signed-in session; the real session is covered by the auth tests.
+vi.mock("@/lib/auth/session", async () => {
+  const { permissionsFor, isRole } = await import("@/lib/permissions/roles");
+  return {
+    getSessionUser: async (headers: Headers) => {
+      const id = headers.get("x-test-user");
+      const role = headers.get("x-test-role");
+      if (!id || !role || !isRole(role)) return null;
+      return { id, role, status: "active", permissions: permissionsFor(role), sessionId: `session-${id}` };
+    },
+  };
+});
 
 const enquiry = {
   name: "Ayesha Khan",
@@ -41,6 +54,8 @@ async function addUser(id: string, role: Role, status: "active" | "suspended" = 
     updatedAt: clockState.now,
   });
 }
+
+const as = (id: string, role: Role) => ({ headers: { "x-test-user": id, "x-test-role": role } });
 
 describe("LEAD", () => {
   let db: Awaited<ReturnType<typeof startTestDb>>;
@@ -227,6 +242,81 @@ describe("LEAD", () => {
       emailControl.failFor.clear();
       await submitAs("fail@example.com");
       expect(outbox.filter((m) => m.to === "fail@example.com")).toHaveLength(1);
+    });
+  });
+
+  describe("LEAD-03 staff inbox and status", () => {
+    async function twoOwnedLeads() {
+      await call(submitLeadDefinition, { ...enquiry, email: "a@example.com" }, deps);
+      await call(joinWaitlistDefinition, { name: "Bilal Ahmed", email: "b@example.com", destination: "US", contactConsent: true, marketingConsent: false, turnstileToken: "ok-token" }, deps);
+      await LeadModel.updateOne({ email: "a@example.com" }, { $set: { ownerId: "mentor-a" } });
+      await LeadModel.updateOne({ email: "b@example.com" }, { $set: { ownerId: "mentor-b" } });
+      const mine = await LeadModel.findOne({ email: "a@example.com" }).lean();
+      const theirs = await LeadModel.findOne({ email: "b@example.com" }).lean();
+      if (!mine || !theirs) throw new Error("setup failed");
+      return { mine, theirs };
+    }
+
+    it("refuses signed-out callers (401) and students (403)", async () => {
+      const out = await call(listLeadsDefinition, {}, deps);
+      expect(!out.ok && out.status).toBe(401);
+      const student = await call(listLeadsDefinition, {}, deps, as("s1", "student"));
+      expect(!student.ok && student.status).toBe(403);
+    });
+
+    it("shows Admins every lead and Mentors only their own", async () => {
+      await twoOwnedLeads();
+      const admin = await call(listLeadsDefinition, {}, deps, as("admin-1", "admin"));
+      expect(admin.ok && admin.data.items).toHaveLength(2);
+      const mentor = await call(listLeadsDefinition, {}, deps, as("mentor-a", "mentor"));
+      expect(mentor.ok && mentor.data.items.map((lead) => lead.email)).toEqual(["a@example.com"]);
+    });
+
+    it("a Mentor gets 404 for another Mentor's lead on view and status change", async () => {
+      const { theirs } = await twoOwnedLeads();
+      const view = await call(getLeadDefinition, { leadId: theirs._id }, deps, as("mentor-a", "mentor"));
+      expect(!view.ok && view.status).toBe(404);
+      const change = await call(changeLeadStatusDefinition, { leadId: theirs._id, status: "contacted" }, deps, as("mentor-a", "mentor"));
+      expect(!change.ok && change.status).toBe(404);
+      expect((await LeadModel.findById(theirs._id).lean())?.status).toBe("new");
+    });
+
+    it("filters by status and source, and pages with a cursor", async () => {
+      await twoOwnedLeads();
+      const waitlist = await call(listLeadsDefinition, { source: "waitlist" }, deps, as("admin-1", "admin"));
+      expect(waitlist.ok && waitlist.data.items.map((lead) => lead.email)).toEqual(["b@example.com"]);
+      const lost = await call(listLeadsDefinition, { status: "lost" }, deps, as("admin-1", "admin"));
+      expect(lost.ok && lost.data.items).toHaveLength(0);
+      const first = await call(listLeadsDefinition, { limit: "1" }, deps, as("admin-1", "admin"));
+      if (!first.ok || !first.data.nextCursor) throw new Error("expected another page");
+      const second = await call(listLeadsDefinition, { limit: "1", cursor: first.data.nextCursor }, deps, as("admin-1", "admin"));
+      expect(second.ok && second.data.items[0]?.id).not.toBe(first.data.items[0]?.id);
+      expect(second.ok && second.data.nextCursor).toBeNull();
+    });
+
+    it("marks a lead overdue only while it is still new after 24 hours", async () => {
+      const { mine } = await twoOwnedLeads();
+      advance(25 * HOUR_MS);
+      const view = await call(getLeadDefinition, { leadId: mine._id }, deps, as("mentor-a", "mentor"));
+      expect(view.ok && view.data.lead.isOverdue).toBe(true);
+    });
+
+    it("moves through the workflow, logging activity, and refuses illegal moves", async () => {
+      const { mine } = await twoOwnedLeads();
+      const skip = await call(changeLeadStatusDefinition, { leadId: mine._id, status: "converted" }, deps, as("mentor-a", "mentor"));
+      expect(!skip.ok && skip.status).toBe(409);
+      expect(!skip.ok && skip.error.code).toBe("INVALID_STATE");
+      expect((await call(changeLeadStatusDefinition, { leadId: mine._id, status: "contacted" }, deps, as("mentor-a", "mentor"))).ok).toBe(true);
+      const activity = await LeadActivityModel.findOne({ leadId: mine._id, type: "status_changed" }).lean();
+      expect(activity).toMatchObject({ actorId: "mentor-a", data: { from: "new", to: "contacted" } });
+    });
+
+    it("needs a reason to mark a lead lost", async () => {
+      const { mine } = await twoOwnedLeads();
+      const missing = await call(changeLeadStatusDefinition, { leadId: mine._id, status: "lost" }, deps, as("mentor-a", "mentor"));
+      expect(!missing.ok && missing.status).toBe(400);
+      expect((await call(changeLeadStatusDefinition, { leadId: mine._id, status: "lost", lostReason: "Chose another agency" }, deps, as("mentor-a", "mentor"))).ok).toBe(true);
+      expect((await LeadModel.findById(mine._id).lean())?.lostReason).toBe("Chose another agency");
     });
   });
 });
