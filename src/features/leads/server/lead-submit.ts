@@ -12,6 +12,7 @@ import { DAY_MS, HOUR_MS } from "@/lib/time/clock";
 import { LEAD_DEDUPE_DAYS, LEAD_SLA_HOURS, LEAD_SUBMIT_LIMIT_PER_HOUR, type LeadLevel, type LeadSource } from "../constants/lead.constants";
 import { enquirySchema, waitlistSchema, type EnquiryInput, type WaitlistInput } from "../schemas/lead.schema";
 import { LeadActivityModel, LeadModel } from "./lead.model";
+import { afterSubmission } from "./lead-emails";
 
 const SUBMIT_RATE_LIMIT = { limit: LEAD_SUBMIT_LIMIT_PER_HOUR, windowMs: HOUR_MS };
 const MAX_DUPLICATE_RETRIES = 3;
@@ -145,7 +146,10 @@ async function saveSubmission(input: Submission, ctx: GuardContext): Promise<Sub
 
 async function handleSubmission(input: Submission, token: string, ctx: GuardContext): Promise<{ status: "received" }> {
   await requireHuman(token, ctx);
-  await saveSubmission(input, ctx);
+  const result = await saveSubmission(input, ctx);
+  // After the response, so timing doesn't reveal whether this email already had a lead.
+  const { deps } = ctx;
+  ctx.defer(() => afterSubmission(result, deps));
   return { status: "received" };
 }
 

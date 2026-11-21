@@ -2,6 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 import { LeadActivityModel, LeadModel } from "@/features/leads/server/lead.model";
 import { joinWaitlistDefinition, submitLeadDefinition } from "@/features/leads/server/lead-submit";
+import { UserModel } from "@/lib/auth/user.model";
+import type { Role } from "@/lib/permissions/roles";
 import type { ServerDeps } from "@/lib/server-deps";
 import { DAY_MS, HOUR_MS } from "@/lib/time/clock";
 
@@ -26,6 +28,19 @@ const enquiry = {
 const advance = (ms: number) => {
   clockState.now = new Date(clockState.now.getTime() + ms);
 };
+
+async function addUser(id: string, role: Role, status: "active" | "suspended" = "active") {
+  await UserModel.create({
+    _id: id,
+    name: `Staff ${id}`,
+    email: `${id}@staff.example.com`,
+    emailVerified: true,
+    role,
+    status,
+    createdAt: clockState.now,
+    updatedAt: clockState.now,
+  });
+}
 
 describe("LEAD", () => {
   let db: Awaited<ReturnType<typeof startTestDb>>;
@@ -60,8 +75,7 @@ describe("LEAD", () => {
     });
 
     it("refuses a missing or failed CAPTCHA with 400", async () => {
-      const { turnstileToken: _omit, ...withoutToken } = enquiry;
-      const missing = await call(submitLeadDefinition, withoutToken, deps);
+      const missing = await call(submitLeadDefinition, { ...enquiry, turnstileToken: undefined }, deps);
       expect(!missing.ok && missing.status).toBe(400);
       const failed = await call(submitLeadDefinition, { ...enquiry, turnstileToken: "bad" }, deps);
       expect(!failed.ok && failed.status).toBe(400);
@@ -161,6 +175,58 @@ describe("LEAD", () => {
       await call(submitLeadDefinition, enquiry, deps);
       expect(await LeadModel.countDocuments({ email: enquiry.email })).toBe(2);
       expect(await LeadModel.countDocuments({ currentEmail: enquiry.email })).toBe(1);
+    });
+  });
+
+  describe("LEAD-01 assignment and confirmation", () => {
+    const submitAs = (email: string) => call(submitLeadDefinition, { ...enquiry, email }, deps);
+
+    it("rotates new leads across active mentors and skips suspended ones", async () => {
+      await addUser("mentor-a", "mentor");
+      await addUser("mentor-b", "mentor");
+      await addUser("mentor-off", "mentor", "suspended");
+      for (const name of ["one", "two", "three"]) await submitAs(`${name}@example.com`);
+      const owners = (await LeadModel.find().sort({ _id: 1 }).lean()).map((lead) => lead.ownerId);
+      expect(new Set(owners)).toEqual(new Set(["mentor-a", "mentor-b"]));
+      expect(owners[0]).toBe(owners[2]);
+      expect(owners[0]).not.toBe(owners[1]);
+    });
+
+    it("splits parallel leads evenly", async () => {
+      await addUser("mentor-a", "mentor");
+      await addUser("mentor-b", "mentor");
+      await Promise.all(Array.from({ length: 10 }, (_, i) => submitAs(`parallel${i}@example.com`)));
+      expect(await LeadModel.countDocuments({ ownerId: "mentor-a" })).toBe(5);
+      expect(await LeadModel.countDocuments({ ownerId: "mentor-b" })).toBe(5);
+    });
+
+    it("leaves the lead unassigned when there are no mentors", async () => {
+      await submitAs("nobody-free@example.com");
+      expect((await LeadModel.findOne().lean())?.ownerId).toBeNull();
+    });
+
+    it("emails the student and the assigned mentor", async () => {
+      await addUser("mentor-a", "mentor");
+      await submitAs("student@example.com");
+      expect(outbox.map((m) => m.to).sort()).toEqual(["mentor-a@staff.example.com", "student@example.com"]);
+    });
+
+    it("sends each email address at most one confirmation per 24 hours", async () => {
+      await submitAs("repeat@example.com");
+      await submitAs("repeat@example.com");
+      expect(outbox.filter((m) => m.to === "repeat@example.com")).toHaveLength(1);
+      advance(25 * HOUR_MS);
+      await submitAs("repeat@example.com");
+      expect(outbox.filter((m) => m.to === "repeat@example.com")).toHaveLength(2);
+    });
+
+    it("keeps the lead when the email provider fails, and can confirm on the next try", async () => {
+      emailControl.failFor.add("fail@example.com");
+      expect((await submitAs("fail@example.com")).ok).toBe(true);
+      expect(await LeadModel.countDocuments({ email: "fail@example.com" })).toBe(1);
+      emailControl.failFor.clear();
+      await submitAs("fail@example.com");
+      expect(outbox.filter((m) => m.to === "fail@example.com")).toHaveLength(1);
     });
   });
 });

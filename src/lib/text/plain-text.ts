@@ -1,7 +1,6 @@
 const SCRIPT_OR_STYLE = /<(script|style)\b[^>]*>[\s\S]*?(<\/\1\s*>|$)/gi;
 const TAG = /<\/?[a-z!?][^>]*(>|$)/gi;
 // Control characters except tab and newline.
-// eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 
 /**
