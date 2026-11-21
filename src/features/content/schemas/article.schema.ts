@@ -68,6 +68,7 @@ export const saveArticleSchema = z.object({
   seoDescription: plainText(160, "Use 160 characters or fewer"),
   reviewDate: z.union([z.literal(""), z.iso.date("Enter a valid date")]),
   authorName: plainText(100, "Use 100 characters or fewer").pipe(z.string().min(1, "Enter an author")),
+  useInAssistant: z.boolean().default(false),
 });
 export type SaveArticleInput = z.output<typeof saveArticleSchema>;
 

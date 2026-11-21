@@ -11,6 +11,8 @@ import { AppError, type ErrorDetail } from "@/lib/errors/app-error";
 
 import { ARTICLES_CACHE_TAG, type ArticleType, DEFAULT_AUTHOR_NAME, type RevisionKind } from "../constants/article.constants";
 import { articleActionSchema, createArticleSchema, listRevisionsSchema, rollbackArticleSchema, saveArticleSchema, type SaveArticleInput } from "../schemas/article.schema";
+import { syncArticleChunks } from "@/features/knowledge-base/server/kb-index";
+
 import { type Article, type ArticleContent, ArticleModel, ArticleRevisionModel } from "./article.model";
 
 const CONFLICT = "Someone else changed this article. Reload it and check their changes.";
@@ -42,6 +44,7 @@ function plainContent(content: ArticleContent): ArticleContent {
     seoDescription: content.seoDescription,
     reviewDate: content.reviewDate ?? null,
     authorName: content.authorName,
+    useInAssistant: content.useInAssistant === true,
   };
 }
 
@@ -90,7 +93,7 @@ export const createArticleDefinition = {
   handler: async (input, ctx) => {
     const user = requireUser(ctx.user);
     const now = ctx.deps.clock.now();
-    const draft: ArticleContent = { title: input.title, summary: "", body: "", countryTags: [], seoTitle: "", seoDescription: "", reviewDate: null, authorName: DEFAULT_AUTHOR_NAME };
+    const draft: ArticleContent = { title: input.title, summary: "", body: "", countryTags: [], seoTitle: "", seoDescription: "", reviewDate: null, authorName: DEFAULT_AUTHOR_NAME, useInAssistant: false };
     try {
       const id = await withTransaction(async (session) => {
         const [article] = await ArticleModel.create([{ type: input.type, slug: input.slug, draft, revision: 1, createdBy: user.id, updatedBy: user.id }], { session });
@@ -117,6 +120,7 @@ function contentFrom(input: SaveArticleInput): ArticleContent {
     seoDescription: input.seoDescription,
     reviewDate: input.reviewDate || null,
     authorName: input.authorName,
+    useInAssistant: input.useInAssistant,
   };
 }
 
@@ -166,13 +170,14 @@ export const publishArticleDefinition = {
       kind: "published",
       action: "article.published",
       ctx,
-      apply: (article, now) => {
+      apply: async (article, now, session) => {
         const draft = plainContent(article.draft);
         const problems = publishProblems(draft);
         if (problems.length > 0) throw new AppError("VALIDATION_FAILED", "This article isn't ready to publish.", problems);
         article.live = draft;
         article.firstPublishedAt ??= now;
         article.publishedAt = now;
+        await syncArticleChunks({ _id: article._id, type: article.type, slug: article.slug, live: draft }, session);
       },
     });
     updateTag(ARTICLES_CACHE_TAG);
@@ -190,10 +195,11 @@ export const unpublishArticleDefinition = {
       kind: "unpublished",
       action: "article.unpublished",
       ctx,
-      apply: (article) => {
+      apply: async (article, _now, session) => {
         if (!article.live) throw new AppError("INVALID_STATE", "This article isn't published.");
         article.live = null;
         article.publishedAt = null;
+        await syncArticleChunks({ _id: article._id, type: article.type, slug: article.slug, live: null }, session);
       },
     });
     updateTag(ARTICLES_CACHE_TAG);

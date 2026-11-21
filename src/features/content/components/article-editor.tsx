@@ -34,6 +34,7 @@ type Fields = {
   seoDescription: string;
   reviewDate: string;
   authorName: string;
+  useInAssistant: boolean;
 };
 
 function fieldsFrom({ article }: StudioArticle): Fields {
@@ -48,6 +49,7 @@ function fieldsFrom({ article }: StudioArticle): Fields {
     seoDescription: draft.seoDescription,
     reviewDate: draft.reviewDate ?? "",
     authorName: draft.authorName,
+    useInAssistant: draft.useInAssistant,
   };
 }
 
@@ -132,6 +134,7 @@ export function ArticleEditor({ initial }: { initial: StudioArticle }) {
       seoDescription: fields.seoDescription,
       reviewDate: fields.reviewDate,
       authorName: fields.authorName,
+      useInAssistant: fields.useInAssistant,
     });
     if (!result.ok) {
       showError(result.error);
@@ -321,6 +324,23 @@ export function ArticleEditor({ initial }: { initial: StudioArticle }) {
         <TextField name="countryTags" label="Countries" hint="2-letter codes, e.g. GB, CA" value={fields.countryTags} onChange={set("countryTags")} error={errors.countryTags} />
         <TextField name="seoTitle" label="Search title (optional)" maxLength={70} value={fields.seoTitle} onChange={set("seoTitle")} error={errors.seoTitle} />
         <TextareaField name="seoDescription" label="Search description (optional)" rows={2} maxLength={160} value={fields.seoDescription} onChange={set("seoDescription")} error={errors.seoDescription} className="sm:col-span-2" />
+        <label className="flex items-start gap-3 sm:col-span-2">
+          <input
+            type="checkbox"
+            name="useInAssistant"
+            checked={fields.useInAssistant}
+            onChange={(event) => {
+              const { checked } = event.currentTarget;
+              setFields((current) => ({ ...current, useInAssistant: checked }));
+              setConfirming(null);
+            }}
+            className="mt-0.5 size-5 shrink-0 accent-brand"
+          />
+          <span>
+            <span className="font-semibold">Use in AI assistant</span>
+            <span className="block text-sm text-ink-muted">I confirm this is accurate. It applies when you publish, and stops after the review date.</span>
+          </span>
+        </label>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
