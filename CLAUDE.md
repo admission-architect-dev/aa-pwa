@@ -10,7 +10,7 @@ Read this file fully before every task. It applies to everyone working in this r
 
 ## What we are building
 
-Admission Architect is a study-abroad platform for students worldwide (legal entity: Uniserv Admission Networks (SMC-Private) Limited, Lahore). This repo is the **Next.js Progressive Web App** that replaces the earlier Flutter/Firebase final-year-project app. Modules: auth with guardian consent for under-18s, profiles, leads, mentor bookings, payments and entitlements, university finder, cost calculator, mock tests (IELTS, GRE, GMAT, SAT, LNAT, UCAT), IELTS Speaking AI, AI knowledge base and support assistant, virtual internships with a live interactive coding lab, application tracker, document vault, service requests, notifications, CMS, admin, audit, psychometric (RIASEC) test.
+Admission Architect is a study-abroad platform for students worldwide (legal entity: Admission Architect (registered legal name [TBC]), Lahore). This repo is the **Next.js Progressive Web App** that replaces the earlier Flutter/Firebase final-year-project app. Modules: auth with guardian consent for under-18s, profiles, leads, mentor bookings, payments and entitlements, university finder, cost calculator, mock tests (IELTS, GRE, GMAT, SAT, LNAT, UCAT), IELTS Speaking AI, AI knowledge base and support assistant, virtual internships with a live interactive coding lab, application tracker, document vault, service requests, notifications, CMS, admin, audit, psychometric (RIASEC) test.
 
 ## Source documents (single source of truth)
 

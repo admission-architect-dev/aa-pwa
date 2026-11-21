@@ -9,7 +9,7 @@ Progressive Web App (PWA): backend workflows, functional and non-functional requ
 | **Item**           | **Detail**                                                                                                                                                                                                                                                                                                |
 |--------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Product            | Admission Architect PWA (theadmissionarchitect.com)                                                                                                                                                                                                                                                       |
-| Legal entity       | Uniserv Admission Networks (SMC-Private) Limited, Lahore                                                                                                                                                                                                                                                  |
+| Legal entity       | Admission Architect (registered legal name [TBC]), Lahore                                                                                                                                                                                                                                                  |
 | Document owner     | Haider (Founder)                                                                                                                                                                                                                                                                                          |
 | Audience           | Backend engineers, frontend engineers, QA, AI engineer, DevOps                                                                                                                                                                                                                                            |
 | Version / Date     | v1.3, 17 November 2026                                                                                                                                                                                                                                                                                    |
@@ -75,7 +75,7 @@ Students worldwide planning undergraduate, postgraduate or doctoral study abroad
 
 ## 1.3 Launch Context
 
-The business operates from Lahore, Pakistan, under Uniserv Admission Networks (SMC-Private) Limited, and serves students globally. The brand launch event is planned for **12 December 2026**. See Section 11 for the recommended phased release, because the full scope in this document cannot be built, secured and tested by that date.
+The business operates from Lahore, Pakistan, under Admission Architect (registered legal name [TBC]), and serves students globally. The brand launch event is planned for **12 December 2026**. See Section 11 for the recommended phased release, because the full scope in this document cannot be built, secured and tested by that date.
 
 ## 1.4 Scope of This Document
 
@@ -699,7 +699,7 @@ All paid features (sessions, mentorship packages, premium mock-test access, AI p
 <td><p><strong>PAY-07</strong></p>
 <p>Must</p></td>
 <td>Invoices and receipts.</td>
-<td>Sequential invoice numbers per legal entity (Uniserv Admission Networks (SMC-Private) Limited), including NTN; PDF generated and stored; immutable after issue (corrections by credit note).</td>
+<td>Sequential invoice numbers per legal entity (Admission Architect (registered legal name [TBC])), including NTN; PDF generated and stored; immutable after issue (corrections by credit note).</td>
 <td>Issue two invoices; numbers are consecutive with no gaps; editing an issued invoice is impossible via API.</td>
 </tr>
 <tr class="even">
@@ -719,7 +719,7 @@ All paid features (sessions, mentorship packages, premium mock-test access, AI p
 </tbody>
 </table>
 
-> **Payment gateway decision needed:** the choice of gateway depends on what Uniserv Admission Networks can open as a Pakistan-registered SMC and on which currencies the business wants to charge (PKR, USD, GBP). The backend must be built with a gateway adapter interface so the provider can be changed without touching the order logic.
+> **Payment gateway decision needed:** the choice of gateway depends on what Admission Architect can open as a Pakistan-registered SMC and on which currencies the business wants to charge (PKR, USD, GBP). The backend must be built with a gateway adapter interface so the provider can be changed without touching the order logic.
 
 ## 4.6 University Finder and Shortlists (UNI)
 
