@@ -23,12 +23,18 @@ export function RateTableEditor({ initial }: { initial: CostEditorData }) {
   const [notice, setNotice] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [pending, startTransition] = useTransition();
-  const nextVersion = (initial.latestVersion ?? 0) + 1;
+  // What this tab is based on: the server refuses a save if either has moved on.
+  const [baseVersion, setBaseVersion] = useState(initial.latestVersion);
+  const [draftToken, setDraftToken] = useState(initial.draftUpdatedAt);
+  const nextVersion = (baseVersion ?? 0) + 1;
 
   async function save() {
     setErrors({});
-    const result = await saveCostDraft({ sourceNote, effectiveDate, amounts });
-    if (result.ok) return result.data.draftUpdatedAt;
+    const result = await saveCostDraft({ sourceNote, effectiveDate, amounts, baseVersion, baseDraftUpdatedAt: draftToken });
+    if (result.ok) {
+      setDraftToken(result.data.draftUpdatedAt);
+      return result.data.draftUpdatedAt;
+    }
     setErrors(fieldErrors(result.error));
     setNotice({ tone: "error", text: result.error.message });
     setConfirming(false);
@@ -37,7 +43,10 @@ export function RateTableEditor({ initial }: { initial: CostEditorData }) {
 
   function onSave() {
     startTransition(async () => {
-      if (await save()) setNotice({ tone: "success", text: "Draft saved. It isn't live until you publish it." });
+      if (await save()) {
+        setNotice({ tone: "success", text: "Draft saved. It isn't live until you publish it." });
+        router.refresh();
+      }
     });
   }
 
@@ -45,13 +54,17 @@ export function RateTableEditor({ initial }: { initial: CostEditorData }) {
     startTransition(async () => {
       const draftUpdatedAt = await save();
       if (!draftUpdatedAt) return;
-      const result = await publishCostDraft({ draftUpdatedAt });
+      const result = await publishCostDraft({ draftUpdatedAt, baseVersion });
       setConfirming(false);
       if (!result.ok) {
         setErrors(fieldErrors(result.error));
         setNotice({ tone: "error", text: result.error.message });
         return;
       }
+      // The next edit starts a new draft on this version, and needs its own source note.
+      setBaseVersion(result.data.version);
+      setDraftToken(null);
+      setSourceNote("");
       setNotice({ tone: "success", text: `Version ${result.data.version} is published.` });
       router.refresh();
     });

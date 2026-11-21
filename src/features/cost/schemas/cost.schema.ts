@@ -21,5 +21,8 @@ export const saveCostDraftSchema = z.object({
   amounts: z
     .record(z.string().regex(AMOUNT_KEY_PATTERN), z.string().trim().max(12))
     .refine((value) => Object.keys(value).length <= 200, "Too many amounts"),
+  /** What this editor loaded, so a stale tab can't overwrite newer work. */
+  baseVersion: z.number().int().min(1).nullable(),
+  baseDraftUpdatedAt: z.iso.datetime().nullable(),
 });
 export type SaveCostDraftInput = z.output<typeof saveCostDraftSchema>;

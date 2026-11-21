@@ -57,7 +57,7 @@ const costRateTableSchema = new Schema<CostRateTable>(
 );
 costRateTableSchema.index({ country: 1, version: 1 }, { unique: true, partialFilterExpression: { version: { $type: "number" } } });
 costRateTableSchema.index({ country: 1 }, { unique: true, name: "one_draft_per_country", partialFilterExpression: { status: "draft" } });
-costRateTableSchema.index({ country: 1, status: 1, effectiveFrom: -1, version: -1 });
+costRateTableSchema.index({ country: 1, status: 1, version: -1, effectiveFrom: 1 });
 
 const LOCKED = "This published rate version is locked";
 
@@ -76,7 +76,10 @@ costRateTableSchema.pre("bulkWrite", function blockBulkWrite() {
   throw new Error(`${LOCKED}: bulk writes are not allowed`);
 });
 costRateTableSchema.pre("save", function blockResave() {
-  if (!this.isNew && this.$locals.loadedAsPublished === true) throw new Error(LOCKED);
+  if (this.isNew) return;
+  if (this.$locals.loadedAsPublished === true || this.status === "published") throw new Error(LOCKED);
+  // A partial load, or a draft published since it was read: the write only matches a draft.
+  this.$where = { ...this.$where, status: "draft" };
 });
 costRateTableSchema.post("init", function rememberStatus() {
   this.$locals.loadedAsPublished = this.status === "published";

@@ -15,15 +15,20 @@ import type { CostQuestion } from "../types/cost.types";
 import { minorToPounds, poundsToMinor } from "../utils/money";
 import { type CostRateTable, CostRateTableModel } from "./cost-rate-table.model";
 import { COST_RATES_CACHE_TAG } from "./cost-queries";
+import { findActiveTable } from "./cost-service";
 
 const { country, currency, cityTiers, categories, questions: STRUCTURE } = UK_COST_STRUCTURE;
 const COUNTRY_TIME_ZONE = "Asia/Karachi";
-const SAVE_RETRIES = 2;
+const STALE_EDITOR = "These rates changed since you opened this page. Reload it and check the amounts.";
 
 export type CostEditorData = {
   hasDraft: boolean;
   draftUpdatedAt: string | null;
   latestVersion: number | null;
+  liveVersion: number | null;
+  /** A published version waiting for its date. */
+  scheduledVersion: number | null;
+  scheduledDate: string | null;
   sourceNote: string;
   effectiveDate: string;
   /** "question:option:tier" → pounds as text. */
@@ -58,18 +63,26 @@ function amountsFrom(table: Pick<CostRateTable, "questions">): Record<string, st
 
 /** The draft if there is one, otherwise a new draft starting from the latest published amounts. */
 export async function getCostEditor(now: Date): Promise<CostEditorData> {
-  const [draft, latest] = await Promise.all([
+  const [draft, latest, live] = await Promise.all([
     CostRateTableModel.findOne({ country, status: "draft" }).lean(),
     CostRateTableModel.findOne({ country, status: "published" }).sort({ version: -1 }).lean(),
+    findActiveTable(country, { now: () => now }),
   ]);
   const source = draft ?? latest;
+  const scheduled = latest?.effectiveFrom && latest.effectiveFrom.getTime() > now.getTime() ? latest : null;
+  // Only cells still in the calculator: a renamed option must not block every later save.
+  const known = new Set(allCellKeys());
+  const stored = source ? amountsFrom(source) : {};
   return {
     hasDraft: Boolean(draft),
     draftUpdatedAt: draft?.updatedAt.toISOString() ?? null,
     latestVersion: latest?.version ?? null,
+    liveVersion: live?.version ?? null,
+    scheduledVersion: scheduled?.version ?? null,
+    scheduledDate: scheduled?.effectiveFrom ? localDate(scheduled.effectiveFrom) : null,
     sourceNote: draft?.sourceNote ?? "",
     effectiveDate: draft?.effectiveFrom ? localDate(draft.effectiveFrom) : localDate(now),
-    amounts: source ? amountsFrom(source) : {},
+    amounts: Object.fromEntries(Object.entries(stored).filter(([key]) => known.has(key))),
   };
 }
 
@@ -113,21 +126,33 @@ export const saveCostDraftDefinition = {
     const user = requireUser(ctx.user);
     const questions = buildQuestions(input);
     const effectiveFrom = input.effectiveDate ? new Date(`${input.effectiveDate}T00:00:00+05:00`) : null;
-    for (let attempt = 0; ; attempt += 1) {
+    const latest = await CostRateTableModel.findOne({ country, status: "published" }, { version: 1 }).sort({ version: -1 }).lean();
+    if ((latest?.version ?? null) !== input.baseVersion) throw new AppError("INVALID_STATE", STALE_EDITOR);
+    const fields = { currency, cityTiers: [...cityTiers], categories: [...categories], questions, sourceNote: input.sourceNote, effectiveFrom };
+    let draftId: string;
+    let draftUpdatedAt: Date;
+    if (input.baseDraftUpdatedAt) {
+      const draft = await CostRateTableModel.findOneAndUpdate(
+        { country, status: "draft", updatedAt: new Date(input.baseDraftUpdatedAt) },
+        { $set: fields },
+        { returnDocument: "after", lean: true },
+      );
+      if (!draft) throw new AppError("INVALID_STATE", STALE_EDITOR);
+      draftId = draft._id;
+      draftUpdatedAt = draft.updatedAt;
+    } else {
       try {
-        const draft = await CostRateTableModel.findOneAndUpdate(
-          { country, status: "draft" },
-          { $set: { currency, cityTiers, categories, questions, sourceNote: input.sourceNote, effectiveFrom } },
-          { upsert: true, returnDocument: "after", lean: true },
-        );
-        if (!draft) throw new Error("Draft save returned nothing");
-        await recordAudit({ actor: actorOf(user), action: "cost.draft_saved", targetType: "costRateTable", targetId: draft._id, meta: ctx.meta });
-        return { draftUpdatedAt: draft.updatedAt.toISOString() };
+        const draft = await CostRateTableModel.create({ country, status: "draft" as const, ...fields });
+        draftId = draft._id;
+        draftUpdatedAt = draft.updatedAt;
       } catch (error) {
-        // Two first saves can race on the one-draft index; the next try updates the winner.
-        if (!isDuplicateKey(error) || attempt >= SAVE_RETRIES) throw error;
+        // Someone else started a draft after this page loaded (one-draft index).
+        if (isDuplicateKey(error)) throw new AppError("INVALID_STATE", STALE_EDITOR);
+        throw error;
       }
     }
+    await recordAudit({ actor: actorOf(user), action: "cost.draft_saved", targetType: "costRateTable", targetId: draftId, meta: ctx.meta });
+    return { draftUpdatedAt: draftUpdatedAt.toISOString() };
   },
 } satisfies GuardDefinition<typeof saveCostDraftSchema, { draftUpdatedAt: string }>;
 
@@ -143,7 +168,7 @@ function publishProblems(draft: CostRateTable, now: Date): ErrorDetail[] {
   return problems;
 }
 
-const publishSchema = z.object({ draftUpdatedAt: z.iso.datetime() });
+const publishSchema = z.object({ draftUpdatedAt: z.iso.datetime(), baseVersion: z.number().int().min(1).nullable() });
 
 export const publishCostDraftDefinition = {
   name: "cost.publish",
@@ -162,6 +187,7 @@ export const publishCostDraftDefinition = {
       const problems = publishProblems(draft, now);
       if (problems.length > 0) throw new AppError("VALIDATION_FAILED", "This draft isn't ready to publish.", problems);
       const latest = await CostRateTableModel.findOne({ country, status: "published" }).sort({ version: -1 }).session(session).lean();
+      if ((latest?.version ?? null) !== input.baseVersion) throw new AppError("INVALID_STATE", STALE_EDITOR);
       const next = (latest?.version ?? 0) + 1;
       const published = await CostRateTableModel.updateOne(
         { _id: draft._id, status: "draft" },

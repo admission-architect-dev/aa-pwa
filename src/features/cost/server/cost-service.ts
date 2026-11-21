@@ -13,10 +13,14 @@ import { type CostRateTable, CostRateTableModel } from "./cost-rate-table.model"
 
 export type PublishedCostTable = CostRateTable & { version: number; effectiveFrom: Date };
 
-/** COST-01: the newest published table whose effective date has arrived, or null. */
+/**
+ * COST-01: the highest version whose effective date has arrived, or null. Highest
+ * version rather than latest date, so a correction isn't undone when an older
+ * scheduled version's date arrives.
+ */
 export async function findActiveTable(country: string, clock: Clock): Promise<PublishedCostTable | null> {
   const table = await CostRateTableModel.findOne({ country, status: "published", effectiveFrom: op({ $lte: clock.now() }) })
-    .sort({ effectiveFrom: -1, version: -1 })
+    .sort({ version: -1 })
     .lean();
   if (!table || table.version === null || table.effectiveFrom === null) return null;
   return { ...table, version: table.version, effectiveFrom: table.effectiveFrom };

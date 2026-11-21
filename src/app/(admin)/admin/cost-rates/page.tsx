@@ -22,7 +22,8 @@ async function Editor() {
   return (
     <>
       <p className="mt-4 text-sm text-ink-muted">
-        {initial.latestVersion ? `Latest published version: ${initial.latestVersion}.` : "No rates are published yet, so the public calculator shows “coming soon”."}
+        {initial.liveVersion ? `Live now: version ${initial.liveVersion}.` : "No rates are live yet, so the public calculator shows “coming soon”."}
+        {initial.scheduledVersion ? ` Version ${initial.scheduledVersion} goes live on ${initial.scheduledDate}.` : ""}
         {initial.hasDraft ? " You have an unpublished draft." : ""}
       </p>
       <RateTableEditor initial={initial} />

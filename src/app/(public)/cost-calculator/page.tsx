@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
@@ -8,7 +9,6 @@ import { PageHeader } from "@/components/layout/page-header";
 import { UK_COST_STRUCTURE } from "@/features/cost/constants/cost.constants";
 import { CostCalculator } from "@/features/cost/components/cost-calculator";
 import { getCachedCostOptions } from "@/features/cost/server/cost-queries";
-import { AppError } from "@/lib/errors/app-error";
 
 export const metadata: Metadata = {
   title: "UK student living cost calculator",
@@ -29,10 +29,11 @@ async function Calculator() {
   try {
     options = await getCachedCostOptions(UK_COST_STRUCTURE.country);
   } catch (error) {
-    if (error instanceof AppError && error.code === "DEPENDENCY_UNAVAILABLE") {
-      return <EmptyState title="The calculator is unavailable right now" description="Please try again in a few minutes." action={counsellorLink} />;
-    }
-    throw error;
+    // Framework signals pass through. Errors from a cached function lose their class here,
+    // so anything else is treated as "unavailable" rather than breaking the whole page.
+    unstable_rethrow(error);
+    console.error(JSON.stringify({ level: "error", event: "cost.options_unavailable", error: error instanceof Error ? error.message : "unknown" }));
+    return <EmptyState title="The calculator is unavailable right now" description="Please try again in a few minutes." action={counsellorLink} />;
   }
   if (!options) {
     return <EmptyState title="The calculator is coming soon" description="We're finalising our UK rates. A counsellor can give you a cost estimate in the meantime." action={counsellorLink} />;
