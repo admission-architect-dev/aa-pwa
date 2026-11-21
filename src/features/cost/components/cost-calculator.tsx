@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 
 import { buttonClassName } from "@/components/ui/button";
 
 import type { CostKeyLabel, CostOptionsView } from "../types/cost.types";
 import { calculateCost } from "../utils/calculate-cost";
 import { formatMoney } from "../utils/money";
+
+const subscribeNever = () => () => undefined;
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "Asia/Karachi" });
 
@@ -34,6 +36,9 @@ function ChoiceGroup({ legend, options, value, onChange }: { legend: string; opt
 export function CostCalculator({ options }: { options: CostOptionsView }) {
   const [cityTier, setCityTier] = useState<string | undefined>();
   const [selections, setSelections] = useState<Record<string, string>>({});
+  // Choices stay disabled until the page is interactive: a tap before then would look
+  // selected without being counted, and tapping it again wouldn't register.
+  const interactive = useSyncExternalStore(subscribeNever, () => true, () => false);
 
   const totalQuestions = options.questions.length + 1;
   const answered = Object.keys(selections).length + (cityTier ? 1 : 0);
@@ -42,7 +47,9 @@ export function CostCalculator({ options }: { options: CostOptionsView }) {
 
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
-      <form className="flex flex-col gap-6 rounded-card border border-line bg-surface p-6 sm:p-8" onSubmit={(event) => event.preventDefault()}>
+      <form className="rounded-card border border-line bg-surface p-6 sm:p-8" onSubmit={(event) => event.preventDefault()}>
+        <fieldset disabled={!interactive} className="flex flex-col gap-6">
+          <legend className="sr-only">Your living costs</legend>
         <ChoiceGroup legend="Where will you live?" options={options.cityTiers} value={cityTier} onChange={setCityTier} />
         {options.categories.map((category) => (
           <section key={category.key} aria-labelledby={`cost-${category.key}`} className="flex flex-col gap-5 border-t border-line pt-5">
@@ -62,6 +69,7 @@ export function CostCalculator({ options }: { options: CostOptionsView }) {
               ))}
           </section>
         ))}
+        </fieldset>
       </form>
 
       <section aria-labelledby="cost-result-heading" className="rounded-card border border-line bg-surface p-6 sm:p-8 lg:sticky lg:top-6">
