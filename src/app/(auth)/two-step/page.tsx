@@ -27,7 +27,7 @@ async function TwoStep() {
   }
   return (
     <>
-      <p className="mt-2 mb-6 text-ink-muted">Admin accounts need two-step login. Set it up once; it takes about a minute.</p>
+      <p className="mt-2 mb-6 text-ink-muted">Staff accounts need two-step login. Set it up once; it takes about a minute.</p>
       <TwoStepSetup />
     </>
   );

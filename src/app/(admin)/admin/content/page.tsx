@@ -1,20 +1,21 @@
 import type { Metadata } from "next";
-import { EmptyState } from "@/components/feedback/empty-state";
+import Link from "next/link";
+
 import { PageHeader } from "@/components/layout/page-header";
+import { buttonClassName } from "@/components/ui/button";
 
 export const metadata: Metadata = {
   title: "Content",
-  description: "Public guides and insights articles.",
+  description: "Guides and insights are written and published in the Content Studio.",
 };
 
 export default function AdminContentPage() {
   return (
     <>
-      <PageHeader
-        title="Content"
-        description="Public guides and insights articles."
-      />
-      <EmptyState title="Coming soon" description="This page is planned but not built yet." />
+      <PageHeader title="Content" description="Guides and insights are written and published in the Content Studio." />
+      <Link href="/studio" className={`${buttonClassName()} mt-6`}>
+        Open Content Studio
+      </Link>
     </>
   );
 }

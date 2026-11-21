@@ -8,8 +8,11 @@ export const ROLES = ["student", "parent", "mentor", "partner", "content_editor"
 
 export type Role = (typeof ROLES)[number];
 
-/** Roles that can't finish signing in without an authenticator code (RBAC-04). */
-export const MFA_REQUIRED_ROLES: ReadonlySet<Role> = new Set<Role>(["admin", "super_admin"]);
+/**
+ * Roles that can't finish signing in without an authenticator code (RBAC-04).
+ * Content Editors are included because they can change the public site (decision 2026-11-21).
+ */
+export const MFA_REQUIRED_ROLES: ReadonlySet<Role> = new Set<Role>(["admin", "super_admin", "content_editor"]);
 
 /**
  * What each role may do. Permissions grow here as modules are built; the

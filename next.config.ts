@@ -21,7 +21,8 @@ const contentSecurityPolicy = [
   "font-src 'self'",
   // Development only: the hot-reload WebSocket, without which dev pages keep fully reloading.
   `connect-src 'self'${isDev ? " ws://localhost:* ws://127.0.0.1:*" : ""}`,
-  "frame-src https://challenges.cloudflare.com",
+  // Turnstile, and YouTube's privacy-enhanced embeds in articles (CMS-01).
+  "frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com",
   "worker-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",

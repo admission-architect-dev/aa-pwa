@@ -17,8 +17,8 @@ describe("roles and permissions (SRD 3.1, 3.2)", () => {
     for (const role of ["student", "parent", "partner"] as const) expect(permissionsFor(role).size).toBe(0);
   });
 
-  it("requires MFA for Admin and Super Admin only (RBAC-04)", () => {
-    expect([...MFA_REQUIRED_ROLES].sort()).toEqual(["admin", "super_admin"]);
+  it("requires MFA for Admin, Super Admin and Content Editor (RBAC-04; editors by decision 2026-11-21)", () => {
+    expect([...MFA_REQUIRED_ROLES].sort()).toEqual(["admin", "content_editor", "super_admin"]);
   });
 
   it("recognises only known permission names", () => {
