@@ -9,6 +9,7 @@ import {
   unpublishArticleDefinition,
 } from "@/features/content/server/article-admin";
 import { ArticleModel, ArticleRevisionModel } from "@/features/content/server/article.model";
+import { findLiveArticle, findLiveArticles, findSitemapArticles } from "@/features/content/server/content-reads";
 import { AuditEntryModel } from "@/lib/audit/audit-entry.model";
 import type { Role } from "@/lib/permissions/roles";
 import type { ServerDeps } from "@/lib/server-deps";
@@ -228,6 +229,43 @@ describe("CMS", () => {
       expect(detail?.revisions).toHaveLength(2);
       expect(detail?.article).toMatchObject({ slug: "fake-article", slugLocked: false, isLive: false, revision: revision + 1 });
       expect(clockState.now).toBeInstanceOf(Date);
+    });
+  });
+
+  describe("public reads", () => {
+    it("never exposes a draft or an unpublished article", async () => {
+      const { id, revision } = await create();
+      await saved(id, revision, { body: "Secret draft" });
+      expect(await findLiveArticle("guide", "fake-article")).toBeNull();
+      expect(await findLiveArticles("guide")).toEqual([]);
+      expect(await findSitemapArticles()).toEqual([]);
+    });
+
+    it("shows only the live copy while a newer draft exists", async () => {
+      const { id, revision } = await create();
+      const live = await published(id, await saved(id, revision, { body: "Live text" }));
+      await saved(id, live, { title: "Draft title", body: "Draft text" });
+      const article = await findLiveArticle("guide", "fake-article");
+      expect(article).toMatchObject({ title: "Fake article", body: "Live text" });
+      expect(JSON.stringify(await findLiveArticles("guide"))).not.toContain("Draft");
+      expect(JSON.stringify(article)).not.toContain("Draft");
+    });
+
+    it("finds an article only under its own type", async () => {
+      const { id, revision } = await create();
+      await published(id, await saved(id, revision));
+      expect(await findLiveArticle("insight", "fake-article")).toBeNull();
+      expect(await findLiveArticles("insight")).toEqual([]);
+      expect(await findSitemapArticles()).toMatchObject([{ path: "/guides/fake-article" }]);
+    });
+
+    it("removes an unpublished article from every public read", async () => {
+      const { id, revision } = await create();
+      const live = await published(id, await saved(id, revision));
+      await call(unpublishArticleDefinition, { articleId: id, expectedRevision: live }, deps, editor);
+      expect(await findLiveArticle("guide", "fake-article")).toBeNull();
+      expect(await findLiveArticles("guide")).toEqual([]);
+      expect(await findSitemapArticles()).toEqual([]);
     });
   });
 });
