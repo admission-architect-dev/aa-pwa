@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { UK_COST_STRUCTURE } from "@/features/cost/constants/cost.constants";
+import { getCostEditor, publishCostDraftDefinition, saveCostDraftDefinition } from "@/features/cost/server/cost-admin";
 import { CostRateTableModel } from "@/features/cost/server/cost-rate-table.model";
+import { AuditEntryModel } from "@/lib/audit/audit-entry.model";
 import { calculateCostDefinition, findActiveTable } from "@/features/cost/server/cost-service";
 import type { ServerDeps } from "@/lib/server-deps";
 import { DAY_MS } from "@/lib/time/clock";
@@ -11,6 +13,19 @@ import { call, clockState, leadDeps } from "../helpers/lead-harness";
 import { startTestDb } from "../helpers/test-db";
 
 vi.mock("next/server", () => ({ connection: () => Promise.resolve(), after: () => undefined }));
+const cacheMocks = vi.hoisted(() => ({ updateTag: vi.fn() }));
+vi.mock("next/cache", () => ({ cacheLife: () => undefined, cacheTag: () => undefined, updateTag: cacheMocks.updateTag }));
+vi.mock("@/lib/auth/session", async () => {
+  const { permissionsFor, isRole } = await import("@/lib/permissions/roles");
+  return {
+    getSessionUser: async (headers: Headers) => {
+      const id = headers.get("x-test-user");
+      const role = headers.get("x-test-role");
+      if (!id || !role || !isRole(role)) return null;
+      return { id, role, status: "active", permissions: permissionsFor(role), sessionId: `session-${id}` };
+    },
+  };
+});
 
 async function published(version: number, effectiveFrom: Date, multiplier = 1) {
   const questions = fakeQuestions().map((question) => ({
@@ -24,16 +39,31 @@ async function published(version: number, effectiveFrom: Date, multiplier = 1) {
     country: "GB",
     currency: "GBP",
     version,
-    status: "published",
+    status: "published" as const,
     effectiveFrom,
     sourceNote: "Fake test rates",
-    cityTiers: UK_COST_STRUCTURE.cityTiers,
-    categories: UK_COST_STRUCTURE.categories,
+    cityTiers: [...UK_COST_STRUCTURE.cityTiers],
+    categories: [...UK_COST_STRUCTURE.categories],
     questions,
     publishedBy: "test",
     publishedAt: effectiveFrom,
   });
 }
+
+const owner = { headers: { "x-test-user": "owner-1", "x-test-role": "super_admin" } };
+
+/** Fake pounds for every cell: £1.00 × multiplier. */
+function allAmounts(multiplier = 1): Record<string, string> {
+  const amounts: Record<string, string> = {};
+  for (const question of UK_COST_STRUCTURE.questions) {
+    for (const option of question.options) {
+      for (const tier of UK_COST_STRUCTURE.cityTiers) amounts[`${question.key}:${option.key}:${tier.key}`] = `${multiplier}.00`;
+    }
+  }
+  return amounts;
+}
+
+const pktDate = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" }).format(date);
 
 const request = () => ({ country: "GB", cityTier: "suburbs", selections: firstOptions() });
 
@@ -116,9 +146,101 @@ describe("COST", () => {
     it("allows only one version number per country and one draft", async () => {
       await published(1, new Date(clockState.now.getTime() - DAY_MS));
       await expect(published(1, clockState.now)).rejects.toThrow(/duplicate/i);
-      const draft = { country: "GB", currency: "GBP", status: "draft", sourceNote: "", cityTiers: [], categories: [], questions: [] };
+      const draft = { country: "GB", currency: "GBP", status: "draft" as const, sourceNote: "", cityTiers: [], categories: [], questions: [] };
       await CostRateTableModel.create(draft);
       await expect(CostRateTableModel.create(draft)).rejects.toThrow(/duplicate/i);
+    });
+  });
+
+  describe("Super Admin draft and publish", () => {
+    const draftInput = (multiplier = 1) => ({ sourceNote: "Fake source", effectiveDate: pktDate(clockState.now), amounts: allAmounts(multiplier) });
+
+    async function saveAndPublish(multiplier = 1) {
+      const saved = await call(saveCostDraftDefinition, draftInput(multiplier), deps, owner);
+      if (!saved.ok) throw new Error(saved.error.message);
+      return call(publishCostDraftDefinition, { draftUpdatedAt: saved.data.draftUpdatedAt }, deps, owner);
+    }
+
+    it("refuses signed-out callers (401), and Admins and Mentors (403)", async () => {
+      const out = await call(saveCostDraftDefinition, draftInput(), deps);
+      expect(!out.ok && out.status).toBe(401);
+      for (const role of ["admin", "mentor"]) {
+        const refused = await call(publishCostDraftDefinition, { draftUpdatedAt: clockState.now.toISOString() }, deps, { headers: { "x-test-user": "u", "x-test-role": role } });
+        expect(!refused.ok && refused.status).toBe(403);
+      }
+    });
+
+    it("saves exact pence and reports a bad amount on its own field", async () => {
+      const key = "gym:budget:suburbs";
+      const bad = await call(saveCostDraftDefinition, { ...draftInput(), amounts: { ...allAmounts(), [key]: "12.345" } }, deps, owner);
+      expect(!bad.ok && bad.error.details[0]?.field).toBe(`amounts.${key}`);
+      await call(saveCostDraftDefinition, { ...draftInput(), amounts: { ...allAmounts(), [key]: "19.99" } }, deps, owner);
+      const editor = await getCostEditor(clockState.now);
+      expect(editor.amounts[key]).toBe("19.99");
+      expect(await CostRateTableModel.countDocuments({ status: "draft" })).toBe(1);
+    });
+
+    it("refuses an amount for an option that doesn't exist", async () => {
+      const outcome = await call(saveCostDraftDefinition, { ...draftInput(), amounts: { "gym:yacht:suburbs": "1.00" } }, deps, owner);
+      expect(!outcome.ok && outcome.status).toBe(400);
+    });
+
+    it("won't publish an incomplete draft, one with no source, or a past date", async () => {
+      const incomplete = await call(saveCostDraftDefinition, { ...draftInput(), amounts: { "gym:none:suburbs": "0" } }, deps, owner);
+      if (!incomplete.ok) throw new Error("save failed");
+      const missing = await call(publishCostDraftDefinition, { draftUpdatedAt: incomplete.data.draftUpdatedAt }, deps, owner);
+      expect(!missing.ok && missing.status).toBe(400);
+      const noSource = await call(saveCostDraftDefinition, { ...draftInput(), sourceNote: "" }, deps, owner);
+      if (!noSource.ok) throw new Error("save failed");
+      expect((await call(publishCostDraftDefinition, { draftUpdatedAt: noSource.data.draftUpdatedAt }, deps, owner)).ok).toBe(false);
+      const past = await call(saveCostDraftDefinition, { ...draftInput(), effectiveDate: pktDate(new Date(clockState.now.getTime() - 2 * DAY_MS)) }, deps, owner);
+      if (!past.ok) throw new Error("save failed");
+      expect((await call(publishCostDraftDefinition, { draftUpdatedAt: past.data.draftUpdatedAt }, deps, owner)).ok).toBe(false);
+      expect(await CostRateTableModel.countDocuments({ status: "published" })).toBe(0);
+    });
+
+    it("publishes the next version, audits it, refreshes the cache, and keeps the old version", async () => {
+      cacheMocks.updateTag.mockClear();
+      expect(await saveAndPublish(1)).toMatchObject({ ok: true, data: { version: 1 } });
+      clockState.now = new Date(clockState.now.getTime() + DAY_MS);
+      expect(await saveAndPublish(2)).toMatchObject({ ok: true, data: { version: 2 } });
+      const outcome = await call(calculateCostDefinition, request(), deps);
+      expect(outcome.ok && outcome.data.version).toBe(2);
+      expect(outcome.ok && outcome.data.totalMinor).toBe(1600);
+      const first = await CostRateTableModel.findOne({ version: 1 }).lean();
+      expect(first?.questions[0]?.options[0]?.amountsMinor.suburbs).toBe(100);
+      expect(cacheMocks.updateTag).toHaveBeenCalledWith("cost-rates");
+      expect(await AuditEntryModel.countDocuments({ action: "cost.published", "actor.id": "owner-1" })).toBeGreaterThanOrEqual(2);
+    });
+
+    it("two simultaneous publishes make one version", async () => {
+      const saved = await call(saveCostDraftDefinition, draftInput(), deps, owner);
+      if (!saved.ok) throw new Error("save failed");
+      const results = await Promise.all([
+        call(publishCostDraftDefinition, { draftUpdatedAt: saved.data.draftUpdatedAt }, deps, owner),
+        call(publishCostDraftDefinition, { draftUpdatedAt: saved.data.draftUpdatedAt }, deps, owner),
+      ]);
+      expect(results.filter((result) => result.ok)).toHaveLength(1);
+      expect(results.find((result) => !result.ok)).toMatchObject({ status: 409 });
+      expect(await CostRateTableModel.countDocuments({ status: "published" })).toBe(1);
+      expect(await CostRateTableModel.countDocuments({ status: "draft" })).toBe(0);
+    });
+
+    it("won't publish a draft someone else changed after you saved it", async () => {
+      const mine = await call(saveCostDraftDefinition, draftInput(1), deps, owner);
+      if (!mine.ok) throw new Error("save failed");
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await call(saveCostDraftDefinition, draftInput(3), deps, { headers: { "x-test-user": "owner-2", "x-test-role": "super_admin" } });
+      const outcome = await call(publishCostDraftDefinition, { draftUpdatedAt: mine.data.draftUpdatedAt }, deps, owner);
+      expect(!outcome.ok && outcome.status).toBe(409);
+    });
+
+    it("starts the editor from the latest published amounts", async () => {
+      await saveAndPublish(4);
+      const editor = await getCostEditor(clockState.now);
+      expect(editor.amounts["gym:none:suburbs"]).toBe("4.00");
+      expect(editor.latestVersion).toBe(1);
+      expect(editor.hasDraft).toBe(false);
     });
   });
 });
