@@ -31,6 +31,12 @@ export function unsubscribeUrl(leadId: string, env: Pick<AppEnvConfig, "authSecr
   return `${env.appUrl}/unsubscribe?token=${encodeURIComponent(unsubscribeToken(leadId, env))}`;
 }
 
+/** RFC 8058 one-click headers that every marketing email must carry (LEAD-04). */
+export function marketingEmailHeaders(leadId: string, env: Pick<AppEnvConfig, "authSecret" | "appUrl">): Record<string, string> {
+  const url = `${env.appUrl}/api/v1/leads/unsubscribe?token=${encodeURIComponent(unsubscribeToken(leadId, env))}`;
+  return { "List-Unsubscribe": `<${url}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
+}
+
 function leadIdFromToken(token: string, env: Pick<AppEnvConfig, "authSecret">): string | null {
   const [leadId, given, extra] = token.split(".");
   if (!leadId || !given || extra !== undefined || !z.uuid().safeParse(leadId).success) return null;
@@ -45,7 +51,8 @@ export const unsubscribeLeadDefinition = {
   name: "leads.unsubscribe",
   access: { kind: "public" },
   input: unsubscribeSchema,
-  rateLimit: { limit: 30, windowMs: 60 * 60 * 1000 },
+  // No per-IP limit: mail providers send one-click requests from shared IPs. A bad token
+  // is refused before any query, and repeating a valid one changes nothing.
   handler: async (input, ctx) => {
     const leadId = leadIdFromToken(input.token, ctx.deps.env);
     const lead = leadId ? await LeadModel.findById(leadId, { email: 1 }).lean() : null;
@@ -64,7 +71,7 @@ export const unsubscribeLeadDefinition = {
   },
 } satisfies GuardDefinition<typeof unsubscribeSchema, { status: "unsubscribed" }>;
 
-export type LeadExportRow = Pick<Lead, "name" | "email" | "destination" | "level" | "source"> & { campaign: string | null };
+export type LeadExportRow = Pick<Lead, "name" | "email" | "destination" | "level" | "source"> & { leadId: string; campaign: string | null };
 
 /** People who may receive marketing: one row per email (its current lead). */
 export async function* marketingAudience(): AsyncIterable<LeadExportRow> {
@@ -73,15 +80,19 @@ export async function* marketingAudience(): AsyncIterable<LeadExportRow> {
     .lean()
     .cursor();
   for await (const lead of cursor) {
-    yield { name: lead.name, email: lead.email, destination: lead.destination, level: lead.level, source: lead.source, campaign: lead.utm.campaign };
+    yield { leadId: lead._id, name: lead.name, email: lead.email, destination: lead.destination, level: lead.level, source: lead.source, campaign: lead.utm.campaign };
   }
 }
 
-/** One CSV cell. A leading =, +, -, @, tab or return is neutralised so spreadsheets can't run it as a formula. */
+/**
+ * One CSV cell. A leading =, +, -, @, tab or return is neutralised so spreadsheets
+ * can't run it as a formula, and every value is quoted so a semicolon-separated
+ * locale can't split a formula out into its own cell.
+ */
 export function csvCell(value: string | null): string {
   if (value === null) return "";
   const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 const noInput = z.object({});
@@ -94,9 +105,9 @@ export const exportLeadsDefinition = {
   handler: async (_input, ctx) => {
     const user = ctx.user;
     if (!user || !EXPORT_ROLES.has(user.role)) throw new AppError("FORBIDDEN", "You don't have access to this.");
-    const lines = ["name,email,destination,level,source,campaign"];
+    const lines = ["name,email,destination,level,source,campaign,unsubscribe_url"];
     for await (const row of marketingAudience()) {
-      lines.push([row.name, row.email, row.destination, row.level, row.source, row.campaign].map(csvCell).join(","));
+      lines.push([row.name, row.email, row.destination, row.level, row.source, row.campaign, unsubscribeUrl(row.leadId, ctx.deps.env)].map(csvCell).join(","));
     }
     const count = lines.length - 1;
     await recordAudit({ actor: actorOf(user), action: "lead.exported", targetType: "lead", meta: ctx.meta, after: { count } });

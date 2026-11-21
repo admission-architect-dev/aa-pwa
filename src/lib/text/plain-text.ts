@@ -1,5 +1,6 @@
 const SCRIPT_OR_STYLE = /<(script|style)\b[^>]*>[\s\S]*?(<\/\1\s*>|$)/gi;
-const TAG = /<\/?[a-z!?][^>]*(>|$)/gi;
+// Only a closed tag: ordinary text like "IELTS <7 for UK" must survive.
+const TAG = /<\/?[a-z!?][^<>]*>/gi;
 // Control characters except tab and newline.
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 

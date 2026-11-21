@@ -29,7 +29,7 @@ type Submission = {
   utm: EnquiryInput["utm"];
 };
 
-export type SubmitResult = { leadId: string; created: boolean };
+export type SubmitResult = { leadId: string; created: boolean; reopened: boolean };
 
 function isDuplicateKey(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === 11000;
@@ -43,18 +43,15 @@ async function requireHuman(token: string, ctx: GuardContext): Promise<void> {
 }
 
 /**
- * LEAD-02. A repeat within 30 days never overwrites stored contact details or
- * consent, because this form can't prove the sender owns the email: it only
- * fills empty fields and keeps the rest on the activity for staff to read.
+ * LEAD-02. A repeat within 30 days never changes the stored details or consent,
+ * not even empty fields, because this form can't prove the sender owns the
+ * email. What they sent is kept on the activity for staff to read.
  */
-async function mergeRepeat(leadId: string, input: Submission, now: Date, ctx: GuardContext, session: ClientSession): Promise<void> {
+async function mergeRepeat(leadId: string, input: Submission, now: Date, ctx: GuardContext, session: ClientSession): Promise<boolean> {
   const lead = await LeadModel.findById(leadId).session(session);
   if (!lead) throw new Error("Current lead disappeared");
   lead.lastSubmittedAt = now;
   lead.submissionCount += 1;
-  lead.phone ??= input.phone;
-  lead.level ??= input.level;
-  lead.lastMessage ??= input.message;
   const reopened = lead.status === "lost";
   if (reopened) {
     lead.status = "new";
@@ -85,6 +82,7 @@ async function mergeRepeat(leadId: string, input: Submission, now: Date, ctx: Gu
     { session },
   );
   await recordAudit({ actor: { type: "guest" }, action: "lead.resubmitted", targetType: "lead", targetId: leadId, meta: ctx.meta, after: { reopened } }, session);
+  return reopened;
 }
 
 async function createLead(input: Submission, now: Date, ctx: GuardContext, session: ClientSession): Promise<string> {
@@ -131,15 +129,17 @@ async function saveSubmission(input: Submission, ctx: GuardContext): Promise<Sub
       return await withTransaction(async (session) => {
         const current = await LeadModel.findOne({ currentEmail: input.email }, { lastSubmittedAt: 1 }).session(session).lean();
         if (current && current.lastSubmittedAt.getTime() >= cutoff) {
-          await mergeRepeat(current._id, input, now, ctx, session);
-          return { leadId: current._id, created: false };
+          const reopened = await mergeRepeat(current._id, input, now, ctx, session);
+          return { leadId: current._id, created: false, reopened };
         }
         if (current) await LeadModel.updateOne({ _id: current._id }, { $set: { currentEmail: null } }, { session });
-        return { leadId: await createLead(input, now, ctx, session), created: true };
+        return { leadId: await createLead(input, now, ctx, session), created: true, reopened: false };
       });
     } catch (error) {
       // Lost the race to create this email's lead: the next try merges into the winner.
-      if (!isDuplicateKey(error) || attempt >= MAX_DUPLICATE_RETRIES) throw error;
+      if (!isDuplicateKey(error)) throw error;
+      // A duplicate-key message contains the email, and errors are logged: never rethrow it.
+      if (attempt >= MAX_DUPLICATE_RETRIES) throw new Error("Lead submission kept conflicting");
     }
   }
 }

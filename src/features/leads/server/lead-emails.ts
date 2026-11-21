@@ -64,7 +64,7 @@ export async function notifyLeadOwner(lead: Pick<Lead, "_id" | "ownerId">, deps:
 }
 
 /** After the response: assign a new lead, tell its owner, confirm to the sender. One failure never blocks the rest. */
-export async function afterSubmission(result: { leadId: string; created: boolean }, deps: EmailDeps): Promise<void> {
+export async function afterSubmission(result: { leadId: string; created: boolean; reopened: boolean }, deps: EmailDeps): Promise<void> {
   if (result.created) {
     try {
       const ownerId = await assignNextMentor();
@@ -74,6 +74,15 @@ export async function afterSubmission(result: { leadId: string; created: boolean
       }
     } catch (error) {
       logFailure("lead.assignment_failed", result.leadId, error);
+    }
+  }
+  if (result.reopened) {
+    // A lost lead came back with a fresh 24-hour promise: its owner needs to know.
+    try {
+      const lead = await LeadModel.findById(result.leadId, { ownerId: 1 }).lean();
+      if (lead) await notifyLeadOwner(lead, deps);
+    } catch (error) {
+      logFailure("lead.reopen_notify_failed", result.leadId, error);
     }
   }
   try {

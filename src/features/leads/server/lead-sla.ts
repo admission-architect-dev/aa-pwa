@@ -56,6 +56,8 @@ export async function runLeadSlaCheck(deps: SlaDeps): Promise<{ alerted: number 
       console.error(JSON.stringify({ level: "error", event: "lead.sla_alert_failed", leadId }));
       continue;
     }
+    const failedCount = sends.filter((send) => send.status === "rejected").length;
+    if (failedCount > 0) console.error(JSON.stringify({ level: "error", event: "lead.sla_alert_partial", leadId, failedCount }));
     await LeadActivityModel.create({ leadId, type: "sla_alert", createdAt: now, data: null });
     await recordAudit({ actor: { type: "system", job: "lead-sla" }, action: "lead.sla_alert", targetType: "lead", targetId: leadId });
     alerted += 1;

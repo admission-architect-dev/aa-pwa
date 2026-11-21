@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { consumeVerificationToken, issueVerificationLink } from "@/features/auth/server/email-verification";
 import { finishAccountDefinition } from "@/features/auth/server/google-flows";
 import { LeadActivityModel, LeadModel } from "@/features/leads/server/lead.model";
-import { csvCell, exportLeadsDefinition, marketingAudience, unsubscribeLeadDefinition, unsubscribeToken } from "@/features/leads/server/lead-consent";
+import { csvCell, exportLeadsDefinition, marketingAudience, marketingEmailHeaders, unsubscribeLeadDefinition, unsubscribeToken } from "@/features/leads/server/lead-consent";
 import { leadSlaJobDefinition, runLeadSlaCheck } from "@/features/leads/server/lead-sla";
 import { changeLeadStatusDefinition, getLeadDefinition, listLeadsDefinition } from "@/features/leads/server/lead-staff";
 import { joinWaitlistDefinition, submitLeadDefinition } from "@/features/leads/server/lead-submit";
@@ -149,12 +149,26 @@ describe("LEAD", () => {
       expect(activity?.data).toMatchObject({ name: "Someone Else", destination: "US" });
     });
 
-    it("keeps the first UTM and fills a waitlist lead's empty level and message", async () => {
+    it("a stranger can't plant details on a waitlist lead's empty fields", async () => {
       await call(joinWaitlistDefinition, { name: "Ayesha Khan", email: enquiry.email, destination: "UK", contactConsent: true, marketingConsent: false, utm: { source: "first" }, turnstileToken: "ok-token" }, deps);
-      await call(submitLeadDefinition, enquiry, deps);
+      await call(submitLeadDefinition, { ...enquiry, name: "Someone Else", phone: "+447700900000" }, deps);
       const lead = await LeadModel.findOne().lean();
-      expect(lead).toMatchObject({ level: "Masters", lastMessage: enquiry.message });
+      expect(lead).toMatchObject({ name: "Ayesha Khan", phone: null, level: null, lastMessage: null });
       expect(lead?.utm.source).toBe("first");
+      const activity = await LeadActivityModel.findOne({ leadId: lead?._id, type: "resubmitted" }).lean();
+      expect(activity?.data).toMatchObject({ phone: "+447700900000", level: "Masters", message: enquiry.message });
+    });
+
+    it("never puts an email address in the error when duplicate retries run out", async () => {
+      const duplicate = Object.assign(new Error(`E11000 duplicate key { currentEmail: "${enquiry.email}" }`), { code: 11000 });
+      const spy = vi.spyOn(LeadModel.db, "transaction").mockRejectedValue(duplicate);
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const outcome = await call(submitLeadDefinition, enquiry, deps);
+      const lines = logged.mock.calls.flat().join(" ");
+      spy.mockRestore();
+      logged.mockRestore();
+      expect(!outcome.ok && outcome.status).toBe(500);
+      expect(lines).not.toContain(enquiry.email);
     });
 
     it("simultaneous submissions make one lead with every activity", async () => {
@@ -187,6 +201,16 @@ describe("LEAD", () => {
       await LeadModel.updateOne({}, { $set: { status: "converted" } });
       await call(submitLeadDefinition, enquiry, deps);
       expect((await LeadModel.findOne().lean())?.status).toBe("converted");
+    });
+
+    it("tells the owner when a lost lead comes back", async () => {
+      await addUser("mentor-a", "mentor");
+      await call(submitLeadDefinition, enquiry, deps);
+      await LeadModel.updateOne({}, { $set: { status: "lost", lostReason: "No reply" } });
+      outbox.length = 0;
+      advance(DAY_MS + 1000);
+      await call(submitLeadDefinition, enquiry, deps);
+      expect(outbox.map((m) => m.to)).toContain("mentor-a@staff.example.com");
     });
 
     it("starts a new lead after 30 days", async () => {
@@ -386,6 +410,20 @@ describe("LEAD", () => {
       expect(outbox.map((m) => m.to)).toEqual(["owner-1@staff.example.com"]);
     });
 
+    it("logs a partial alert failure without any address", async () => {
+      await addUser("admin-1", "admin");
+      await addUser("owner-1", "super_admin");
+      await call(submitLeadDefinition, enquiry, deps);
+      emailControl.failFor.add("admin-1@staff.example.com");
+      advance(21 * HOUR_MS);
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await runLeadSlaCheck(deps);
+      const lines = logged.mock.calls.flat().join(" ");
+      logged.mockRestore();
+      expect(lines).toContain("lead.sla_alert_partial");
+      expect(lines).not.toContain("admin-1@staff.example.com");
+    });
+
     it("tries again next run when no Admin could be emailed", async () => {
       await addUser("admin-1", "admin");
       await call(submitLeadDefinition, enquiry, deps);
@@ -427,6 +465,21 @@ describe("LEAD", () => {
       expect(await LeadActivityModel.countDocuments({ type: "unsubscribed" })).toBe(1);
     });
 
+    it("doesn't rate-limit one-click unsubscribes from a mail provider's shared IP", async () => {
+      const lead = await optedIn();
+      const token = unsubscribeToken(lead._id, deps.env);
+      const results = [];
+      for (let i = 0; i < 35; i += 1) results.push(await call(unsubscribeLeadDefinition, { token }, deps, { ip: "198.51.100.77" }));
+      expect(results.every((r) => r.ok)).toBe(true);
+    });
+
+    it("builds List-Unsubscribe headers for marketing emails", async () => {
+      const lead = await optedIn();
+      const headers = marketingEmailHeaders(lead._id, deps.env);
+      expect(headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
+      expect(headers["List-Unsubscribe"]).toContain("/api/v1/leads/unsubscribe?token=");
+    });
+
     it("changes nothing for a tampered token", async () => {
       const lead = await optedIn();
       const token = `${unsubscribeToken(lead._id, deps.env).slice(0, -2)}xx`;
@@ -455,6 +508,8 @@ describe("LEAD", () => {
       for (const risky of ["=cmd|' /C calc'!A0", "+1+1", "-2", "@SUM(A1)", "\t=1"]) expect(csvCell(risky).replace(/^"/, "").startsWith("'")).toBe(true);
       expect(csvCell('say "hi", ok')).toBe('"say ""hi"", ok"');
       expect(csvCell(null)).toBe("");
+      // Quoted, so Excel's semicolon list separator can't split out a formula cell.
+      expect(csvCell("x;=cmd|' /C calc'!A0")).toBe('"x;=cmd|\' /C calc\'!A0"');
     });
 
     it("lets only Admins export, and records the export", async () => {
@@ -464,6 +519,7 @@ describe("LEAD", () => {
       const admin = await call(exportLeadsDefinition, {}, deps, as("admin-1", "admin"));
       expect(admin.ok && admin.data.count).toBe(1);
       expect(admin.ok && admin.data.csv).toContain(enquiry.email);
+      expect(admin.ok && admin.data.csv).toContain("/unsubscribe?token=");
       expect(await AuditEntryModel.countDocuments({ action: "lead.exported", "actor.id": "admin-1" })).toBeGreaterThan(0);
     });
   });
