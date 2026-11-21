@@ -6,7 +6,7 @@ import type { z } from "zod";
 import { type GuardDefinition, runGuarded } from "@/lib/access/guard";
 import { prepareDatabase } from "@/lib/access/prepare-database";
 import type { EmailMessage } from "@/lib/email/send-email";
-import { createMemoryCookieJar } from "@/lib/http/cookie-jar";
+import { type CookieJar, createMemoryCookieJar } from "@/lib/http/cookie-jar";
 import type { ServerDeps } from "@/lib/server-deps";
 
 /** Shared setup for the LEAD integration tests: a movable clock, an outbox and a fake Turnstile. */
@@ -58,7 +58,7 @@ export async function call<TSchema extends z.ZodType, TResult>(
   definition: GuardDefinition<TSchema, TResult>,
   input: unknown,
   deps: ServerDeps,
-  options: { ip?: string; headers?: Record<string, string>; prepare?: () => Promise<void> } = {},
+  options: { ip?: string; headers?: Record<string, string>; prepare?: () => Promise<void>; cookies?: CookieJar } = {},
 ) {
   counter += 1;
   const tasks: (() => Promise<void>)[] = [];
@@ -74,7 +74,7 @@ export async function call<TSchema extends z.ZodType, TResult>(
         country: null,
       },
       prepare: options.prepare ?? (() => prepareDatabase(deps)),
-      cookies: createMemoryCookieJar(),
+      cookies: options.cookies ?? createMemoryCookieJar(),
       defer: (task) => tasks.push(task),
     },
     deps,
