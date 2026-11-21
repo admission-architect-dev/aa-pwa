@@ -6,9 +6,9 @@ Needs **two human reviewers** (auth). Later branches: (2) sessions / logout ever
 
 ## Decisions this plan rests on (grilling, 2026-11-19)
 
-- Better Auth, Google now and Apple later (Uniserv-owned developer accounts; Apple needs D-U-N-S and https staging).
+- Better Auth, Google now and Apple later (Admission Architect-owned developer accounts; Apple needs D-U-N-S and https staging).
 - Argon2id via `@node-rs/argon2` instead of Better Auth's default scrypt.
-- Email: Resend (Uniserv account). Until the key exists, emails print to the server console.
+- Email: Resend (Admission Architect account). Until the key exists, emails print to the server console.
 - Breached-password check against Have I Been Pwned (k-anonymity); **fails open** with a log line if the service is down.
 - "Staff" = Mentor, Content Editor, Admin, Super Admin → 8-hour sessions; Admin/Super Admin also 30-min idle and mandatory TOTP. Students, Parents, Partners → 30 days sliding.
 - Collections: `users`, `sessions`, `accounts`, `verifications`, with our fields on `users`.
