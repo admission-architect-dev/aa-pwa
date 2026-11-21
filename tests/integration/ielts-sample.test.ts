@@ -65,7 +65,7 @@ describe("IELTS sample", () => {
   beforeEach(async () => {
     clockState.now = START;
     stubTurnstile();
-    await Promise.all([MockAttemptModel.deleteMany({}), MockFormModel.deleteMany({}), MockItemModel.deleteMany({}), db.clearRateLimits?.()]);
+    await Promise.all([MockAttemptModel.deleteMany({}), MockFormModel.deleteMany({}), MockItemModel.deleteMany({})]);
   });
 
   describe("taking the test", () => {
