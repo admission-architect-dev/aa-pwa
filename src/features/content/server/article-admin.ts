@@ -6,11 +6,11 @@ import type { ClientSession, HydratedDocument } from "mongoose";
 import type { GuardContext, GuardDefinition } from "@/lib/access/guard";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import type { SessionUser } from "@/lib/auth/session";
-import { withTransaction } from "@/lib/db/connect";
+import { op, withTransaction } from "@/lib/db/connect";
 import { AppError, type ErrorDetail } from "@/lib/errors/app-error";
 
 import { ARTICLES_CACHE_TAG, type ArticleType, DEFAULT_AUTHOR_NAME, type RevisionKind } from "../constants/article.constants";
-import { articleActionSchema, createArticleSchema, rollbackArticleSchema, saveArticleSchema, type SaveArticleInput } from "../schemas/article.schema";
+import { articleActionSchema, createArticleSchema, listRevisionsSchema, rollbackArticleSchema, saveArticleSchema, type SaveArticleInput } from "../schemas/article.schema";
 import { type Article, type ArticleContent, ArticleModel, ArticleRevisionModel } from "./article.model";
 
 const CONFLICT = "Someone else changed this article. Reload it and check their changes.";
@@ -126,7 +126,8 @@ export const saveArticleDefinition = {
   input: saveArticleSchema,
   handler: async (input, ctx) => {
     try {
-      return await changeArticle({
+      const content = contentFrom(input);
+      const { revision } = await changeArticle({
         articleId: input.articleId,
         expectedRevision: input.expectedRevision,
         kind: "saved",
@@ -135,15 +136,17 @@ export const saveArticleDefinition = {
         apply: (article) => {
           if (article.firstPublishedAt && article.slug !== input.slug) throw slugError(SLUG_LOCKED, "slug_locked");
           article.slug = input.slug;
-          article.draft = contentFrom(input);
+          article.draft = content;
         },
       });
+      // The stored, cleaned text, so the editor never shows something other than what was saved.
+      return { revision, fields: { slug: input.slug, ...content } };
     } catch (error) {
       if (isDuplicateKey(error)) throw slugError(SLUG_TAKEN, "slug_taken");
       throw error;
     }
   },
-} satisfies GuardDefinition<typeof saveArticleSchema, { revision: number }>;
+} satisfies GuardDefinition<typeof saveArticleSchema, { revision: number; fields: ArticleContent & { slug: string } }>;
 
 function publishProblems(draft: ArticleContent): ErrorDetail[] {
   const problems: ErrorDetail[] = [];
@@ -228,9 +231,12 @@ export type StudioArticleRow = {
   updatedAt: string;
 };
 
+export type StudioRevision = { id: string; number: number; kind: RevisionKind; title: string; createdAt: string };
+
 export type StudioArticle = {
   article: Omit<StudioArticleRow, "title" | "updatedAt"> & { slugLocked: boolean; revision: number; draft: ArticleContent };
-  revisions: { id: string; number: number; kind: RevisionKind; title: string; createdAt: string }[];
+  revisions: StudioRevision[];
+  hasMoreRevisions: boolean;
 };
 
 function hasChanges(article: Pick<Article, "draft" | "live">): boolean {
@@ -254,7 +260,7 @@ export async function listStudioArticles(): Promise<StudioArticleRow[]> {
 export async function getStudioArticle(id: string): Promise<StudioArticle | null> {
   const article = await ArticleModel.findById(id).lean();
   if (!article) return null;
-  const revisions = await ArticleRevisionModel.find({ articleId: id }).sort({ number: -1 }).limit(REVISIONS_SHOWN).lean();
+  const { revisions, hasMore } = await revisionPage(id);
   return {
     article: {
       id: article._id,
@@ -266,7 +272,18 @@ export async function getStudioArticle(id: string): Promise<StudioArticle | null
       revision: article.revision,
       draft: plainContent(article.draft),
     },
-    revisions: revisions.map((revision) => ({
+    revisions,
+    hasMoreRevisions: hasMore,
+  };
+}
+
+/** Newest first, a page at a time, so every revision stays reachable (CMS-03). */
+async function revisionPage(articleId: string, before?: number): Promise<{ revisions: StudioRevision[]; hasMore: boolean }> {
+  const filter = before === undefined ? { articleId } : { articleId, number: op({ $lt: before }) };
+  const rows = await ArticleRevisionModel.find(filter).sort({ number: -1 }).limit(REVISIONS_SHOWN + 1).lean();
+  return {
+    hasMore: rows.length > REVISIONS_SHOWN,
+    revisions: rows.slice(0, REVISIONS_SHOWN).map((revision) => ({
       id: revision._id,
       number: revision.number,
       kind: revision.kind,
@@ -275,3 +292,10 @@ export async function getStudioArticle(id: string): Promise<StudioArticle | null
     })),
   };
 }
+
+export const listArticleRevisionsDefinition = {
+  name: "content.list-revisions",
+  access: { kind: "permission", permission: "content:manage" },
+  input: listRevisionsSchema,
+  handler: (input) => revisionPage(input.articleId, input.before),
+} satisfies GuardDefinition<typeof listRevisionsSchema, { revisions: StudioRevision[]; hasMore: boolean }>;

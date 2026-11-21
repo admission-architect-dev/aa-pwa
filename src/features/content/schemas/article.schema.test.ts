@@ -37,6 +37,12 @@ describe("CMS-01 article rules", () => {
     expect(saveArticleSchema.safeParse({ ...valid, [field]: value }).success).toBe(false);
   });
 
+  it("never deletes the text after an unclosed tag or comment", () => {
+    expect(stripHtmlFromMarkdown("Replace <template> with your name.\n\nThe rest of the article.")).toBe("Replace  with your name.\n\nThe rest of the article.");
+    expect(stripHtmlFromMarkdown("Before <script>after")).toBe("Before after");
+    expect(stripHtmlFromMarkdown("Before <!-- after")).toBe("Before  after");
+  });
+
   it("removes HTML from the body but keeps Markdown", () => {
     expect(stripHtmlFromMarkdown("Hi<script>alert(1)</script> there")).toBe("Hi there");
     expect(stripHtmlFromMarkdown("A <iframe src=x></iframe>B <img src=x onerror=alert(1)>C")).toBe("A B C");

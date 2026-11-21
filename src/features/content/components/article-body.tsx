@@ -14,6 +14,9 @@ import { youtubeVideoId } from "../utils/youtube";
  * - Markdown # headings render one level lower: the article title is the page's only h1.
  */
 function safeUrl(url: string): string {
+  // `//host` and `/\host` leave the site while looking like relative links.
+  // Markdown has already encoded a backslash as %5C by the time it reaches here.
+  if (/^\s*(?:[/\\]|%5c){2}/i.test(url)) return "";
   const cleaned = defaultUrlTransform(url);
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(cleaned)?.[1]?.toLowerCase();
   return !scheme || scheme === "http" || scheme === "https" || scheme === "mailto" ? cleaned : "";
@@ -34,7 +37,12 @@ function soleLinkHref(node: unknown): string | undefined {
   if (typeof only !== "object" || only === null || !("tagName" in only) || only.tagName !== "a") return undefined;
   if (!("properties" in only) || typeof only.properties !== "object" || only.properties === null || !("href" in only.properties)) return undefined;
   const href = only.properties.href;
-  return typeof href === "string" ? href : undefined;
+  if (typeof href !== "string") return undefined;
+  // Only a bare URL becomes a video: a link with its own words stays a link.
+  if (!("children" in only) || !Array.isArray(only.children) || only.children.length !== 1) return undefined;
+  const label: unknown = only.children[0];
+  const text = typeof label === "object" && label !== null && "value" in label ? String(label.value) : "";
+  return text === href ? href : undefined;
 }
 
 const components: Components = {

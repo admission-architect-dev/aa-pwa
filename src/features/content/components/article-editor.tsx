@@ -10,8 +10,8 @@ import { Button } from "@/components/ui/button";
 import { fieldErrors } from "@/features/auth/components/field-errors";
 
 import { ARTICLE_TYPE_PATHS, type RevisionKind } from "../constants/article.constants";
-import { publishArticle, rollbackArticle, saveArticle, unpublishArticle } from "../server/actions";
-import type { StudioArticle } from "../server/article-admin";
+import { listArticleRevisions, publishArticle, rollbackArticle, saveArticle, unpublishArticle } from "../server/actions";
+import type { StudioArticle, StudioRevision } from "../server/article-admin";
 import { ArticleBody } from "./article-body";
 
 const KIND_LABELS: Record<RevisionKind, string> = {
@@ -75,14 +75,29 @@ export function ArticleEditor({ initial }: { initial: StudioArticle }) {
   const [notice, setNotice] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [confirming, setConfirming] = useState<Confirming>(null);
   const [showPreview, setShowPreview] = useState(false);
+  const [olderRevisions, setOlderRevisions] = useState<StudioRevision[]>([]);
+  const [hasMoreOlder, setHasMoreOlder] = useState<boolean | null>(null);
   const [pending, startTransition] = useTransition();
   const dirty = JSON.stringify(fields) !== JSON.stringify(savedFields);
 
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    // In-app links and sign-out don't fire beforeunload, so they're asked about here.
+    const guardClick = (event: MouseEvent) => {
+      if (!(event.target instanceof Element)) return;
+      const link = event.target.closest<HTMLAnchorElement>("a[href]");
+      const leavesPage = (link && link.origin === window.location.origin && link.target !== "_blank") || event.target.closest("[data-leave-guard]");
+      if (!leavesPage || window.confirm("You have unsaved changes. Leave without saving?")) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    document.addEventListener("click", guardClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("click", guardClick, true);
+    };
   }, [dirty]);
 
   const set = (key: keyof Fields) => (event: { currentTarget: { value: string } }) => {
@@ -92,12 +107,16 @@ export function ArticleEditor({ initial }: { initial: StudioArticle }) {
   };
 
   function showError(error: { message: string; details: { field?: string; message: string }[] }) {
-    setErrors(fieldErrors({ ...error, code: "VALIDATION_FAILED", requestId: "", details: error.details.map((detail) => ({ ...detail, code: "" })) }));
+    const details = error.details.map((detail) => ({ ...detail, code: "", field: detail.field?.startsWith("countryTags.") ? "countryTags" : detail.field }));
+    setErrors(fieldErrors({ ...error, code: "VALIDATION_FAILED", requestId: "", details }));
     setNotice({ tone: "error", text: error.message });
     setConfirming(null);
   }
 
-  /** Saves when there are edits. Returns the current revision, or null if the save failed. */
+  /**
+   * Saves when there are edits. Returns the revision, or null if it failed or if
+   * cleaning changed the text, so nobody publishes words they haven't seen.
+   */
   async function saveIfNeeded(): Promise<number | null> {
     if (!dirty) return revision;
     setErrors({});
@@ -118,8 +137,16 @@ export function ArticleEditor({ initial }: { initial: StudioArticle }) {
       showError(result.error);
       return null;
     }
+    const stored = result.data.fields;
+    const cleaned: Fields = { ...stored, countryTags: stored.countryTags.join(", "), reviewDate: stored.reviewDate ?? "" };
     setRevision(result.data.revision);
-    setSavedFields(fields);
+    setFields(cleaned);
+    setSavedFields(cleaned);
+    if (cleaned.body !== fields.body.trim()) {
+      setConfirming(null);
+      setNotice({ tone: "error", text: "HTML was removed from your article. Check the text below, then save or publish again." });
+      return null;
+    }
     return result.data.revision;
   }
 
@@ -177,6 +204,21 @@ export function ArticleEditor({ initial }: { initial: StudioArticle }) {
     });
   }
 
+  function loadOlder() {
+    const shown = [...initial.revisions, ...olderRevisions];
+    const before = Math.min(...shown.map((entry) => entry.number));
+    startTransition(async () => {
+      const result = await listArticleRevisions({ articleId: initial.article.id, before });
+      if (!result.ok) {
+        showError(result.error);
+        return;
+      }
+      // Keep what's on screen too: a later save moves the newest page forward.
+      setOlderRevisions((current) => [...current, ...initial.revisions, ...result.data.revisions]);
+      setHasMoreOlder(result.data.hasMore);
+    });
+  }
+
   function insert(before: string, after: string, sample: string) {
     const area = bodyRef.current;
     if (!area) return;
@@ -191,6 +233,8 @@ export function ArticleEditor({ initial }: { initial: StudioArticle }) {
     });
   }
 
+  const revisions = [...new Map([...initial.revisions, ...olderRevisions].map((entry) => [entry.id, entry])).values()].sort((a, b) => b.number - a.number);
+  const canLoadOlder = hasMoreOlder ?? initial.hasMoreRevisions;
   const publicPath = `${ARTICLE_TYPE_PATHS[initial.article.type]}/${fields.slug}`;
 
   return (
@@ -321,7 +365,7 @@ export function ArticleEditor({ initial }: { initial: StudioArticle }) {
         </h2>
         {dirty ? <p className="mb-2 text-sm text-ink-muted">Save your changes before restoring an earlier version.</p> : null}
         <ol className="divide-y divide-line rounded-card border border-line bg-surface">
-          {initial.revisions.map((entry) => {
+          {revisions.map((entry) => {
             const isConfirming = typeof confirming === "object" && confirming?.revisionId === entry.id;
             return (
               <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
@@ -346,6 +390,11 @@ export function ArticleEditor({ initial }: { initial: StudioArticle }) {
             );
           })}
         </ol>
+        {canLoadOlder ? (
+          <Button variant="secondary" className="mt-3" disabled={pending} onClick={loadOlder}>
+            Load older versions
+          </Button>
+        ) : null}
       </section>
     </div>
   );

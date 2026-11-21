@@ -5,19 +5,21 @@ import { countryCodeSchema } from "@/lib/validation/common";
 
 import { ARTICLE_TYPES } from "../constants/article.constants";
 
-const DANGEROUS_BLOCK = /<(script|style|iframe|object|embed|noscript|svg|math|template)\b[^>]*>[\s\S]*?(<\/\1\s*>|$)/gi;
-const HTML_COMMENT = /<!--[\s\S]*?(-->|$)/g;
+const DANGEROUS_BLOCK = /<(script|style|iframe|object|embed|noscript|svg|math|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
+const HTML_COMMENT = /<!--[\s\S]*?-->/g;
+const UNCLOSED_COMMENT = /<!--/g;
 // A real tag name followed by a space, slash or `>`. Markdown autolinks like <https://x> don't match.
 const HTML_TAG = /<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/gi;
 
 /**
  * CMS-01: removes HTML from a Markdown body on save, repeating until stable so
- * nested tricks can't survive. The renderer also ignores HTML, as a second layer.
+ * nested tricks can't survive. An unclosed tag loses only the tag, never the
+ * writing after it. The renderer also ignores HTML, as a second layer.
  */
 export function stripHtmlFromMarkdown(value: string): string {
   let current = value;
   for (let pass = 0; pass < 5; pass += 1) {
-    const next = current.replace(DANGEROUS_BLOCK, "").replace(HTML_COMMENT, "").replace(HTML_TAG, "");
+    const next = current.replace(DANGEROUS_BLOCK, "").replace(HTML_COMMENT, "").replace(UNCLOSED_COMMENT, "").replace(HTML_TAG, "");
     if (next === current) break;
     current = next;
   }
@@ -71,3 +73,4 @@ export type SaveArticleInput = z.output<typeof saveArticleSchema>;
 
 export const articleActionSchema = z.object({ articleId: z.uuid(), expectedRevision: z.number().int().min(1) });
 export const rollbackArticleSchema = articleActionSchema.extend({ revisionId: z.uuid() });
+export const listRevisionsSchema = z.object({ articleId: z.uuid(), before: z.number().int().min(1) });

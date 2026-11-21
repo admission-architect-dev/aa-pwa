@@ -4,6 +4,7 @@ import { defineAction } from "@/lib/access/define-action";
 
 import {
   createArticleDefinition,
+  listArticleRevisionsDefinition,
   publishArticleDefinition,
   rollbackArticleDefinition,
   saveArticleDefinition,
@@ -16,3 +17,4 @@ export const saveArticle = defineAction(saveArticleDefinition);
 export const publishArticle = defineAction(publishArticleDefinition);
 export const unpublishArticle = defineAction(unpublishArticleDefinition);
 export const rollbackArticle = defineAction(rollbackArticleDefinition);
+export const listArticleRevisions = defineAction(listArticleRevisionsDefinition);

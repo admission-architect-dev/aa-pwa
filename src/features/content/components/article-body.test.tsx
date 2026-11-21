@@ -35,6 +35,17 @@ describe("ArticleBody (CMS-01)", () => {
     expect(html).toContain('href="/guides"');
   });
 
+  it("refuses protocol-relative links", () => {
+    const html = render("[a](//evil.example/x) [b](/\\evil.example/y)");
+    expect(html).not.toContain("evil.example");
+  });
+
+  it("keeps custom link text instead of turning it into a video", () => {
+    const html = render("[Watch our walkthrough](https://youtu.be/dQw4w9WgXcQ)");
+    expect(html).not.toContain("<iframe");
+    expect(html).toContain("Watch our walkthrough");
+  });
+
   it("does not render Markdown images", () => {
     expect(render("![tracker](https://evil.example/pixel.png)")).not.toContain("<img");
   });

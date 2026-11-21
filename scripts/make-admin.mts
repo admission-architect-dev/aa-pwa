@@ -100,7 +100,7 @@ async function main(): Promise<void> {
     const result = await setRole(db, input, new Date());
     console.log(`Done: ${input.email} is now ${result.after} (was ${result.before}).`);
     console.log(`Signed out of ${result.sessionsEnded} device(s). Log in again to use the new role.`);
-    if (result.after === "admin" || result.after === "super_admin") console.log("The next login asks for the two-step set-up (authenticator app) if it isn't set up yet.");
+    if (result.after === "admin" || result.after === "super_admin" || result.after === "content_editor") console.log("The next login asks for the two-step set-up (authenticator app) if it isn't set up yet.");
     if (input.resetTwoStep) console.log(result.twoStepReset ? "Two-step set-up removed: the next login sets it up again." : "There was no two-step set-up to remove.");
   } finally {
     await connection.close();

@@ -10,7 +10,7 @@ import { findLiveArticle, findLiveArticles, findSitemapArticles, type PublicArti
 
 /**
  * Cached reads of published content, the same for every visitor (no user data).
- * Publish, unpublish and rollback refresh them through ARTICLES_CACHE_TAG.
+ * Publish and unpublish refresh them through ARTICLES_CACHE_TAG.
  */
 export async function listPublishedArticles(type: ArticleType): Promise<PublicArticleSummary[]> {
   "use cache";

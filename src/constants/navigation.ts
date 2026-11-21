@@ -58,6 +58,7 @@ export const MENTOR_NAV: readonly NavItem[] = [
 export const STUDIO_NAV: readonly NavItem[] = [
   { href: "/studio", label: "Articles" },
   { href: "/studio/new", label: "New article" },
+  { href: "/studio/settings", label: "Settings" },
 ];
 
 export const PARTNER_NAV: readonly NavItem[] = [

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import {
   createArticleDefinition,
   getStudioArticle,
+  listArticleRevisionsDefinition,
   publishArticleDefinition,
   rollbackArticleDefinition,
   saveArticleDefinition,
@@ -105,6 +106,13 @@ describe("CMS", () => {
       const { id, revision } = await create();
       await saved(id, revision, { body: "Safe<script>alert(1)</script> text" });
       expect((await ArticleModel.findById(id).lean())?.draft.body).toBe("Safe text");
+    });
+
+    it("returns the cleaned text, so the editor shows exactly what was stored", async () => {
+      const { id, revision } = await create();
+      const outcome = await save(id, revision, { body: "Keep <b>this</b> <template> and the rest" });
+      expect(outcome.ok && outcome.data.fields.body).toBe("Keep this  and the rest");
+      expect((await ArticleModel.findById(id).lean())?.draft.body).toBe("Keep this  and the rest");
     });
 
     it("keeps edits out of the live copy until publish", async () => {
@@ -220,6 +228,21 @@ describe("CMS", () => {
       const foreign = await ArticleRevisionModel.findOne({ articleId: theirs.id }).lean();
       const outcome = await call(rollbackArticleDefinition, { articleId: mine.id, revisionId: foreign?._id, expectedRevision: mine.revision }, deps, editor);
       expect(!outcome.ok && outcome.status).toBe(404);
+    });
+
+    it("can page through every revision, past the first 50", async () => {
+      const { id, revision } = await create();
+      let current = revision;
+      for (let i = 0; i < 55; i += 1) current = await saved(id, current, { body: `Version ${i}` });
+      const detail = await getStudioArticle(id);
+      expect(detail?.revisions).toHaveLength(50);
+      expect(detail?.hasMoreRevisions).toBe(true);
+      const before = detail?.revisions.at(-1)?.number;
+      const older = await call(listArticleRevisionsDefinition, { articleId: id, before }, deps, editor);
+      expect(older.ok && older.data.revisions.map((entry) => entry.number)).toEqual([6, 5, 4, 3, 2, 1]);
+      expect(older.ok && older.data.hasMore).toBe(false);
+      const refused = await call(listArticleRevisionsDefinition, { articleId: id, before }, deps, as("student"));
+      expect(!refused.ok && refused.status).toBe(403);
     });
 
     it("gives the Studio the article and its revisions", async () => {

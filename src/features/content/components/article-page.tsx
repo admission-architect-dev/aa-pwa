@@ -24,7 +24,8 @@ export async function articleMetadata(type: ArticleType, slug: string): Promise<
     article = await findArticle(type, slug);
   } catch (error) {
     unstable_rethrow(error);
-    return { title: SECTION_LABELS[type], robots: { index: false } };
+    // A brief outage must not tell search engines to drop a live article.
+    return { title: SECTION_LABELS[type] };
   }
   if (!article) notFound();
   const path = `${ARTICLE_TYPE_PATHS[type]}/${article.slug}`;

@@ -13,6 +13,7 @@ export function SignOutButton() {
   return (
     <Button
       variant="ghost"
+      data-leave-guard
       disabled={pending}
       onClick={() =>
         startTransition(async () => {
