@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
@@ -19,10 +18,9 @@ const subscribeNever = () => () => undefined;
 const COUNTER_FROM = MAX_MESSAGE_CHARS - 200;
 
 /** The conversation lives only in this component: nothing is saved (decision 6). */
-export function AssistantChat({ signedIn }: { signedIn: boolean }) {
-  const about = useSearchParams().get("about")?.trim().slice(0, 120);
+export function AssistantChat({ signedIn, topic }: { signedIn: boolean; topic?: string | null }) {
   const interactive = useSyncExternalStore(subscribeNever, () => true, () => false);
-  const [draft, setDraft] = useState(about ? `Tell me about ${about}` : "");
+  const [draft, setDraft] = useState(topic ? `Tell me about ${topic}` : "");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [asking, setAsking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -153,7 +151,7 @@ export function AssistantChat({ signedIn }: { signedIn: boolean }) {
           </div>
         </form>
       )}
-      <p className="text-sm text-ink-muted">Answers come from our published guides and can be wrong, so check important details with a counsellor. Chats aren&apos;t saved, and leaving this page clears them.</p>
+      <p className="text-sm text-ink-muted">Answers come from our published guides and can be wrong, so check important details with a counsellor. Your question is sent to our AI provider, so please don&apos;t include personal details. We don&apos;t save chats, and leaving this page clears them.</p>
     </div>
   );
 }

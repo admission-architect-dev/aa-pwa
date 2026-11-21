@@ -44,7 +44,7 @@ const envSchema = z
     /** Chat model for the AI gateway (KB-10). Defaults to the model in src/lib/ai/gateway.ts. */
     AI_MODEL: z.string().trim().min(1).max(100).optional(),
     /** Site-wide assistant messages per day (KB-05). Protects the provider's free tier. */
-    AI_DAILY_MESSAGE_CAP: z.coerce.number().int().min(0).max(1_000_000).optional(),
+    AI_DAILY_MESSAGE_CAP: z.preprocess((value) => (typeof value === "string" && !value.trim() ? undefined : value), z.coerce.number().int().min(0).max(1_000_000).optional()),
     /** Cloudflare Turnstile CAPTCHA: secret (server) and site key (public, shown in forms). */
     TURNSTILE_SECRET_KEY: optionalValue,
     NEXT_PUBLIC_TURNSTILE_SITE_KEY: optionalValue,

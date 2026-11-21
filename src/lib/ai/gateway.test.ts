@@ -69,6 +69,12 @@ describe("AI gateway (KB-10)", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("KB-10 reports a 400, such as a retired model, as an outage and not as bad output", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const retired = Response.json({ error: { message: "model gone", type: "invalid_request_error" } }, { status: 400 });
+    await expect(gateway(vi.fn<typeof fetch>(async () => retired)).completeJson(request)).rejects.toBeInstanceOf(AiUnavailableError);
+  });
+
   it.each(["not json", '{"wrong":1}'])("rejects output that doesn't match the schema: %s", async (content) => {
     vi.spyOn(console, "info").mockImplementation(() => undefined);
     await expect(gateway(vi.fn<typeof fetch>(async () => reply(content))).completeJson(request)).rejects.toBeInstanceOf(AiInvalidOutputError);

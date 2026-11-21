@@ -101,9 +101,11 @@ export async function ArticleView({ type, slug }: { type: ArticleType; slug: str
         <Link href={`/contact?utm_source=${type}`} className="mt-3 inline-block font-semibold text-brand-strong">
           Talk to a counsellor
         </Link>
-        <Link href={`/assistant?about=${encodeURIComponent(article.title)}`} className="mt-3 ml-6 inline-block font-semibold text-brand-strong">
-          Ask about this
-        </Link>
+        {article.useInAssistant ? (
+          <Link href={`/assistant?about=${type}/${article.slug}`} className="mt-3 ml-6 inline-block font-semibold text-brand-strong">
+            Ask about this
+          </Link>
+        ) : null}
       </aside>
     </article>
   );

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { Schema } from "mongoose";
 
-import { defineModel } from "@/lib/db/connect";
+import { defineModel, op } from "@/lib/db/connect";
 import type { Clock } from "@/lib/time/clock";
 
 /**
@@ -77,6 +77,12 @@ export async function peekRateLimit(bucket: string, subject: string | null, rule
   const { key } = windowKey(bucket, subject, rule, clock.now().getTime());
   const window = await RateLimitModel.findById(key).lean();
   return window?.count ?? 0;
+}
+
+/** Gives back one hit for work that never happened. Never goes below zero. */
+export async function refundRateLimit(bucket: string, subject: string | null, rule: RateLimitRule, clock: Clock): Promise<void> {
+  const { key } = windowKey(bucket, subject, rule, clock.now().getTime());
+  await RateLimitModel.updateOne({ _id: key, count: op({ $gt: 0 }) }, { $inc: { count: -1 } });
 }
 
 /**

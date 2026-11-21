@@ -110,9 +110,32 @@ describe("answerQuestion", () => {
     expect(completeJson).toHaveBeenCalledTimes(1);
   });
 
+  it("a search failure offers a counsellor and logs no question text", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { completeJson } = setup([good]);
+    const deps = { env: {} as AppEnvConfig, clock: { now: () => new Date("2026-11-21T09:00:00Z") }, ai: { completeJson } as unknown as AiGateway };
+    const reply = await answerQuestion({ message: "private-question", earlierQuestions: [], requestId: "req-1" }, deps, async () => Promise.reject(new Error("text index required: private-question")));
+    expect(reply.status).toBe("unavailable");
+    expect(reply.answer).toContain("counsellor");
+    expect(JSON.stringify(log.mock.calls)).not.toContain("private-question");
+  });
+
+  it("KB-02 checks numbers against the cited source, not every retrieved one", async () => {
+    const withFee = { ...second, text: "The fee is 524." };
+    const bad = { status: "answered", answer: "The fee is 524.", citedSourceIds: ["S1"] };
+    const { ask } = setup([bad, bad], [chunk, withFee]);
+    expect((await ask("Fake question")).status).toBe("unknown");
+  });
+
+  it("shows ampersands from the source as plain text", async () => {
+    const source = { ...chunk, text: "See https://gov.example/a?x=1&y=2 for R&D." };
+    const { ask } = setup([{ status: "answered", answer: "See https://gov.example/a?x=1&amp;y=2 for R&amp;D.", citedSourceIds: ["S1"] }], [source]);
+    expect(await ask("Fake question")).toMatchObject({ status: "answered", answer: "See https://gov.example/a?x=1&y=2 for R&D." });
+  });
+
   it("uses the last earlier question to search for a follow-up", async () => {
     const { ask, retriever } = setup([good]);
     await ask("and in Canada?", ["first", "What are the visa fees?"]);
-    expect(retriever).toHaveBeenCalledWith("What are the visa fees? and in Canada?", expect.anything());
+    expect(retriever).toHaveBeenCalledWith("and in Canada? What are the visa fees?", expect.anything());
   });
 });

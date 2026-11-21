@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { ASSISTANT_DEVICE_COOKIE } from "@/features/knowledge-base/constants/assistant.constants";
 import { askAssistantDefinition } from "@/features/knowledge-base/server/assistant-action";
 import { KbChunkModel } from "@/features/knowledge-base/server/kb-chunk.model";
+import { AiInvalidOutputError, AiUnavailableError } from "@/lib/ai/ai-errors";
 import type { AiGateway } from "@/lib/ai/gateway";
 import { createMemoryCookieJar } from "@/lib/http/cookie-jar";
 import type { ServerDeps } from "@/lib/server-deps";
@@ -32,6 +33,9 @@ describe("assistant action (KB-05)", () => {
   let deps: ServerDeps;
   let completeJson: ReturnType<typeof vi.fn>;
   let run = 0;
+  const nextMinute = () => {
+    clockState.now = new Date(clockState.now.getTime() + 60_000);
+  };
 
   const ask = (cookies = createMemoryCookieJar(), options: { headers?: Record<string, string>; ip?: string; token?: string; message?: string } = {}) =>
     call(
@@ -79,7 +83,11 @@ describe("assistant action (KB-05)", () => {
   it("KB-05 the 11th guest message returns 429 with a sign-up prompt", async () => {
     const cookies = createMemoryCookieJar();
     await ask(cookies, { token: "ok-token" });
-    for (let index = 0; index < 9; index += 1) expect((await ask(cookies)).ok).toBe(true);
+    for (let index = 0; index < 9; index += 1) {
+      nextMinute();
+      expect((await ask(cookies)).ok).toBe(true);
+    }
+    nextMinute();
     const blocked = await ask(cookies);
     expect(!blocked.ok && blocked.status).toBe(429);
     expect(!blocked.ok && blocked.error.code).toBe("DAILY_LIMIT_REACHED");
@@ -88,20 +96,33 @@ describe("assistant action (KB-05)", () => {
   });
 
   it("KB-05 students get 30", async () => {
-    for (let index = 0; index < 30; index += 1) expect((await ask(createMemoryCookieJar(), { headers: student })).ok).toBe(true);
+    for (let index = 0; index < 30; index += 1) {
+      nextMinute();
+      expect((await ask(createMemoryCookieJar(), { headers: student })).ok).toBe(true);
+    }
+    nextMinute();
     const blocked = await ask(createMemoryCookieJar(), { headers: student });
     expect(!blocked.ok && blocked.status).toBe(429);
     expect(!blocked.ok && blocked.error.message).not.toMatch(/free account/i);
   });
 
   it("KB-05 parallel requests can't pass the limit", async () => {
-    const results = await Promise.all(Array.from({ length: 36 }, () => ask(createMemoryCookieJar(), { headers: student })));
-    expect(results.filter((result) => result.ok)).toHaveLength(30);
+    for (let index = 0; index < 29; index += 1) {
+      nextMinute();
+      await ask(createMemoryCookieJar(), { headers: student });
+    }
+    nextMinute();
+    const results = await Promise.all(Array.from({ length: 3 }, () => ask(createMemoryCookieJar(), { headers: student })));
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(completeJson).toHaveBeenCalledTimes(30);
   });
 
   it("students sharing one IP have separate limits", async () => {
     const ip = "198.51.100.9";
-    for (let index = 0; index < 30; index += 1) await ask(createMemoryCookieJar(), { headers: student, ip });
+    for (let index = 0; index < 30; index += 1) {
+      nextMinute();
+      await ask(createMemoryCookieJar(), { headers: student, ip });
+    }
     expect((await ask(createMemoryCookieJar(), { headers: { "x-test-user": "student-2", "x-test-role": "student" }, ip })).ok).toBe(true);
   });
 
@@ -133,6 +154,60 @@ describe("assistant action (KB-05)", () => {
     await ask(createMemoryCookieJar(), { headers: student, message: "unmatchedword" });
     const matched = await ask(createMemoryCookieJar(), { headers: student });
     expect(matched.ok && matched.data.status).toBe("answered");
+  });
+
+  it("I1 one device can't fire a burst into the model", async () => {
+    const results = await Promise.all(Array.from({ length: 6 }, () => ask(createMemoryCookieJar(), { headers: student })));
+    expect(results.filter((result) => result.ok)).toHaveLength(3);
+    const blocked = results.find((result) => !result.ok);
+    expect(blocked && !blocked.ok && blocked.error.code).toBe("RATE_LIMITED");
+    expect(completeJson).toHaveBeenCalledTimes(3);
+  });
+
+  it("I1 one IP can't use the whole site allowance", async () => {
+    const ip = "198.51.100.44";
+    deps = { ...deps, env: { ...deps.env, aiDailyMessageCap: 1000 } };
+    for (let index = 0; index < 60; index += 1) {
+      const headers = { "x-test-user": `student-${index}`, "x-test-role": "student" };
+      expect((await ask(createMemoryCookieJar(), { headers, ip })).ok).toBe(true);
+    }
+    const stopped = await ask(createMemoryCookieJar(), { headers: { "x-test-user": "student-last", "x-test-role": "student" }, ip });
+    expect(stopped.ok && stopped.data.status).toBe("unavailable");
+    expect(completeJson).toHaveBeenCalledTimes(60);
+  }, 60_000);
+
+  it("I2 the site cap counts a regenerated answer", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    deps = { ...deps, env: { ...deps.env, aiDailyMessageCap: 1 } };
+    completeJson.mockImplementationOnce(async () => Promise.reject(new AiInvalidOutputError()));
+    const outcome = await ask(createMemoryCookieJar(), { headers: student });
+    expect(outcome.ok && outcome.data.status).toBe("unavailable");
+    expect(completeJson).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
+  });
+
+  it("I3 an outage doesn't use up a guest's questions", async () => {
+    completeJson.mockImplementation(async () => Promise.reject(new AiUnavailableError("status 429")));
+    const cookies = createMemoryCookieJar();
+    await ask(cookies, { token: "ok-token" });
+    for (let index = 0; index < 12; index += 1) {
+      nextMinute();
+      const outcome = await ask(cookies);
+      expect(outcome.ok && outcome.data.status).toBe("unavailable");
+    }
+    completeJson.mockImplementation(async () => ({ status: "answered", answer: "Fake answer.", citedSourceIds: ["S1"] }));
+    nextMinute();
+    const recovered = await ask(cookies);
+    expect(recovered.ok && recovered.data).toMatchObject({ status: "answered", remaining: 9 });
+  });
+
+  it("I3 the site stop doesn't use up a student's questions", async () => {
+    deps = { ...deps, env: { ...deps.env, aiDailyMessageCap: 0 } };
+    for (let index = 0; index < 31; index += 1) {
+      nextMinute();
+      const outcome = await ask(createMemoryCookieJar(), { headers: student });
+      expect(outcome.ok && outcome.data.status).toBe("unavailable");
+    }
   });
 
   it("no chat text is written to the database", async () => {

@@ -24,16 +24,23 @@ export type AssistantReply = {
 };
 
 const unknownReply = (): AssistantReply => ({ status: "unknown", answer: UNKNOWN_ANSWER, citations: [] });
+const unavailableReply = (): AssistantReply => ({ status: "unavailable", answer: UNAVAILABLE_ANSWER, citations: [] });
+
+/** The prompt escapes sources, so a model may copy those escapes back. `&amp;` goes last. */
+function fromData(value: string): string {
+  return value.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+}
 
 /** The answer as shown to the user, or the reason it can't be shown. */
 function checkOutput(output: AssistantOutput, chunks: readonly RetrievedChunk[]): { reply: AssistantReply } | { problem: string } {
   if (output.status === "unknown") return { reply: unknownReply() };
-  const answer = output.answer.trim();
+  const answer = fromData(output.answer).trim();
   if (!answer) return { problem: "empty" };
   const cited = [...new Set(output.citedSourceIds)];
   const used = cited.map((id) => (/^S[1-9]$/.test(id) ? chunks[Number(id.slice(1)) - 1] : undefined));
   if (used.length === 0 || used.some((chunk) => !chunk)) return { problem: "citation" };
-  const sourceText = chunks.map((chunk) => `${chunk.title}\n${chunk.section}\n${chunk.text}`).join("\n");
+  // Only what it cited: a figure from a source it didn't use is still unsupported.
+  const sourceText = used.map((chunk) => (chunk ? `${chunk.title}\n${chunk.section}\n${chunk.text}` : "")).join("\n");
   const problem = answerProblem(answer, { sourceText, systemLines: SYSTEM_LINES });
   if (problem) return { problem };
   const citations = new Map(used.flatMap((chunk) => (chunk ? [[chunk.href, { title: chunk.title, href: chunk.href }] as const] : [])));
@@ -45,17 +52,24 @@ export async function answerQuestion(
   input: { message: string; earlierQuestions: string[]; requestId: string },
   deps: { env: AppEnvConfig; clock: Clock; ai?: AiGateway },
   retriever: Retriever = retrieveChunks,
-  /** KB-05: asked once, only when a model call is actually needed. */
-  allowModelCall: () => Promise<boolean> = async () => true,
+  /** KB-05: asked before every model call, including a regeneration. */
+  allowModelCall: (attempt: number) => Promise<boolean> = async () => true,
 ): Promise<AssistantReply> {
   const lastQuestion = input.earlierQuestions.at(-1);
-  const chunks = await retriever(lastQuestion ? `${lastQuestion} ${input.message}` : input.message, deps);
+  let chunks: RetrievedChunk[];
+  try {
+    chunks = await retriever(lastQuestion ? `${input.message} ${lastQuestion}` : input.message, deps);
+  } catch {
+    // A database error can quote the query, so only the event is logged.
+    console.error(JSON.stringify({ level: "error", event: "assistant.search_failed", requestId: input.requestId }));
+    return unavailableReply();
+  }
   if (chunks.length === 0) return unknownReply();
-  if (!(await allowModelCall())) return { status: "unavailable", answer: UNAVAILABLE_ANSWER, citations: [] };
 
   const gateway = aiGatewayFor(deps);
   const user = buildUserPrompt(input.message, input.earlierQuestions, chunks);
   for (let attempt = 0; attempt < MAX_TRIES; attempt += 1) {
+    if (!(await allowModelCall(attempt))) return unavailableReply();
     try {
       const output = await gateway.completeJson({
         system: ASSISTANT_SYSTEM_PROMPT,
@@ -71,7 +85,7 @@ export async function answerQuestion(
       console.warn(JSON.stringify({ level: "warn", event: "assistant.answer_blocked", requestId: input.requestId, reason: checked.problem, attempt }));
     } catch (error) {
       if (error instanceof AiInvalidOutputError) continue;
-      if (error instanceof AiUnavailableError) return { status: "unavailable", answer: UNAVAILABLE_ANSWER, citations: [] };
+      if (error instanceof AiUnavailableError) return unavailableReply();
       throw error;
     }
   }

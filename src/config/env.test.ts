@@ -26,6 +26,11 @@ describe("loadEnv (SRD 2.4: secrets server-only, validated with Zod)", () => {
     expect(env.trustProxyHops).toBe(0);
   });
 
+  it("KB-05 a blank AI cap counts as unset, not zero", () => {
+    expect(loadEnv({ NODE_ENV: "development", AI_DAILY_MESSAGE_CAP: "" }).aiDailyMessageCap).toBeNull();
+    expect(loadEnv({ NODE_ENV: "development", AI_DAILY_MESSAGE_CAP: "250" }).aiDailyMessageCap).toBe(250);
+  });
+
   it("accepts a complete production configuration", () => {
     expect(loadEnv(productionSecrets).appEnv).toBe("production");
   });

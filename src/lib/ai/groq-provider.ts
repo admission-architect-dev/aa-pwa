@@ -39,8 +39,7 @@ export async function groqComplete(request: ProviderRequest, options: { apiKey: 
   } catch {
     throw new AiUnavailableError("network or timeout");
   }
-  // With strict mode Groq reports output that failed the schema as a 400.
-  if (response.status === 400) throw new AiInvalidOutputError();
+  // Strict mode doesn't return schema errors, so a 400 means a bad request or retired model.
   if (!response.ok) throw new AiUnavailableError(`status ${response.status}`);
   const parsed = responseSchema.safeParse(await response.json().catch(() => null));
   const content = parsed.success ? parsed.data.choices[0]?.message.content : null;
