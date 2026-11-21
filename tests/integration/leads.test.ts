@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { consumeVerificationToken, issueVerificationLink } from "@/features/auth/server/email-verification";
+import { finishAccountDefinition } from "@/features/auth/server/google-flows";
 import { LeadActivityModel, LeadModel } from "@/features/leads/server/lead.model";
 import { csvCell, exportLeadsDefinition, marketingAudience, unsubscribeLeadDefinition, unsubscribeToken } from "@/features/leads/server/lead-consent";
 import { leadSlaJobDefinition, runLeadSlaCheck } from "@/features/leads/server/lead-sla";
@@ -23,7 +25,7 @@ vi.mock("@/lib/auth/session", async () => {
       const id = headers.get("x-test-user");
       const role = headers.get("x-test-role");
       if (!id || !role || !isRole(role)) return null;
-      return { id, role, status: "active", permissions: permissionsFor(role), sessionId: `session-${id}` };
+      return { id, role, status: headers.get("x-test-status") ?? "active", permissions: permissionsFor(role), sessionId: `session-${id}` };
     },
   };
 });
@@ -463,6 +465,69 @@ describe("LEAD", () => {
       expect(admin.ok && admin.data.count).toBe(1);
       expect(admin.ok && admin.data.csv).toContain(enquiry.email);
       expect(await AuditEntryModel.countDocuments({ action: "lead.exported", "actor.id": "admin-1" })).toBeGreaterThan(0);
+    });
+  });
+
+  describe("LEAD-05 linking to accounts", () => {
+    const meta = { requestId: "lead-05-test", ip: null, userAgent: "vitest" };
+
+    async function pendingStudent(id: string, email: string, status: "pending_verification" | "pending_profile" = "pending_verification") {
+      await UserModel.create({
+        _id: id,
+        name: "Ayesha Khan",
+        email,
+        emailVerified: status === "pending_profile",
+        role: "student",
+        status,
+        dateOfBirth: status === "pending_profile" ? null : "2000-01-15",
+        createdAt: clockState.now,
+        updatedAt: clockState.now,
+      });
+    }
+    const tokenFrom = (url: string) => new URL(url).searchParams.get("token") ?? "";
+
+    it("converts the lead when the email is verified, keeping the original source", async () => {
+      await call(submitLeadDefinition, enquiry, deps);
+      await pendingStudent("student-1", enquiry.email);
+      expect((await LeadModel.findOne().lean())?.status).toBe("new");
+      await consumeVerificationToken(tokenFrom(await issueVerificationLink("student-1", deps)), meta, deps);
+      const lead = await LeadModel.findOne().lean();
+      expect(lead).toMatchObject({ status: "converted", userId: "student-1" });
+      expect(lead?.utm.source).toBe("instagram");
+      expect(await LeadActivityModel.countDocuments({ leadId: lead?._id, type: "converted" })).toBe(1);
+    });
+
+    it("converts on finishing a Google account", async () => {
+      await call(submitLeadDefinition, enquiry, deps);
+      await pendingStudent("student-2", enquiry.email, "pending_profile");
+      const outcome = await call(
+        finishAccountDefinition,
+        { name: "Ayesha Khan", dateOfBirth: "2000-01-15", countryCode: "PK", acceptTerms: true },
+        deps,
+        { headers: { "x-test-user": "student-2", "x-test-role": "student", "x-test-status": "pending_profile" } },
+      );
+      expect(outcome.ok).toBe(true);
+      expect(await LeadModel.findOne().lean()).toMatchObject({ status: "converted", userId: "student-2" });
+    });
+
+    it("leaves a lost lead alone", async () => {
+      await call(submitLeadDefinition, enquiry, deps);
+      await LeadModel.updateOne({}, { $set: { status: "lost", lostReason: "No reply" } });
+      await pendingStudent("student-3", enquiry.email);
+      await consumeVerificationToken(tokenFrom(await issueVerificationLink("student-3", deps)), meta, deps);
+      expect((await LeadModel.findOne().lean())?.status).toBe("lost");
+    });
+
+    it("a lead failure never blocks verifying the account", async () => {
+      await call(submitLeadDefinition, enquiry, deps);
+      await pendingStudent("student-4", enquiry.email);
+      const url = await issueVerificationLink("student-4", deps);
+      const spy = vi.spyOn(LeadModel, "findOneAndUpdate").mockImplementationOnce(() => {
+        throw new Error("database hiccup");
+      });
+      await expect(consumeVerificationToken(tokenFrom(url), meta, deps)).resolves.toEqual({ status: "active" });
+      spy.mockRestore();
+      expect((await UserModel.findById("student-4").lean())?.status).toBe("active");
     });
   });
 });

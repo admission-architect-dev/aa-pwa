@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { Schema } from "mongoose";
 
+import { convertLeadForVerifiedUser } from "@/features/leads/server/lead-conversion";
 import { recordAudit } from "@/lib/audit/record-audit";
 import { type AccountStatus, statusAfterEmailConfirmed, UserModel } from "@/lib/auth/user.model";
 import { defineModel } from "@/lib/db/connect";
@@ -129,5 +130,6 @@ export async function consumeVerificationToken(token: string, meta: RequestMeta,
     before: { status: user.status },
     after: { status },
   });
+  if (user.role === "student") await convertLeadForVerifiedUser({ id: user._id, email: user.email }, deps);
   return { status };
 }
