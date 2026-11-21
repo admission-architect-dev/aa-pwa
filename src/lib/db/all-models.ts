@@ -1,0 +1,20 @@
+import "server-only";
+
+/**
+ * Loads every file that defines a model, so the index job covers all of them.
+ * tests/integration/sync-indexes.test.ts fails if a new model isn't listed here.
+ */
+import "@/features/auth/server/email-verification";
+import "@/features/content/server/article.model";
+import "@/features/cost/server/cost-rate-table.model";
+import "@/features/knowledge-base/server/kb-chunk.model";
+import "@/features/leads/server/lead-assignment";
+import "@/features/leads/server/lead.model";
+import "@/features/mock-tests/server/mock.model";
+import "@/lib/audit/audit-entry.model";
+import "@/lib/auth/auth-indexes";
+import "@/lib/auth/guardian.model";
+import "@/lib/auth/mfa.model";
+import "@/lib/auth/revoked-sessions";
+import "@/lib/auth/user.model";
+import "@/lib/rate-limit/rate-limit";
