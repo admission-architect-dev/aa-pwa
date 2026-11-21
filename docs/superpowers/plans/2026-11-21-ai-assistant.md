@@ -27,7 +27,7 @@
 2. Editors tick "Use in AI assistant" per article. Only the live version is used. Unpublishing removes it immediately, and a passed review date stops its use.
 3. MongoDB text search behind a replaceable retriever. Vector search comes when the worker exists.
 4. Groq only, through one gateway. If it is unavailable, offer a counsellor. Complete answers, not streaming, so citations are checked first.
-5. 10 guest and 30 student messages a day per device or account, 2,000 characters each, Turnstile on a guest's first message, 500 messages per IP per day, and a configurable site-wide daily stop (`AI_DAILY_MESSAGE_CAP`).
+5. 10 guest and 30 student messages a day per device or account, 2,000 characters each, Turnstile on a guest's first message, 500 messages per IP per day, and a configurable site-wide daily stop (`AI_DAILY_MESSAGE_CAP`, default 100, changed from 2,000 on 2026-11-21 because of Groq's free-tier token limits).
 6. No chat text stored. The conversation lives in the browser tab; the server keeps only counts.
 7. A public `/assistant` page, an "Ask about this" link on articles, and the same chat on the portal page. No floating bubble.
 
