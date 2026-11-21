@@ -23,6 +23,7 @@ export type PublicArticle = PublicArticleSummary & {
   seoTitle: string;
   seoDescription: string;
   authorName: string;
+  useInAssistant: boolean;
 };
 
 type LiveArticle = Article & { live: NonNullable<Article["live"]>; publishedAt: Date; firstPublishedAt: Date };
@@ -60,6 +61,7 @@ export async function findLiveArticle(type: ArticleType, slug: string): Promise<
     seoTitle: article.live.seoTitle,
     seoDescription: article.live.seoDescription,
     authorName: article.live.authorName,
+    useInAssistant: article.live.useInAssistant === true,
   };
 }
 

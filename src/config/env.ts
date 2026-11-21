@@ -41,6 +41,10 @@ const envSchema = z
     VERCEL: z.string().optional(),
     /** Groq API key for the AI gateway (src/lib/ai, server-only). */
     GROQ_API_KEY: optionalValue,
+    /** Chat model for the AI gateway (KB-10). Defaults to the model in src/lib/ai/gateway.ts. */
+    AI_MODEL: z.string().trim().min(1).max(100).optional(),
+    /** Site-wide assistant messages per day (KB-05). Protects the provider's free tier. */
+    AI_DAILY_MESSAGE_CAP: z.preprocess((value) => (typeof value === "string" && !value.trim() ? undefined : value), z.coerce.number().int().min(0).max(1_000_000).optional()),
     /** Cloudflare Turnstile CAPTCHA: secret (server) and site key (public, shown in forms). */
     TURNSTILE_SECRET_KEY: optionalValue,
     NEXT_PUBLIC_TURNSTILE_SITE_KEY: optionalValue,
@@ -88,6 +92,10 @@ export type AppEnvConfig = {
   mongodbUri: string | null;
   authSecret: string | null;
   groqApiKey: string | null;
+  /** Unset: the gateway's default model. */
+  aiModel?: string | null;
+  /** Unset: the assistant's default daily cap. */
+  aiDailyMessageCap?: number | null;
   turnstileSecretKey: string | null;
   turnstileSiteKey: string | null;
   resendApiKey: string | null;
@@ -139,6 +147,8 @@ export function loadEnv(source: Record<string, string | undefined>): AppEnvConfi
     mongodbUri: env.MONGODB_URI ?? null,
     authSecret: env.AUTH_SECRET ?? null,
     groqApiKey: env.GROQ_API_KEY ?? null,
+    aiModel: env.AI_MODEL ?? null,
+    aiDailyMessageCap: env.AI_DAILY_MESSAGE_CAP ?? null,
     turnstileSecretKey: env.TURNSTILE_SECRET_KEY ?? null,
     turnstileSiteKey: env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null,
     resendApiKey: env.RESEND_API_KEY ?? null,

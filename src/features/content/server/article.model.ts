@@ -17,6 +17,8 @@ export type ArticleContent = {
   /** YYYY-MM-DD: when this content should next be checked for accuracy. */
   reviewDate: string | null;
   authorName: string;
+  /** CMS-02: the editor confirmed the AI assistant may use the published version. */
+  useInAssistant: boolean;
 };
 
 /**
@@ -50,6 +52,7 @@ const contentSchema = new Schema<ArticleContent>(
     seoDescription: { type: String, default: "" },
     reviewDate: { type: String, default: null },
     authorName: { type: String, required: true },
+    useInAssistant: { type: Boolean, default: false },
   },
   { _id: false },
 );
