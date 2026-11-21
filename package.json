@@ -10,7 +10,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "make-admin": "node --env-file=.env.local scripts/make-admin.mts"
+    "make-admin": "node --env-file=.env.local scripts/make-admin.mts",
+    "load-ielts-sample": "node --env-file=.env.local scripts/load-ielts-sample.mts"
   },
   "dependencies": {
     "@better-auth/mongo-adapter": "1.7.16",
