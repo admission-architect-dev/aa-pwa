@@ -113,7 +113,7 @@ describe("AUTH-08 guardian consent for under-18 students", () => {
         turnstileSecretKey: null,
         turnstileSiteKey: null,
         resendApiKey: null,
-        emailFrom: null,
+        emailFrom: null, jobSecret: null,
         googleClientId: null,
         googleClientSecret: null,
       },

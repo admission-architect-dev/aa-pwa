@@ -100,7 +100,7 @@ describe("RBAC-04 two-step login for Admin and Super Admin", () => {
         turnstileSecretKey: null,
         turnstileSiteKey: null,
         resendApiKey: null,
-        emailFrom: null,
+        emailFrom: null, jobSecret: null,
         googleClientId: null,
         googleClientSecret: null,
       },

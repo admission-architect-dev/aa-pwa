@@ -13,6 +13,7 @@ const productionSecrets = {
   TRUST_PROXY_HOPS: "1",
   RESEND_API_KEY: "re_test",
   EMAIL_FROM: "Admission Architect <no-reply@theadmissionarchitect.com>",
+  JOB_SECRET: "j".repeat(32),
 };
 
 describe("loadEnv (SRD 2.4: secrets server-only, validated with Zod)", () => {
@@ -30,7 +31,7 @@ describe("loadEnv (SRD 2.4: secrets server-only, validated with Zod)", () => {
   });
 
   it("requires every secret in staging and production, naming each missing key", () => {
-    for (const key of ["MONGODB_URI", "AUTH_SECRET", "GROQ_API_KEY", "TURNSTILE_SECRET_KEY", "NEXT_PUBLIC_TURNSTILE_SITE_KEY", "RESEND_API_KEY", "EMAIL_FROM"]) {
+    for (const key of ["MONGODB_URI", "AUTH_SECRET", "GROQ_API_KEY", "TURNSTILE_SECRET_KEY", "NEXT_PUBLIC_TURNSTILE_SITE_KEY", "RESEND_API_KEY", "EMAIL_FROM", "JOB_SECRET"]) {
       expect(() => loadEnv({ ...productionSecrets, [key]: undefined }), key).toThrow(new RegExp(key));
     }
     expect(() => loadEnv({ ...productionSecrets, NODE_ENV: "production", APP_ENV: "staging", AUTH_SECRET: undefined })).toThrow(

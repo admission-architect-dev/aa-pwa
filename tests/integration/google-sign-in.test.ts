@@ -105,7 +105,7 @@ describe("AUTH-04 Sign in with Google", () => {
         turnstileSecretKey: null,
         turnstileSiteKey: null,
         resendApiKey: null,
-        emailFrom: null,
+        emailFrom: null, jobSecret: null,
         googleClientId: CLIENT_ID,
         googleClientSecret: "test-secret",
       },
