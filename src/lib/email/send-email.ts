@@ -8,6 +8,8 @@ export type EmailMessage = {
   subject: string;
   text: string;
   html?: string;
+  /** Extra mail headers, e.g. List-Unsubscribe on marketing email (LEAD-04). */
+  headers?: Record<string, string>;
 };
 
 export type EmailSender = {
@@ -48,6 +50,7 @@ export function createResendEmailSender(options: {
           subject: message.subject,
           text: message.text,
           ...(message.html ? { html: message.html } : {}),
+          ...(message.headers ? { headers: message.headers } : {}),
         }),
         signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       });

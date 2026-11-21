@@ -9,6 +9,8 @@ import type { Permission } from "@/lib/permissions/permissions";
 import { hitRateLimit, type RateLimitRule } from "@/lib/rate-limit/rate-limit";
 import type { ServerDeps } from "@/lib/server-deps";
 
+import { verifyJobSecret } from "./job-secret";
+
 /**
  * Who may call an action or route (SRD golden rule "deny by default", RBAC-01).
  * - public: anyone (listed as public in the SRD: enquiries, content, cost calculator…).
@@ -25,7 +27,9 @@ export type AccessRule =
   | { kind: "authenticated" }
   | { kind: "permission"; permission: Permission }
   | { kind: "profile-incomplete" }
-  | { kind: "mfa-pending" };
+  | { kind: "mfa-pending" }
+  // A scheduled job, proved by `Authorization: Bearer <JOB_SECRET>`; no user session.
+  | { kind: "job" };
 
 
 export type GuardContext = {
@@ -185,6 +189,9 @@ export async function runGuarded<TSchema extends z.ZodType, TResult>(
 
 async function authorise(access: AccessRule, headers: Headers, lookup: SessionLookup): Promise<SessionUser | null> {
   switch (access.kind) {
+    case "job":
+      if (!verifyJobSecret(headers, lookup.deps.env.jobSecret)) throw new AppError("UNAUTHENTICATED", "Not allowed.");
+      return null;
     case "public":
       return getSessionUser(headers, lookup);
     case "authenticated": {

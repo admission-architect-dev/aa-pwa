@@ -1,20 +1,20 @@
 import type { Metadata } from "next";
-import { EmptyState } from "@/components/feedback/empty-state";
+
 import { PageHeader } from "@/components/layout/page-header";
+import { EnquiryForm } from "@/features/leads/components/enquiry-form";
 
 export const metadata: Metadata = {
   title: "Contact",
-  description: "Get in touch with the Admission Architect team.",
+  description: "Tell us where you want to study. A counsellor will reply within 24 hours.",
 };
 
 export default function ContactPage() {
   return (
     <div className="mx-auto max-w-content px-4 py-10 sm:px-6">
-      <PageHeader
-        title="Contact"
-        description="Get in touch with the Admission Architect team."
-      />
-      <EmptyState title="Coming soon" description="This page is planned but not built yet." />
+      <PageHeader title="Contact" description="Tell us where you want to study. A counsellor will reply within 24 hours." />
+      <div className="mt-8 max-w-2xl rounded-card border border-line bg-surface p-6 sm:p-8">
+        <EnquiryForm />
+      </div>
     </div>
   );
 }

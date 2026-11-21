@@ -1,0 +1,50 @@
+import type { SelectHTMLAttributes } from "react";
+import clsx from "clsx";
+
+type SelectFieldProps = Omit<SelectHTMLAttributes<HTMLSelectElement>, "id" | "name"> & {
+  name: string;
+  label: string;
+  options: readonly string[];
+  placeholder: string;
+  error?: string;
+};
+
+/** Labelled select with an error wired up for screen readers. */
+export function SelectField({ name, label, options, placeholder, error, className, ...selectProps }: SelectFieldProps) {
+  const id = `field-${name}`;
+  const errorId = error ? `${id}-error` : undefined;
+  return (
+    <div className={clsx("flex flex-col gap-1.5", className)}>
+      <label htmlFor={id} className="text-sm font-semibold text-ink">
+        {label}
+      </label>
+      <select
+        id={id}
+        name={name}
+        defaultValue=""
+        aria-invalid={error ? true : undefined}
+        aria-describedby={errorId}
+        className={clsx(
+          "min-h-11 rounded-lg border bg-surface px-3 text-base text-ink outline-none",
+          "focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1",
+          error ? "border-danger" : "border-line-strong",
+        )}
+        {...selectProps}
+      >
+        <option value="" disabled>
+          {placeholder}
+        </option>
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+      {error ? (
+        <p id={errorId} className="text-sm font-medium text-danger">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}

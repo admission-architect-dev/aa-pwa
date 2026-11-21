@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { ageOn, finishAccountSchema, googleCallbackQuerySchema, MAX_SIGN_UP_AGE, MIN_SIGN_UP_AGE } from "@/features/auth/schemas/auth.schema";
 import { CURRENT_TERMS_VERSION } from "@/config/legal";
+import { convertLeadForVerifiedUser } from "@/features/leads/server/lead-conversion";
 import type { GuardDefinition } from "@/lib/access/guard";
 import { authHeaders, getAuth } from "@/lib/auth/auth";
 import { GOOGLE_REDIRECT_PATH, googleProviderOptions } from "@/lib/auth/google";
@@ -136,6 +137,10 @@ export const finishAccountDefinition = {
       meta: ctx.meta,
       after: { status, termsVersion: CURRENT_TERMS_VERSION },
     });
+    if (user.role === "student") {
+      const account = await UserModel.findById(user.id, { email: 1 }).lean();
+      if (account) await convertLeadForVerifiedUser({ id: user.id, email: account.email }, ctx.deps);
+    }
     return { home: homePathFor(user.role) };
   },
 } satisfies GuardDefinition<typeof finishAccountSchema, { home: string }>;

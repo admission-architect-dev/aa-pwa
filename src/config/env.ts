@@ -44,6 +44,8 @@ const envSchema = z
     /** Cloudflare Turnstile CAPTCHA: secret (server) and site key (public, shown in forms). */
     TURNSTILE_SECRET_KEY: optionalValue,
     NEXT_PUBLIC_TURNSTILE_SITE_KEY: optionalValue,
+    /** Bearer secret for scheduled job endpoints such as the lead SLA alert (LEAD-03). */
+    JOB_SECRET: z.string().trim().min(32, "Use at least 32 random characters").optional(),
     /** Sign in with Google (AUTH-04). Server-only; set both or neither (neither hides the button). */
     GOOGLE_CLIENT_ID: optionalValue,
     GOOGLE_CLIENT_SECRET: optionalValue,
@@ -67,6 +69,7 @@ const REQUIRED_OUTSIDE_LOCAL = [
   "NEXT_PUBLIC_TURNSTILE_SITE_KEY",
   "RESEND_API_KEY",
   "EMAIL_FROM",
+  "JOB_SECRET",
 ] as const;
 
 /** Public variables whose names look secret-like but are meant for the browser. */
@@ -89,6 +92,8 @@ export type AppEnvConfig = {
   turnstileSiteKey: string | null;
   resendApiKey: string | null;
   emailFrom: string | null;
+  /** Null locally unless set: job endpoints then refuse every call. */
+  jobSecret: string | null;
   /** Both null when Google sign-in is off. */
   googleClientId: string | null;
   googleClientSecret: string | null;
@@ -138,6 +143,7 @@ export function loadEnv(source: Record<string, string | undefined>): AppEnvConfi
     turnstileSiteKey: env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null,
     resendApiKey: env.RESEND_API_KEY ?? null,
     emailFrom: env.EMAIL_FROM ?? null,
+    jobSecret: env.JOB_SECRET ?? null,
     googleClientId: env.GOOGLE_CLIENT_ID ?? null,
     googleClientSecret: env.GOOGLE_CLIENT_SECRET ?? null,
   };

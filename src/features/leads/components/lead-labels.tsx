@@ -1,0 +1,22 @@
+import clsx from "clsx";
+
+import type { LeadStatus } from "../constants/lead.constants";
+
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" });
+
+/** Staff work from Lahore, so lead times are shown in Pakistan time. */
+export function formatLeadDate(value: string): string {
+  return dateFormat.format(new Date(value));
+}
+
+const STATUS_CLASSES: Record<LeadStatus, string> = {
+  new: "bg-accent-soft text-ink",
+  contacted: "bg-brand-soft text-brand-strong",
+  qualified: "bg-brand-soft text-brand-strong",
+  converted: "bg-brand text-on-brand",
+  lost: "bg-canvas text-ink-muted",
+};
+
+export function LeadStatusBadge({ status }: { status: LeadStatus }) {
+  return <span className={clsx("rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize", STATUS_CLASSES[status])}>{status}</span>;
+}

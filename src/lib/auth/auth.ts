@@ -5,6 +5,7 @@ import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import mongoose from "mongoose";
 import { v7 as uuidv7 } from "uuid";
 
+import { convertLeadForVerifiedUser } from "@/features/leads/server/lead-conversion";
 import { recordAudit } from "@/lib/audit/record-audit";
 import type { RequestMeta } from "@/lib/http/request-meta";
 import type { ServerDeps } from "@/lib/server-deps";
@@ -115,6 +116,7 @@ function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
             { _id: record._id, status: "pending_verification" },
             { $set: { emailVerified: true, status: statusAfterEmailConfirmed(record.dateOfBirth, now), updatedAt: now } },
           );
+          if (record.role === "student") await convertLeadForVerifiedUser({ id: record._id, email: record.email }, { clock });
         }
         await recordAudit({ actor: { type: "user", id: user.id, role: record?.role ?? "student" }, action: "auth.password_reset", targetType: "user", targetId: user.id });
       },
