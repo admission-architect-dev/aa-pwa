@@ -1,0 +1,352 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+
+import { FormAlert } from "@/components/feedback/form-alert";
+import { TextField } from "@/components/forms/text-field";
+import { TextareaField } from "@/components/forms/textarea-field";
+import { Button } from "@/components/ui/button";
+import { fieldErrors } from "@/features/auth/components/field-errors";
+
+import { ARTICLE_TYPE_PATHS, type RevisionKind } from "../constants/article.constants";
+import { publishArticle, rollbackArticle, saveArticle, unpublishArticle } from "../server/actions";
+import type { StudioArticle } from "../server/article-admin";
+import { ArticleBody } from "./article-body";
+
+const KIND_LABELS: Record<RevisionKind, string> = {
+  created: "Created",
+  saved: "Saved",
+  published: "Published",
+  unpublished: "Unpublished",
+  rolled_back: "Restored",
+};
+
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" });
+
+type Fields = {
+  slug: string;
+  title: string;
+  summary: string;
+  body: string;
+  countryTags: string;
+  seoTitle: string;
+  seoDescription: string;
+  reviewDate: string;
+  authorName: string;
+};
+
+function fieldsFrom({ article }: StudioArticle): Fields {
+  const { draft } = article;
+  return {
+    slug: article.slug,
+    title: draft.title,
+    summary: draft.summary,
+    body: draft.body,
+    countryTags: draft.countryTags.join(", "),
+    seoTitle: draft.seoTitle,
+    seoDescription: draft.seoDescription,
+    reviewDate: draft.reviewDate ?? "",
+    authorName: draft.authorName,
+  };
+}
+
+type Confirming = "publish" | "unpublish" | { revisionId: string; number: number } | null;
+
+const TOOLBAR = [
+  { label: "Heading", before: "## ", after: "", sample: "Heading" },
+  { label: "Bold", before: "**", after: "**", sample: "bold text" },
+  { label: "Italic", before: "_", after: "_", sample: "italic text" },
+  { label: "Link", before: "[", after: "](https://)", sample: "link text" },
+  { label: "List", before: "- ", after: "", sample: "List item" },
+  { label: "Quote", before: "> ", after: "", sample: "Quote" },
+] as const;
+
+/** CMS-01: write a draft with a live preview, publish it, and restore earlier revisions. */
+export function ArticleEditor({ initial }: { initial: StudioArticle }) {
+  const router = useRouter();
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const [fields, setFields] = useState(() => fieldsFrom(initial));
+  const [savedFields, setSavedFields] = useState(fields);
+  const [revision, setRevision] = useState(initial.article.revision);
+  const [isLive, setIsLive] = useState(initial.article.isLive);
+  const [slugLocked, setSlugLocked] = useState(initial.article.slugLocked);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState<{ tone: "error" | "success"; text: string } | null>(null);
+  const [confirming, setConfirming] = useState<Confirming>(null);
+  const [showPreview, setShowPreview] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const dirty = JSON.stringify(fields) !== JSON.stringify(savedFields);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const set = (key: keyof Fields) => (event: { currentTarget: { value: string } }) => {
+    const { value } = event.currentTarget;
+    setFields((current) => ({ ...current, [key]: value }));
+    setConfirming(null);
+  };
+
+  function showError(error: { message: string; details: { field?: string; message: string }[] }) {
+    setErrors(fieldErrors({ ...error, code: "VALIDATION_FAILED", requestId: "", details: error.details.map((detail) => ({ ...detail, code: "" })) }));
+    setNotice({ tone: "error", text: error.message });
+    setConfirming(null);
+  }
+
+  /** Saves when there are edits. Returns the current revision, or null if the save failed. */
+  async function saveIfNeeded(): Promise<number | null> {
+    if (!dirty) return revision;
+    setErrors({});
+    const result = await saveArticle({
+      articleId: initial.article.id,
+      expectedRevision: revision,
+      slug: fields.slug,
+      title: fields.title,
+      summary: fields.summary,
+      body: fields.body,
+      countryTags: fields.countryTags.split(",").map((tag) => tag.trim()).filter(Boolean),
+      seoTitle: fields.seoTitle,
+      seoDescription: fields.seoDescription,
+      reviewDate: fields.reviewDate,
+      authorName: fields.authorName,
+    });
+    if (!result.ok) {
+      showError(result.error);
+      return null;
+    }
+    setRevision(result.data.revision);
+    setSavedFields(fields);
+    return result.data.revision;
+  }
+
+  function onSave() {
+    startTransition(async () => {
+      if ((await saveIfNeeded()) === null) return;
+      setNotice({ tone: "success", text: isLive ? "Saved. The live page won't change until you publish." : "Draft saved." });
+      router.refresh();
+    });
+  }
+
+  function onPublish() {
+    startTransition(async () => {
+      const current = await saveIfNeeded();
+      if (current === null) return;
+      setErrors({});
+      const result = await publishArticle({ articleId: initial.article.id, expectedRevision: current });
+      if (!result.ok) {
+        showError(result.error);
+        return;
+      }
+      setRevision(result.data.revision);
+      setIsLive(true);
+      setSlugLocked(true);
+      setConfirming(null);
+      setNotice({ tone: "success", text: "Published. The public page is up to date." });
+      router.refresh();
+    });
+  }
+
+  function onUnpublish() {
+    startTransition(async () => {
+      const result = await unpublishArticle({ articleId: initial.article.id, expectedRevision: revision });
+      if (!result.ok) {
+        showError(result.error);
+        return;
+      }
+      setRevision(result.data.revision);
+      setIsLive(false);
+      setConfirming(null);
+      setNotice({ tone: "success", text: "Unpublished. The public page is gone; your draft is kept." });
+      router.refresh();
+    });
+  }
+
+  function onRestore(revisionId: string) {
+    startTransition(async () => {
+      const result = await rollbackArticle({ articleId: initial.article.id, revisionId, expectedRevision: revision });
+      if (!result.ok) {
+        showError(result.error);
+        return;
+      }
+      // The restored text comes from the server, so load the page afresh.
+      window.location.reload();
+    });
+  }
+
+  function insert(before: string, after: string, sample: string) {
+    const area = bodyRef.current;
+    if (!area) return;
+    const { selectionStart: start, selectionEnd: end, value } = area;
+    const selected = value.slice(start, end) || sample;
+    const next = `${value.slice(0, start)}${before}${selected}${after}${value.slice(end)}`;
+    setFields((current) => ({ ...current, body: next }));
+    setConfirming(null);
+    requestAnimationFrame(() => {
+      area.focus();
+      area.setSelectionRange(start + before.length, start + before.length + selected.length);
+    });
+  }
+
+  const publicPath = `${ARTICLE_TYPE_PATHS[initial.article.type]}/${fields.slug}`;
+
+  return (
+    <div className="mt-6 flex flex-col gap-6">
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <span className={isLive ? "rounded-full bg-brand-soft px-2.5 py-0.5 font-semibold text-brand-strong" : "rounded-full bg-canvas px-2.5 py-0.5 font-semibold text-ink-muted"}>
+          {isLive ? "Live" : "Draft"}
+        </span>
+        {dirty ? <span className="text-ink-muted">Unsaved changes</span> : null}
+        {isLive ? <a href={publicPath} target="_blank" rel="noopener noreferrer">View public page</a> : null}
+      </div>
+      {notice ? <FormAlert tone={notice.tone}>{notice.text}</FormAlert> : null}
+
+      <div className="grid gap-5 rounded-card border border-line bg-surface p-4 sm:grid-cols-2 sm:p-6">
+        <TextField name="title" label="Title" required maxLength={120} value={fields.title} onChange={set("title")} error={errors.title} />
+        <TextField
+          name="slug"
+          label="Web address"
+          hint={slugLocked ? "Locked, so shared links keep working." : publicPath}
+          readOnly={slugLocked}
+          maxLength={100}
+          value={fields.slug}
+          onChange={set("slug")}
+          error={errors.slug}
+        />
+        <TextareaField name="summary" label="Summary" rows={2} maxLength={300} value={fields.summary} onChange={set("summary")} error={errors.summary} className="sm:col-span-2" />
+      </div>
+
+      <section aria-labelledby="body-heading" className="rounded-card border border-line bg-surface p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="body-heading" className="text-lg font-semibold">
+            Article
+          </h2>
+          <Button variant="ghost" className="lg:hidden" onClick={() => setShowPreview((value) => !value)}>
+            {showPreview ? "Back to writing" : "Preview"}
+          </Button>
+        </div>
+        <div className="mt-3 grid gap-5 lg:grid-cols-2">
+          <div className={showPreview ? "hidden lg:block" : ""}>
+            <div role="toolbar" aria-label="Formatting" className="mb-2 flex flex-wrap gap-1">
+              {TOOLBAR.map((tool) => (
+                <Button key={tool.label} variant="secondary" onClick={() => insert(tool.before, tool.after, tool.sample)}>
+                  {tool.label}
+                </Button>
+              ))}
+            </div>
+            <label htmlFor="field-body" className="sr-only">
+              Article text in Markdown
+            </label>
+            <textarea
+              id="field-body"
+              ref={bodyRef}
+              name="body"
+              rows={22}
+              maxLength={100_000}
+              value={fields.body}
+              onChange={set("body")}
+              aria-invalid={errors.body ? true : undefined}
+              aria-describedby={errors.body ? "field-body-error" : "field-body-hint"}
+              className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 font-mono text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            />
+            {errors.body ? (
+              <p id="field-body-error" className="text-sm font-medium text-danger">
+                {errors.body}
+              </p>
+            ) : (
+              <p id="field-body-hint" className="text-sm text-ink-muted">
+                For a video, put a YouTube link on its own line. HTML and images aren&apos;t allowed.
+              </p>
+            )}
+          </div>
+          <div className={showPreview ? "" : "hidden lg:block"}>
+            <p className="mb-2 text-sm font-semibold text-ink-muted">Preview</p>
+            <div className="min-h-40 overflow-hidden rounded-lg border border-line p-4">
+              {fields.body ? <ArticleBody markdown={fields.body} /> : <p className="text-ink-muted">Your article will appear here.</p>}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="grid gap-5 rounded-card border border-line bg-surface p-4 sm:grid-cols-2 sm:p-6">
+        <TextField name="authorName" label="Author" maxLength={100} value={fields.authorName} onChange={set("authorName")} error={errors.authorName} />
+        <TextField name="reviewDate" label="Review date" type="date" hint="When to check this is still accurate." value={fields.reviewDate} onChange={set("reviewDate")} error={errors.reviewDate} />
+        <TextField name="countryTags" label="Countries" hint="2-letter codes, e.g. GB, CA" value={fields.countryTags} onChange={set("countryTags")} error={errors.countryTags} />
+        <TextField name="seoTitle" label="Search title (optional)" maxLength={70} value={fields.seoTitle} onChange={set("seoTitle")} error={errors.seoTitle} />
+        <TextareaField name="seoDescription" label="Search description (optional)" rows={2} maxLength={160} value={fields.seoDescription} onChange={set("seoDescription")} error={errors.seoDescription} className="sm:col-span-2" />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="secondary" disabled={pending || !dirty} onClick={onSave}>
+          {pending ? "Working…" : "Save draft"}
+        </Button>
+        {confirming === "publish" ? (
+          <>
+            <Button disabled={pending} onClick={onPublish}>
+              Confirm: publish now
+            </Button>
+            <Button variant="ghost" onClick={() => setConfirming(null)}>
+              Cancel
+            </Button>
+          </>
+        ) : (
+          <Button disabled={pending} onClick={() => setConfirming("publish")}>
+            {isLive ? "Publish changes…" : "Publish…"}
+          </Button>
+        )}
+        {isLive ? (
+          confirming === "unpublish" ? (
+            <>
+              <Button variant="secondary" disabled={pending} onClick={onUnpublish}>
+                Confirm: take it offline
+              </Button>
+              <Button variant="ghost" onClick={() => setConfirming(null)}>
+                Cancel
+              </Button>
+            </>
+          ) : (
+            <Button variant="ghost" disabled={pending} onClick={() => setConfirming("unpublish")}>
+              Unpublish…
+            </Button>
+          )
+        ) : null}
+      </div>
+
+      <section aria-labelledby="history-heading" className="max-w-2xl">
+        <h2 id="history-heading" className="mb-2 text-lg font-semibold">
+          History
+        </h2>
+        {dirty ? <p className="mb-2 text-sm text-ink-muted">Save your changes before restoring an earlier version.</p> : null}
+        <ol className="divide-y divide-line rounded-card border border-line bg-surface">
+          {initial.revisions.map((entry) => {
+            const isConfirming = typeof confirming === "object" && confirming?.revisionId === entry.id;
+            return (
+              <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
+                <span className="min-w-0 text-sm">
+                  <span className="font-semibold">
+                    {entry.number}. {KIND_LABELS[entry.kind]}
+                  </span>{" "}
+                  <span className="text-ink-muted">
+                    {dateFormat.format(new Date(entry.createdAt))} · {entry.title}
+                  </span>
+                </span>
+                {isConfirming ? (
+                  <Button variant="secondary" disabled={pending} onClick={() => onRestore(entry.id)}>
+                    Confirm restore to draft
+                  </Button>
+                ) : (
+                  <Button variant="ghost" disabled={pending || dirty || entry.number === revision} onClick={() => setConfirming({ revisionId: entry.id, number: entry.number })}>
+                    Restore
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    </div>
+  );
+}
