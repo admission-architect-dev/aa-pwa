@@ -11,7 +11,7 @@ describe("AUTH-04 Google error messages", () => {
 
   it("tells staff and blocked accounts to use email and password instead (RBAC-04: no Google for Admin)", () => {
     expect(googleSignInMessage("unable_to_create_session")).toBe(
-      "This account can't sign in with Google. Admin accounts sign in with email, password and a two-step code. No password yet? Use \"Forgot password\" to set one.",
+      "This account can't sign in with Google. Staff accounts sign in with email, password and a two-step code. No password yet? Use \"Forgot password\" to set one.",
     );
   });
 
