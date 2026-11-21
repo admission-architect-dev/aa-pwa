@@ -1,6 +1,7 @@
 import "server-only";
 
 import { type AppEnvConfig, getEnv } from "@/config/env";
+import type { AiGateway } from "@/lib/ai/gateway";
 import { connectDb } from "@/lib/db/connect";
 import { type EmailSender, emailSenderFor } from "@/lib/email/send-email";
 import { type Clock, systemClock } from "@/lib/time/clock";
@@ -14,6 +15,8 @@ export type ServerDeps = {
   env: AppEnvConfig;
   clock: Clock;
   email: EmailSender;
+  /** Only tests set this. Features call aiGatewayFor(deps). */
+  ai?: AiGateway;
 };
 
 let cached: ServerDeps | null = null;
