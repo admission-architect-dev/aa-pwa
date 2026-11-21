@@ -4,7 +4,7 @@ import { connection } from "next/server";
 
 import { listSitemapArticles } from "@/features/content/server/content-queries";
 
-const PUBLIC_PATHS = ["/", "/about", "/guides", "/insights", "/cost-calculator", "/ielts-sample", "/contact", "/verify"];
+const PUBLIC_PATHS = ["/", "/about", "/guides", "/insights", "/cost-calculator", "/ielts-sample", "/assistant", "/contact", "/verify"];
 
 /** Public pages plus published articles. If the database is down, the static pages are still listed. */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

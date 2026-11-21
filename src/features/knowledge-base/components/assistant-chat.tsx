@@ -1,0 +1,159 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+
+import { FormAlert } from "@/components/feedback/form-alert";
+import { Button } from "@/components/ui/button";
+import { TurnstileWidget } from "@/features/auth/components/turnstile-widget";
+
+import { MAX_EARLIER_QUESTION_CHARS, MAX_EARLIER_QUESTIONS, MAX_MESSAGE_CHARS } from "../constants/assistant.constants";
+import { askAssistant } from "../server/actions";
+import type { AssistantReply } from "../server/assistant-answer";
+import { AssistantBubble, AssistantLimitNotice } from "./assistant-message";
+
+type Turn = { id: number; question: string; reply: AssistantReply };
+
+const subscribeNever = () => () => undefined;
+const COUNTER_FROM = MAX_MESSAGE_CHARS - 200;
+
+/** The conversation lives only in this component: nothing is saved (decision 6). */
+export function AssistantChat({ signedIn }: { signedIn: boolean }) {
+  const about = useSearchParams().get("about")?.trim().slice(0, 120);
+  const interactive = useSyncExternalStore(subscribeNever, () => true, () => false);
+  const [draft, setDraft] = useState(about ? `Tell me about ${about}` : "");
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [limit, setLimit] = useState<string | null>(null);
+  const [needsCheck, setNeedsCheck] = useState(false);
+  const [token, setToken] = useState<string | null>(null);
+  const [checkRound, setCheckRound] = useState(0);
+  const [pending, startTransition] = useTransition();
+  const end = useRef<HTMLDivElement>(null);
+  const onToken = useCallback((value: string | null) => setToken(value), []);
+
+  useEffect(() => {
+    if (turns.length > 0 || asking) end.current?.scrollIntoView({ block: "nearest" });
+  }, [turns, asking]);
+
+  function send() {
+    const question = draft.trim();
+    if (!question || pending || limit) return;
+    if (needsCheck && !token) return;
+    const earlierQuestions = turns.slice(-MAX_EARLIER_QUESTIONS).map((turn) => turn.question.slice(0, MAX_EARLIER_QUESTION_CHARS).trim());
+    setError(null);
+    setAsking(question);
+    setDraft("");
+    startTransition(async () => {
+      try {
+        const result = await askAssistant({ message: question, earlierQuestions, ...(token ? { turnstileToken: token } : {}) });
+        if (result.ok) {
+          const reply: AssistantReply = { status: result.data.status, answer: result.data.answer, citations: result.data.citations };
+          setTurns((current) => [...current, { id: current.length, question, reply }]);
+          setNeedsCheck(false);
+          setToken(null);
+          return;
+        }
+        setDraft(question);
+        if (result.error.code === "DAILY_LIMIT_REACHED") {
+          setLimit(result.error.message);
+        } else if (result.error.details.some((detail) => detail.field === "turnstileToken")) {
+          setNeedsCheck(true);
+          setToken(null);
+          setCheckRound((round) => round + 1);
+          setError("Complete the security check, then press Send.");
+        } else {
+          setError(result.error.message);
+        }
+      } catch {
+        setDraft(question);
+        setError("We couldn't reach the assistant. Check your connection and try again.");
+      } finally {
+        setAsking(null);
+      }
+    });
+  }
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    send();
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      send();
+    }
+  }
+
+  return (
+    <div className="flex max-w-3xl flex-col gap-6">
+      <div role="log" aria-live="polite" aria-label="Conversation" className="flex flex-col gap-6">
+        {turns.length === 0 && !asking ? (
+          <div className="text-ink-muted">
+            <p>Ask about studying abroad, and I&apos;ll answer from Admission Architect&apos;s published guides.</p>
+            <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold">
+              <Link href="/cost-calculator" className="text-brand-strong underline">
+                Estimate living costs
+              </Link>
+              <Link href="/ielts-sample" className="text-brand-strong underline">
+                Try the free IELTS test
+              </Link>
+              <Link href="/contact?utm_source=assistant" className="text-brand-strong underline">
+                Talk to a counsellor
+              </Link>
+            </p>
+          </div>
+        ) : null}
+        {turns.map((turn) => (
+          <div key={turn.id} className="flex flex-col gap-3">
+            <p className="max-w-[85%] self-end rounded-card bg-brand-soft px-4 py-2 whitespace-pre-wrap">{turn.question}</p>
+            <AssistantBubble reply={turn.reply} />
+          </div>
+        ))}
+        {asking ? (
+          <div className="flex flex-col gap-3">
+            <p className="max-w-[85%] self-end rounded-card bg-brand-soft px-4 py-2 whitespace-pre-wrap">{asking}</p>
+            <p className="text-ink-muted">Checking our guides…</p>
+          </div>
+        ) : null}
+        <div ref={end} />
+      </div>
+
+      {limit ? <AssistantLimitNotice message={limit} signedIn={signedIn} /> : null}
+      {error ? <FormAlert tone="error">{error}</FormAlert> : null}
+
+      {limit ? null : (
+        <form onSubmit={onSubmit} className="flex flex-col gap-3">
+          <label htmlFor="assistant-question" className="font-semibold">
+            Your question
+          </label>
+          <textarea
+            id="assistant-question"
+            rows={3}
+            maxLength={MAX_MESSAGE_CHARS}
+            value={draft}
+            disabled={!interactive}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={onKeyDown}
+            className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-base"
+          />
+          {draft.length >= COUNTER_FROM ? (
+            <p className="text-sm text-ink-muted">
+              {draft.length} of {MAX_MESSAGE_CHARS} characters
+            </p>
+          ) : null}
+          {needsCheck ? <TurnstileWidget key={checkRound} onToken={onToken} /> : null}
+          <div>
+            <Button type="submit" size="lg" disabled={!interactive || pending || !draft.trim() || (needsCheck && !token)}>
+              {pending ? "Sending…" : "Send"}
+            </Button>
+          </div>
+        </form>
+      )}
+      <p className="text-sm text-ink-muted">Answers come from our published guides and can be wrong, so check important details with a counsellor. Chats aren&apos;t saved, and leaving this page clears them.</p>
+    </div>
+  );
+}
