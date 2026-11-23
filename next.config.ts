@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+import { searchVisibilityHeaders } from "./src/config/search-visibility";
+
 const isDev = process.env.NODE_ENV === "development";
 
 /**
@@ -59,7 +61,7 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [{ source: "/:path*", headers: [...securityHeaders, ...searchVisibilityHeaders(process.env.APP_ENV)] }];
   },
 };
 

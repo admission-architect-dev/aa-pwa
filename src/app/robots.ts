@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 
+import { isStaging } from "@/config/search-visibility";
 import { PORTAL_NAV } from "@/constants/navigation";
 
 const PRIVATE_PATHS = [
@@ -19,6 +20,8 @@ const PRIVATE_PATHS = [
 ];
 
 export default function robots(): MetadataRoute.Robots {
+  // R69: crawlers must be able to fetch staging pages to see their noindex header.
+  if (isStaging(process.env.APP_ENV)) return { rules: { userAgent: "*", allow: "/" } };
   const base = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/+$/, "");
   return { rules: [{ userAgent: "*", allow: "/", disallow: PRIVATE_PATHS }], sitemap: `${base}/sitemap.xml` };
 }
