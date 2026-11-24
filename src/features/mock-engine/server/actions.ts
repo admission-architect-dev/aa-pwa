@@ -1,0 +1,20 @@
+"use server";
+
+import { defineAction } from "@/lib/access/define-action";
+
+import { finishSectionDefinition, recordIntegrityDefinition, saveAnswerDefinition, startAttemptDefinition } from "./attempts";
+import { createFormDefinition, createStimulusDefinition, saveQuestionDefinition, setFormStatusDefinition, setScaleDefinition, transitionQuestionDefinition } from "./authoring";
+import { reviewEssayDefinition } from "./grading";
+
+/** MOCK-01 to MOCK-14. Every action goes through the shared access check (RBAC-01). */
+export const startMockAttempt = defineAction(startAttemptDefinition);
+export const saveMockAnswer = defineAction(saveAnswerDefinition);
+export const finishMockSection = defineAction(finishSectionDefinition);
+export const recordMockIntegrity = defineAction(recordIntegrityDefinition);
+export const saveQuestion = defineAction(saveQuestionDefinition);
+export const transitionQuestion = defineAction(transitionQuestionDefinition);
+export const createStimulus = defineAction(createStimulusDefinition);
+export const createTestForm = defineAction(createFormDefinition);
+export const setTestFormStatus = defineAction(setFormStatusDefinition);
+export const setScoreScale = defineAction(setScaleDefinition);
+export const reviewEssay = defineAction(reviewEssayDefinition);

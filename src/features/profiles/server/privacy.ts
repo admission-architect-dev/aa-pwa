@@ -9,6 +9,7 @@ import { clearSessionCookies } from "@/features/auth/server/set-cookies";
 import { ACTIVE_BOOKING_STATUSES } from "@/features/bookings/constants/booking.constants";
 import { BookingLockModel, BookingModel, BookingNoteModel, MentorProfileModel } from "@/features/bookings/server/booking.model";
 import { LeadActivityModel, LeadModel } from "@/features/leads/server/lead.model";
+import { EssayGradeModel, ExamAttemptModel, ExposureModel } from "@/features/mock-engine/server/engine.model";
 import { MockAttemptModel } from "@/features/mock-tests/server/mock.model";
 import { DeliveryModel, NotificationModel, NotificationPreferenceModel } from "@/features/notifications/server/notification.model";
 import { EntitlementModel, InvoiceModel, OrderModel } from "@/features/payments/server/payment.model";
@@ -51,6 +52,8 @@ async function collectExport(userId: string): Promise<ZipEntry[]> {
   if (!user) return [];
   const bookings = await BookingModel.find({ $or: [{ studentId: userId }, { bookedBy: userId }] }, { sessionName: 1, startAt: 1, endAt: 1, status: 1, rating: 1, ratingComment: 1 }).lean();
   const sharedNotes = await BookingNoteModel.find({ bookingId: op({ $in: bookings.map((booking) => booking._id) }), private: false }, { _id: 0, bookingId: 1, version: 1, body: 1, actionItems: 1, updatedAt: 1 }).lean();
+  const examAttempts = await ExamAttemptModel.find({ userId }, { _id: 0, formKey: 1, exam: 1, mode: 1, status: 1, answers: 1, result: 1, submittedAt: 1 }).lean();
+  const essays = await EssayGradeModel.find({ userId, status: "graded" }, { _id: 0, text: 1, words: 1, criteria: 1, score: 1 }).lean();
   const [orders, invoices, entitlements] = await Promise.all([
     OrderModel.find({ $or: [{ payerId: userId }, { beneficiaryId: userId }] }, { _id: 0, productName: 1, status: 1, currency: 1, totalMinor: 1, refundedMinor: 1, couponCode: 1, paidAt: 1, createdAt: 1 }).lean(),
     InvoiceModel.find({ buyerId: userId }, { _id: 0, number: 1, kind: 1, currency: 1, lines: 1, totalMinor: 1, issuedAt: 1 }).lean(),
@@ -79,6 +82,8 @@ async function collectExport(userId: string): Promise<ZipEntry[]> {
     json("access.json", entitlements),
     json("bookings.json", bookings.map((booking) => ({ ...booking, _id: undefined }))),
     json("session-notes.json", sharedNotes),
+    json("mock-tests.json", examAttempts),
+    json("essay-feedback.json", essays),
   ];
   const extension: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
   let index = 0;
@@ -338,6 +343,9 @@ export async function eraseUser(userId: string): Promise<void> {
     DataExportModel.deleteOne({ _id: userId }),
     MockAttemptModel.deleteMany({ userId }),
     EntitlementModel.deleteMany({ userId }),
+    ExamAttemptModel.deleteMany({ userId }),
+    EssayGradeModel.deleteMany({ userId }),
+    ExposureModel.deleteMany({ userId }),
     GuardianLinkModel.deleteMany({ $or: [{ studentId: userId }, { guardianId: userId }] }),
     GuardianInviteModel.deleteMany({ studentId: userId }),
     db.collection<{ userId: string }>("sessions").deleteMany({ userId }),

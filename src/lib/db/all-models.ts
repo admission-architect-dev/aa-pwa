@@ -11,6 +11,7 @@ import "@/features/cost/server/cost-rate-table.model";
 import "@/features/knowledge-base/server/kb-chunk.model";
 import "@/features/leads/server/lead-assignment";
 import "@/features/leads/server/lead.model";
+import "@/features/mock-engine/server/engine.model";
 import "@/features/mock-tests/server/mock.model";
 import "@/features/notifications/server/notification.model";
 import "@/features/payments/server/payment.model";
