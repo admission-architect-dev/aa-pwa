@@ -16,6 +16,10 @@ export const PERMISSIONS = [
   "settings:manage",
   // NOTIF-03: see and retry failed deliveries.
   "notification:monitor",
+  // PROF-03: mark a score verified after checking the official report.
+  "profile:verify-scores",
+  // AUTH-10: see deletion requests and restore an account inside the grace period.
+  "account:manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

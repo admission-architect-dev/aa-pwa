@@ -12,12 +12,17 @@ import { deferAfterResponse } from "./defer";
 import { prepareDatabase } from "./prepare-database";
 import { type GuardDefinition, markGuarded, runGuarded } from "./guard";
 
-/** SRD 5.3: maximum body size 1 MB (uploads use pre-signed URLs instead). */
+/** SRD 5.3: maximum JSON body size 1 MB (file uploads use source "upload" with their own limit). */
 const MAX_JSON_BODY_BYTES = 1024 * 1024;
 
 export type RouteDefinition<TSchema extends z.ZodType, TResult> = GuardDefinition<TSchema, TResult> & {
-  /** Where the input comes from. */
-  source: "query" | "json" | "none";
+  /**
+   * Where the input comes from. "upload" reads the raw body as bytes (one file)
+   * into `body`, plus the query string, and needs `maxUploadBytes`; the request
+   * must come from our own origin. The handler checks the file's real type.
+   */
+  source: "query" | "json" | "none" | "upload";
+  maxUploadBytes?: number;
   successStatus?: number;
   /** For non-JSON answers (e.g. a CSV download). Must include the given headers. */
   toResponse?: (data: TResult, headers: Record<string, string>) => Response;
@@ -72,7 +77,10 @@ export function defineRoute<TSchema extends z.ZodType, TResult>(
 
     let rawInput: unknown;
     try {
-      rawInput = await readInput(request, definition.source);
+      rawInput =
+        definition.source === "upload"
+          ? await readUpload(request, definition.maxUploadBytes ?? 0, deps.env.appUrl)
+          : await readInput(request, definition.source);
     } catch (error) {
       const { status, body } = toErrorBody(error, meta.requestId);
       if (redirectPath) return failureRedirect(status);
@@ -134,6 +142,40 @@ async function readInput(request: Request, source: "query" | "json" | "none"): P
   } catch {
     throw new AppError("VALIDATION_FAILED", "The request body is not valid JSON.");
   }
+}
+
+/**
+ * One uploaded file as raw bytes (DOC, PROF-01, SPEAK). Only same-origin
+ * requests: the browser always sends Origin on fetch POSTs, so a missing or
+ * foreign Origin is refused (CSRF defence on top of SameSite cookies).
+ */
+async function readUpload(request: Request, limit: number, appUrl: string): Promise<unknown> {
+  if (limit <= 0) throw new Error("Upload routes need maxUploadBytes");
+  const origin = request.headers.get("origin");
+  if (!origin || origin !== new URL(appUrl).origin) throw new AppError("FORBIDDEN", "Uploads must come from this site.");
+  const declaredLength = Number(request.headers.get("content-length") ?? "0");
+  if (declaredLength > limit) throw new AppError("FILE_TOO_LARGE", "The file is too large.");
+  const bytes = await readBytesWithLimit(request, limit, "FILE_TOO_LARGE");
+  if (bytes.length === 0) throw new AppError("VALIDATION_FAILED", "Choose a file to upload.");
+  return { ...Object.fromEntries(new URL(request.url).searchParams), body: bytes };
+}
+
+async function readBytesWithLimit(request: Request, limit: number, code: "FILE_TOO_LARGE" | "VALIDATION_FAILED"): Promise<Uint8Array> {
+  if (!request.body) return new Uint8Array();
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limit) {
+      await reader.cancel();
+      throw new AppError(code, code === "FILE_TOO_LARGE" ? "The file is too large." : "The request is too large.");
+    }
+    chunks.push(value);
+  }
+  return new Uint8Array(Buffer.concat(chunks));
 }
 
 /**
