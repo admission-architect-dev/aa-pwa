@@ -1,0 +1,143 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { type ChangeEvent, type FormEvent, useState, useTransition } from "react";
+
+import { FormAlert } from "@/components/feedback/form-alert";
+import { inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
+import { Button } from "@/components/ui/button";
+
+import { deleteDocument, getDocumentLink, reviewDocument, shareDocument } from "../server/actions";
+
+/** DOC-01: sends the file as raw bytes; the server checks its real type, size and for viruses. */
+export function UploadButton({ typeKey, slot, label, maxMb }: { typeKey: string; slot: number; label: string; maxMb: number }) {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  function onChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setError(null);
+    if (file.size > maxMb * 1024 * 1024) return setError(`Files can be up to ${maxMb} MB.`);
+    startTransition(async () => {
+      const query = new URLSearchParams({ type: typeKey, slot: String(slot), name: file.name.slice(0, 200) });
+      const response = await fetch(`/api/v1/documents?${query.toString()}`, { method: "POST", body: file });
+      if (!response.ok) {
+        const body: unknown = await response.json().catch(() => null);
+        const message = typeof body === "object" && body && "error" in body && typeof body.error === "object" && body.error && "message" in body.error ? String(body.error.message) : "Upload failed.";
+        setError(message);
+      }
+      router.refresh();
+    });
+  }
+  return (
+    <span className="inline-flex flex-col gap-1">
+      <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-brand-strong">
+        <span>{pending ? "Uploading…" : label}</span>
+        <input type="file" className="sr-only" onChange={onChange} disabled={pending} />
+      </label>
+      {error ? <span className="text-sm text-danger">{error}</span> : null}
+    </span>
+  );
+}
+
+/** DOC-03: asks for a 5-minute link and opens it. */
+export function DownloadButton({ versionId, label }: { versionId: string; label: string }) {
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  return (
+    <span className="inline-flex flex-col">
+      <button
+        type="button"
+        className="text-left font-medium text-brand-strong underline disabled:opacity-60"
+        disabled={pending}
+        onClick={() =>
+          startTransition(async () => {
+            const result = await getDocumentLink({ versionId });
+            if (!result.ok) return setError(result.error.message);
+            window.location.href = result.data.url;
+          })
+        }
+      >
+        {label}
+      </button>
+      {error ? <span className="text-sm text-danger">{error}</span> : null}
+    </span>
+  );
+}
+
+export function ShareToggle({ documentId, shared }: { documentId: string; shared: boolean }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  return (
+    <label className="flex items-center gap-2 text-sm">
+      <input
+        type="checkbox"
+        checked={shared}
+        disabled={pending}
+        onChange={(event) =>
+          startTransition(async () => {
+            await shareDocument({ documentId, shared: event.target.checked });
+            router.refresh();
+          })
+        }
+      />
+      Share with my mentors
+    </label>
+  );
+}
+
+export function DeleteDocumentButton({ documentId }: { documentId: string }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  return (
+    <Button
+      variant="ghost"
+      disabled={pending}
+      onClick={() =>
+        startTransition(async () => {
+          await deleteDocument({ documentId });
+          router.refresh();
+        })
+      }
+    >
+      Remove
+    </Button>
+  );
+}
+
+export function ReviewForm({ documentId }: { documentId: string }) {
+  const router = useRouter();
+  const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
+  const [pending, startTransition] = useTransition();
+  const submit = (decision: "approved" | "rejected", note: string) =>
+    startTransition(async () => {
+      const result = await reviewDocument({ documentId, decision, note });
+      setMessage(result.ok ? { tone: "success", text: decision === "approved" ? "Approved." : "Sent back." } : { tone: "error", text: result.error.message });
+      router.refresh();
+    });
+  return (
+    <form
+      onSubmit={(event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        submit("approved", String(new FormData(event.currentTarget).get("note") ?? ""));
+      }}
+      className="flex flex-wrap items-end gap-2"
+    >
+      {message ? <FormAlert tone={message.tone}>{message.text}</FormAlert> : null}
+      <label className={LABEL_CLASS}>Note<input name="note" maxLength={500} className={inputClassName()} /></label>
+      <Button type="submit" disabled={pending}>Approve</Button>
+      <Button
+        variant="secondary"
+        disabled={pending}
+        onClick={(event) => {
+          const form = (event.currentTarget as HTMLButtonElement).form;
+          submit("rejected", form ? String(new FormData(form).get("note") ?? "") : "");
+        }}
+      >
+        Send back
+      </Button>
+    </form>
+  );
+}

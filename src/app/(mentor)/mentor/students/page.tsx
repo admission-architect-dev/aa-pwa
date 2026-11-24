@@ -16,7 +16,7 @@ async function Students() {
     <ul className="mt-6 divide-y divide-line rounded-card border border-line bg-surface">
       {students.map((student) => (
         <li key={student.id} className="flex flex-wrap justify-between gap-3 px-4 py-3">
-          <span className="font-semibold">{student.name}</span>
+          <a href={`/mentor/students/${student.id}`} className="font-semibold">{student.name}</a>
           <span className="text-sm text-ink-muted">{student.sessions} session{student.sessions === 1 ? "" : "s"}</span>
         </li>
       ))}
