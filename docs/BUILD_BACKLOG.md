@@ -15,8 +15,8 @@ Rules that still apply: the shared access check on every action and route, zod a
 | 7 | IELTS Speaking AI | SPEAK | done (PR #27) |
 | 8 | Service requests and quotes | SVC | done (PR #28) |
 | 9 | Admin console, users, reports, audit viewer | ADM, AUD | done (PR #29) |
-| 10 | University finder and shortlists | UNI | done (this PR) |
-| 11 | Application tracker | APP | todo |
+| 10 | University finder and shortlists | UNI | done (PR #30) |
+| 11 | Application tracker | APP | done (PR #31) |
 | 12 | Virtual internships and certificates | VINT | todo |
 | 13 | Psychometric career test | PSY | todo |
 | 14 | Assistant: human handoff and chat history | KB-06, KB-07 | todo |

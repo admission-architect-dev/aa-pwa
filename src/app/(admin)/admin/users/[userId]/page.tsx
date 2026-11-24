@@ -70,6 +70,7 @@ async function User({ params }: { params: Promise<{ userId: string }> }) {
       <p className="mt-4 flex flex-wrap gap-4">
         {viewer.permissions.has("document:manage") ? <Link href={`/admin/documents/${user.id}`}>Documents</Link> : null}
         {viewer.permissions.has("shortlist:manage") && user.role === "student" ? <Link href={`/admin/shortlists/${user.id}`}>University shortlist</Link> : null}
+        {viewer.permissions.has("application:manage") && user.role === "student" ? <Link href={`/admin/applications/student/${user.id}`}>Applications</Link> : null}
         {viewer.permissions.has("audit:read") ? <Link href={`/admin/audit?targetId=${user.id}`}>Audit history</Link> : null}
       </p>
       {viewer.permissions.has("account:manage") ? (

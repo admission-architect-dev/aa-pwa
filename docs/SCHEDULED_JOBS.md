@@ -1,0 +1,17 @@
+# Scheduled jobs
+
+Every job is a `POST` to the app with the header `Authorization: Bearer <JOB_SECRET>`. Each one is safe to run twice or to overlap (idempotent), so the scheduler can be any service (Cloudflare Worker cron, GitHub Actions, Vercel Cron) and can change later. Add a row here whenever a module adds a job.
+
+| Path | How often | What it does |
+|---|---|---|
+| `/api/v1/jobs/sync-indexes` | once after every deploy | Creates or updates database indexes (R8) |
+| `/api/v1/jobs/mock-engine` | every 2 minutes | Closes timed-out test sections, grades essays (MOCK) |
+| `/api/v1/jobs/speaking` | every 2 minutes | Transcribes and scores speaking tests, deletes old recordings (SPEAK) |
+| `/api/v1/jobs/notifications` | every 5 minutes | Retries failed emails (NOTIF) |
+| `/api/v1/jobs/bookings` | every 5 minutes | Releases unpaid slot holds, sends session reminders (BOOK) |
+| `/api/v1/jobs/lead-sla` | every 15 minutes | Flags enquiries nobody answered in time (LEAD) |
+| `/api/v1/jobs/payments` | every 15 minutes | Expires unpaid orders, makes invoice PDFs, renewal reminders (PAY) |
+| `/api/v1/jobs/privacy` | hourly | Builds data downloads, finishes account deletions after the grace period (PROF, AUTH-10) |
+| `/api/v1/jobs/applications` | hourly | Application deadline reminders at 30, 14, 7 and 1 days (APP) |
+| `/api/v1/jobs/audit-export` | daily | Archives the previous day's audit log with a count check (AUD) |
+| `/api/v1/jobs/mock-sample-cleanup` | daily | Deletes unclaimed free IELTS sample attempts |
