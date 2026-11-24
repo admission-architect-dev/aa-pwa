@@ -146,7 +146,8 @@ export async function runGuarded<TSchema extends z.ZodType, TResult>(
         "Some fields are not valid.",
         parsed.error.issues.map((issue) => ({
           field: issue.path.map(String).join(".") || undefined,
-          code: issue.code,
+          // A rule can name its own code (e.g. "deadline_after_start") through params.code.
+          code: issue.code === "custom" && typeof issue.params?.code === "string" ? issue.params.code : issue.code,
           message: issue.message,
         })),
       );

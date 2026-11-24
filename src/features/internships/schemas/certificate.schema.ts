@@ -1,13 +1,8 @@
 import { z } from "zod";
 
-/**
- * Shape check for a certificate ID taken from the URL.
- * ASSUMPTION: the real ID format is not defined by the backend contract yet.
- * This only rejects obviously invalid input; tighten it once the format is known.
- */
+/** VINT-07: a certificate ID is 128 random bits in base32 (26 letters A–Z and digits 2–7). */
 export const certificateIdSchema = z
   .string()
   .trim()
-  .min(4)
-  .max(64)
-  .regex(/^[A-Za-z0-9-]+$/);
+  .toUpperCase()
+  .regex(/^[A-Z2-7]{26}$/);

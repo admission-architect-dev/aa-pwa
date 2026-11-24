@@ -17,7 +17,7 @@ Rules that still apply: the shared access check on every action and route, zod a
 | 9 | Admin console, users, reports, audit viewer | ADM, AUD | done (PR #29) |
 | 10 | University finder and shortlists | UNI | done (PR #30) |
 | 11 | Application tracker | APP | done (PR #31) |
-| 12 | Virtual internships and certificates | VINT | todo |
+| 12 | Virtual internships and certificates | VINT | done (PR #32) |
 | 13 | Psychometric career test | PSY | todo |
 | 14 | Assistant: human handoff and chat history | KB-06, KB-07 | todo |
 | 15 | Cost and abuse controls (budgets, kill switches) | GUARD | todo |

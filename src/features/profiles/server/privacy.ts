@@ -9,6 +9,7 @@ import { clearSessionCookies } from "@/features/auth/server/set-cookies";
 import { DocumentModel, DocumentVersionModel, StorageUsageModel } from "@/features/document-vault/server/document.model";
 import { SpeakingAttemptModel, SpeakingQuotaModel } from "@/features/speaking-ai/server/speaking.model";
 import { ApplicationModel, CalendarFeedModel } from "@/features/applications/server/application.model";
+import { CertificateModel, EnrolmentModel, InternApplicationModel, InternMessageModel, ProgrammeRatingModel, SubmissionModel } from "@/features/internships/server/internship.model";
 import { ServiceRequestModel } from "@/features/service-requests/server/service.model";
 import { FavouriteModel, ShortlistModel } from "@/features/university-finder/server/university.model";
 import { ACTIVE_BOOKING_STATUSES } from "@/features/bookings/constants/booking.constants";
@@ -58,6 +59,12 @@ async function collectExport(userId: string): Promise<ZipEntry[]> {
   const bookings = await BookingModel.find({ $or: [{ studentId: userId }, { bookedBy: userId }] }, { sessionName: 1, startAt: 1, endAt: 1, status: 1, rating: 1, ratingComment: 1 }).lean();
   const sharedNotes = await BookingNoteModel.find({ bookingId: op({ $in: bookings.map((booking) => booking._id) }), private: false }, { _id: 0, bookingId: 1, version: 1, body: 1, actionItems: 1, updatedAt: 1 }).lean();
   const examAttempts = await ExamAttemptModel.find({ userId }, { _id: 0, formKey: 1, exam: 1, mode: 1, status: 1, answers: 1, result: 1, submittedAt: 1 }).lean();
+  const internships = {
+    applications: await InternApplicationModel.find({ studentId: userId }, { _id: 0, studentId: 0 }).lean(),
+    enrolments: await EnrolmentModel.find({ studentId: userId }, { studentId: 0 }).lean(),
+    submissions: await SubmissionModel.find({ studentId: userId }, { _id: 0, studentId: 0 }).lean(),
+    certificates: await CertificateModel.find({ studentId: userId }, { _id: 0, codeSealed: 0, codeHash: 0 }).lean(),
+  };
   const applications = await ApplicationModel.find({ studentId: userId }, { _id: 0, studentId: 0, remindersSent: 0 }).lean();
   const favourites = await FavouriteModel.find({ userId }, { _id: 0, courseId: 1, createdAt: 1 }).lean();
   const shortlist = await ShortlistModel.findById(userId, { _id: 0, items: 1, updatedAt: 1 }).lean();
@@ -97,6 +104,7 @@ async function collectExport(userId: string): Promise<ZipEntry[]> {
     json("speaking-tests.json", speaking),
     json("service-requests.json", services),
     json("applications.json", applications),
+    json("internships.json", internships),
     json("university-favourites.json", favourites),
     json("university-shortlist.json", shortlist ?? { items: [] }),
   ];
@@ -369,6 +377,10 @@ export async function eraseUser(userId: string): Promise<void> {
     ServiceRequestModel.deleteMany({ studentId: userId }),
     FavouriteModel.deleteMany({ userId }),
     ApplicationModel.deleteMany({ studentId: userId }),
+    InternApplicationModel.deleteMany({ studentId: userId }),
+    SubmissionModel.deleteMany({ studentId: userId }),
+    ProgrammeRatingModel.deleteMany({ studentId: userId }),
+    InternMessageModel.deleteMany({ authorId: userId, authorRole: "student" }),
     CalendarFeedModel.deleteOne({ _id: userId }),
     ShortlistModel.deleteOne({ _id: userId }),
     GuardianLinkModel.deleteMany({ $or: [{ studentId: userId }, { guardianId: userId }] }),
@@ -389,6 +401,8 @@ export async function eraseUser(userId: string): Promise<void> {
   await BookingNoteModel.deleteMany({ bookingId: op({ $in: bookingIds }) });
   await BookingModel.updateMany({ studentId: userId }, { $set: { ratingComment: null } });
   await MentorProfileModel.deleteOne({ _id: userId });
+  await EnrolmentModel.updateMany({ studentId: userId }, { $set: { studentId: "deleted", evaluation: null, internRating: null } });
+  await CertificateModel.updateMany({ studentId: userId }, { $set: { studentId: "deleted", studentName: "Deleted user", status: "revoked", revokedReason: "Account deleted", revokedAt: new Date() } });
   if (user) {
     const leads = await LeadModel.find({ $or: [{ userId }, { email: user.email }] }, { _id: 1 }).lean();
     const leadIds = leads.map((lead) => lead._id);

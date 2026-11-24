@@ -1,0 +1,628 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { notFound } from "next/navigation";
+
+import { EmptyState } from "@/components/feedback/empty-state";
+import { DocumentModel } from "@/features/document-vault/server/document.model";
+import { formatMoney } from "@/features/payments/money";
+import type { SessionUser } from "@/lib/auth/session";
+import { op } from "@/lib/db/connect";
+import { getServerDeps } from "@/lib/server-deps";
+
+import { FIELD_KEYS, FIELDS } from "../constants";
+import { isManager, orgOf } from "../server/access";
+import { listCertificatesForManager, listOwnCertificates } from "../server/certificates";
+import { listInterns, listOwnEnrolments, reviewQueue, studentEnrolment } from "../server/delivery";
+import { listApplicants, listOwnApplications } from "../server/intern-applications";
+import { InternApplicationModel, ProgrammeModel, type ProgrammeRecord } from "../server/internship.model";
+import { listThread, minorMessages, openReports } from "../server/messages";
+import { browseProgrammes, emailMatchesWebsite, getPublicProgramme, hasSafeguarding, listManagedProgrammes, listPartners } from "../server/programmes";
+import {
+  AddMemberForm,
+  ApplicantActions,
+  ApplyForm,
+  CheckInForm,
+  CloseReportForm,
+  EnrolmentChangeForm,
+  EvaluationForm,
+  IssueCertificateButton,
+  MessageForm,
+  OfferActions,
+  PartnerReviewButtons,
+  ProgrammeStatusButtons,
+  RateInternForm,
+  RateProgrammeForm,
+  RegisterPartnerForm,
+  ReportMessageButton,
+  ReviewForm,
+  RevokeCertificateForm,
+  SafeguardingButton,
+  SubmitWorkForm,
+} from "./internship-forms";
+import { ProgrammeForm } from "./programme-form";
+
+const now = () => getServerDeps().clock.now();
+const STATUS = (value: string) => value.replace(/_/g, " ");
+const CARD = "rounded-card border border-line bg-surface p-4";
+
+async function ownFiles(userId: string, typeKey: string): Promise<{ id: string; label: string }[]> {
+  const documents = await DocumentModel.find({ ownerId: userId, typeKey, latestVersion: op({ $gte: 1 }) }).sort({ slot: 1 }).lean();
+  return documents.map((document) => ({ id: document._id, label: `${typeKey === "cv" ? "CV" : "File"} ${document.slot} (version ${document.latestVersion})` }));
+}
+
+function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3">
+      <h2 id={id} className="text-lg font-semibold">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+// ─── Students ──────────────────────────────────────────────────────────────
+
+export async function StudentInternshipsHome({ user, filter }: { user: SessionUser; filter: { field?: string; maxWeeks?: string } }) {
+  const field = FIELD_KEYS.find((key) => key === filter.field);
+  const maxWeeks = filter.maxWeeks && /^\d{1,2}$/.test(filter.maxWeeks) ? Number(filter.maxWeeks) : undefined;
+  const [programmes, applications, enrolments, certificates] = await Promise.all([
+    browseProgrammes({ field, maxWeeks }, now()),
+    listOwnApplications(user.id),
+    listOwnEnrolments(user.id),
+    listOwnCertificates(user, getServerDeps().env),
+  ]);
+  return (
+    <div className="mt-6 flex flex-col gap-10">
+      {enrolments.length > 0 ? (
+        <Section id="mine" title="My internships">
+          <ul className="divide-y divide-line rounded-card border border-line bg-surface">
+            {enrolments.map((enrolment) => (
+              <li key={enrolment.id} className="flex flex-wrap justify-between gap-2 px-4 py-3">
+                <Link href={`/internships/enrolments/${enrolment.id}`} className="font-semibold underline">
+                  {enrolment.programmeTitle}
+                </Link>
+                <span className="text-sm text-ink-muted">{STATUS(enrolment.status)}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+      {certificates.length > 0 ? (
+        <Section id="certificates" title="Certificates">
+          <ul className="divide-y divide-line rounded-card border border-line bg-surface">
+            {certificates.map((certificate) => (
+              <li key={certificate.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                <span>
+                  <span className="block font-semibold">{certificate.programme}</span>
+                  <span className="block text-sm text-ink-muted">
+                    {certificate.partner} · ID {certificate.code} · {certificate.status}
+                  </span>
+                </span>
+                <span className="flex gap-3 text-sm">
+                  <a href={`/api/v1/certificates?certificateId=${certificate.id}`} className="underline">
+                    Download PDF
+                  </a>
+                  <Link href={certificate.verifyPath} className="underline">
+                    Verification page
+                  </Link>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+      {applications.length > 0 ? (
+        <Section id="applications" title="My applications">
+          <ul className="divide-y divide-line rounded-card border border-line bg-surface">
+            {applications.map((application) => (
+              <li key={application.id} className="flex flex-wrap justify-between gap-2 px-4 py-3">
+                <Link href={`/internships/applications/${application.id}`} className="font-semibold underline">
+                  {application.programmeTitle}
+                </Link>
+                <span className="text-sm text-ink-muted">{application.status === "offered" ? "Offer waiting for you" : STATUS(application.status)}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+      <Section id="browse" title="Open programmes">
+        <form className="flex flex-wrap items-end gap-3 text-sm" method="get">
+          <label className="flex flex-col gap-1 font-semibold">
+            Field
+            <select name="field" defaultValue={field ?? ""} className="min-h-11 rounded-lg border border-line-strong bg-surface px-3">
+              <option value="">Any</option>
+              {FIELD_KEYS.map((key) => (
+                <option key={key} value={key}>
+                  {FIELDS[key]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 font-semibold">
+            Up to
+            <select name="maxWeeks" defaultValue={maxWeeks ? String(maxWeeks) : ""} className="min-h-11 rounded-lg border border-line-strong bg-surface px-3">
+              <option value="">Any length</option>
+              {[4, 6, 8, 12].map((weeks) => (
+                <option key={weeks} value={weeks}>
+                  {weeks} weeks
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="submit" className="min-h-11 rounded-lg border border-line-strong px-4 font-semibold">
+            Filter
+          </button>
+        </form>
+        {programmes.length === 0 ? <EmptyState title="No open programmes" description="New programmes are added as partners join. Check back soon." /> : null}
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {programmes.map((programme) => (
+            <li key={programme.id} className={CARD}>
+              <Link href={`/internships/${programme.id}`} className="font-semibold underline">
+                {programme.title}
+              </Link>
+              <p className="text-sm text-ink-muted">
+                {programme.partnerName} · {programme.fieldLabel} · {programme.durationWeeks} weeks · {programme.weeklyHours} h/week
+              </p>
+              <p className="text-sm">
+                Starts {programme.startDate} · apply by {programme.deadline} · {programme.fee ? formatMoney(programme.fee.amountMinor, programme.fee.currency) : "Free"}
+                {programme.rating !== null ? ` · ★ ${programme.rating}` : ""}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </Section>
+    </div>
+  );
+}
+
+export async function StudentProgramme({ user, programmeId }: { user: SessionUser; programmeId: string }) {
+  const programme = await getPublicProgramme(programmeId);
+  if (!programme) notFound();
+  const [applied, cvs] = await Promise.all([InternApplicationModel.exists({ programmeId, studentId: user.id }), ownFiles(user.id, "cv")]);
+  return (
+    <div className="mt-6 flex flex-col gap-8">
+      <div className={CARD}>
+        <p className="text-sm text-ink-muted">
+          {programme.partnerName} · {programme.fieldLabel}
+        </p>
+        <p className="mt-2 whitespace-pre-line">{programme.description}</p>
+        <dl className="mt-3 grid gap-1 text-sm sm:grid-cols-2">
+          <div>Dates: {programme.startDate} to {programme.endDate}</div>
+          <div>Time: {programme.weeklyHours} hours a week for {programme.durationWeeks} weeks</div>
+          <div>Seats left: {programme.seatsLeft}</div>
+          <div>Fee: {programme.fee ? formatMoney(programme.fee.amountMinor, programme.fee.currency) : "Free"}</div>
+          {programme.eligibility.minAge ? <div>Minimum age: {programme.eligibility.minAge}</div> : null}
+          {programme.rating !== null ? <div>Rating: ★ {programme.rating}</div> : null}
+        </dl>
+      </div>
+      <Section id="outcomes" title="What you'll learn">
+        <ul className="list-disc pl-5">
+          {programme.outcomes.map((outcome) => (
+            <li key={outcome}>{outcome}</li>
+          ))}
+        </ul>
+      </Section>
+      <Section id="plan" title="Plan">
+        <ol className="flex flex-col gap-2">
+          {programme.milestones.map((milestone) => (
+            <li key={`${milestone.week}-${milestone.title}`}>
+              <span className="font-semibold">
+                Week {milestone.week}: {milestone.title}
+              </span>
+              <ul className="list-disc pl-5 text-sm text-ink-muted">
+                {milestone.tasks.map((task) => (
+                  <li key={task.title}>
+                    {task.title} (due {task.dueDate})
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      </Section>
+      <Section id="apply" title="Apply">
+        {applied ? <p>You&apos;ve applied. Follow it under <Link href="/internships" className="underline">My applications</Link>.</p> : <ApplyForm programmeId={programme.id} questions={programme.screeningQuestions} cvOptions={cvs} />}
+      </Section>
+    </div>
+  );
+}
+
+export async function StudentApplication({ user, applicationId }: { user: SessionUser; applicationId: string }) {
+  const application = (await listOwnApplications(user.id)).find((candidate) => candidate.id === applicationId);
+  if (!application) notFound();
+  const current = now();
+  const offerOpen = application.status === "offered" && application.offerExpiresAt !== null && new Date(application.offerExpiresAt).getTime() > current.getTime();
+  return (
+    <div className={`mt-6 flex flex-col gap-4 ${CARD}`}>
+      <p className="font-semibold">{application.programmeTitle}</p>
+      <p>Status: {STATUS(application.status)}</p>
+      {offerOpen ? (
+        <p>
+          You have an offer. Reply by {new Date(application.offerExpiresAt!).toUTCString()}.
+          {application.fee ? ` Accepting takes you to payment (${formatMoney(application.fee.amountMinor, application.fee.currency)}); your place is confirmed once it's paid.` : ""}
+        </p>
+      ) : null}
+      {application.status === "waitlisted" ? <p>All places are taken for now. You&apos;re on the waiting list.</p> : null}
+      <OfferActions applicationId={application.id} canAccept={offerOpen} canWithdraw={["submitted", "shortlisted", "interview", "offered", "accepted", "waitlisted"].includes(application.status)} />
+    </div>
+  );
+}
+
+async function Thread({ user, programmeId, threadKey, canPost, title }: { user: SessionUser; programmeId: string; threadKey: string; canPost: boolean; title: string }) {
+  const messages = (await listThread(user, programmeId, threadKey)) ?? [];
+  return (
+    <Section id={`thread-${threadKey}`} title={title}>
+      {messages.length === 0 ? <p className="text-sm text-ink-muted">No messages yet.</p> : null}
+      <ul className="flex flex-col gap-2">
+        {messages.map((message) => (
+          <li key={message.id} className={`rounded-lg p-3 text-sm ${message.mine ? "bg-brand-soft" : "bg-surface border border-line"}`}>
+            <span className="block font-semibold">
+              {message.authorName} <span className="font-normal text-ink-muted">· {new Date(message.createdAt).toUTCString()}</span>
+            </span>
+            <span className="block whitespace-pre-line">{message.text}</span>
+            {!message.mine ? <ReportMessageButton messageId={message.id} /> : null}
+          </li>
+        ))}
+      </ul>
+      {canPost ? <MessageForm programmeId={programmeId} threadKey={threadKey} /> : null}
+    </Section>
+  );
+}
+
+export async function StudentEnrolment({ user, enrolmentId }: { user: SessionUser; enrolmentId: string }) {
+  const view = await studentEnrolment(user, enrolmentId, now());
+  if (!view) notFound();
+  const files = await ownFiles(user.id, "internship-submission");
+  const live = ["enrolled", "active"].includes(view.enrolment.status);
+  const { progress } = view;
+  return (
+    <div className="mt-6 flex flex-col gap-10">
+      <div className={`${CARD} grid gap-2 text-sm sm:grid-cols-4`}>
+        <span>Tasks accepted: {progress.acceptedRequired} of {progress.requiredTasks}</span>
+        <span>Attendance: {progress.attendancePercent}% (need {view.programme.attendancePercent}%)</span>
+        <span>On time: {progress.onTimePercent}%</span>
+        <span>Status: {STATUS(view.enrolment.status)}</span>
+        {progress.atRisk ? <span className="font-semibold text-danger sm:col-span-4">You&apos;re falling behind. Talk to your supervisor this week.</span> : null}
+      </div>
+      <Section id="tasks" title="Tasks">
+        <ul className="flex flex-col gap-3">
+          {view.tasks.map((task) => (
+            <li key={task.key} className={CARD}>
+              <p className="font-semibold">
+                {task.title} <span className="font-normal text-ink-muted">· {task.milestone} · due {task.dueDate}{task.required ? "" : " · optional"}</span>
+              </p>
+              {task.description ? <p className="mt-1 whitespace-pre-line text-sm">{task.description}</p> : null}
+              {task.submission ? (
+                <p className="mt-2 text-sm">
+                  Status: <span className="font-semibold">{STATUS(task.submission.status)}</span>
+                  {task.submission.late ? " · late" : ""}
+                  {task.submission.review ? ` · ${task.submission.review.score !== null ? `${task.submission.review.score}/100 · ` : ""}${task.submission.review.feedback}` : ""}
+                </p>
+              ) : null}
+              {live && (!task.submission || task.submission.status === "revision_requested") ? (
+                <div className="mt-3">
+                  <SubmitWorkForm enrolmentId={view.enrolment._id} taskKey={task.key} deliverable={task.deliverable} fileOptions={files} />
+                </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Thread user={user} programmeId={view.programme._id} threadKey="announce" canPost={false} title="Announcements" />
+      <Thread user={user} programmeId={view.programme._id} threadKey={view.enrolment._id} canPost={live} title="Messages with your supervisor" />
+      {["completed", "incomplete"].includes(view.enrolment.status) ? (
+        <Section id="rate" title="Rate the programme">
+          <RateProgrammeForm enrolmentId={view.enrolment._id} />
+        </Section>
+      ) : null}
+    </div>
+  );
+}
+
+// ─── Partners and programme managers ───────────────────────────────────────
+
+export async function PartnerHome({ user }: { user: SessionUser }) {
+  const org = await orgOf(user);
+  if (!org) {
+    return (
+      <div className="mt-6 flex flex-col gap-4">
+        <p>Register your organisation to offer virtual internships. We verify every partner (website, email domain and a short video call) before programmes go live.</p>
+        <RegisterPartnerForm />
+      </div>
+    );
+  }
+  return (
+    <div className="mt-6 flex flex-col gap-8">
+      <div className={CARD}>
+        <p className="font-semibold">{org.legalName}</p>
+        <p className="text-sm text-ink-muted">
+          Status: {STATUS(org.status)} · {org.website} · {org.memberIds.length} member{org.memberIds.length === 1 ? "" : "s"}
+        </p>
+        {org.status !== "approved" ? <p className="mt-2 text-sm">You can prepare programmes now. They go live after we approve your organisation.</p> : null}
+      </div>
+      <Section id="safeguarding" title="Safeguarding">
+        {hasSafeguarding(org, user.id) ? (
+          <p className="text-sm">You&apos;ve accepted the safeguarding code. Messages with interns under 18 are visible to Admission Architect&apos;s programme managers, and personal phone numbers or emails can&apos;t be shared with them.</p>
+        ) : (
+          <>
+            <p className="text-sm">Before working with interns under 18, accept the code: keep all contact on the platform, never ask for or share personal phone numbers, emails or social media, and report any concern to the programme manager.</p>
+            <SafeguardingButton />
+          </>
+        )}
+      </Section>
+      <Section id="members" title="Supervisors">
+        <AddMemberForm orgId={org._id} />
+      </Section>
+    </div>
+  );
+}
+
+export async function ManagedProgrammes({ user, basePath }: { user: SessionUser; basePath: string }) {
+  const programmes = await listManagedProgrammes(user);
+  const org = isManager(user) ? null : await orgOf(user);
+  return (
+    <div className="mt-6 flex flex-col gap-10">
+      {programmes.length === 0 ? <EmptyState title="No programmes yet" description="Create a draft below." /> : null}
+      <ul className="divide-y divide-line rounded-card border border-line bg-surface">
+        {programmes.map((programme) => (
+          <li key={programme._id} className="flex flex-wrap justify-between gap-2 px-4 py-3">
+            <Link href={`${basePath}/${programme._id}`} className="font-semibold underline">
+              {programme.title}
+            </Link>
+            <span className="text-sm text-ink-muted">
+              {programme.partnerName} · {STATUS(programme.status)} · {programme.seatsTaken}/{programme.seats} seats
+            </span>
+          </li>
+        ))}
+      </ul>
+      {org || isManager(user) ? (
+        isManager(user) ? (
+          <p className="text-sm text-ink-muted">Partners create programmes; programme managers review, publish and run them here.</p>
+        ) : (
+          <Section id="new-programme" title="New programme">
+            <ProgrammeForm detailBasePath={basePath} />
+          </Section>
+        )
+      ) : (
+        <p>Register your organisation on the dashboard first.</p>
+      )}
+    </div>
+  );
+}
+
+function formValues(programme: ProgrammeRecord) {
+  return {
+    programmeId: programme._id,
+    title: programme.title,
+    field: programme.field,
+    description: programme.description,
+    outcomes: programme.outcomes,
+    eligibility: programme.eligibility,
+    weeklyHours: programme.weeklyHours,
+    durationWeeks: programme.durationWeeks,
+    seats: programme.seats,
+    startDate: programme.startDate,
+    deadline: programme.deadline,
+    fee: programme.fee,
+    attendancePercent: programme.attendancePercent,
+    milestones: programme.milestones.map((milestone) => ({ ...milestone, tasks: milestone.tasks.map((task) => ({ ...task })) })),
+    screeningQuestions: programme.screeningQuestions,
+  };
+}
+
+/** One programme for its partner or a programme manager: status, applicants, interns, attendance, announcements. */
+export async function ManagedProgramme({ user, programmeId, basePath }: { user: SessionUser; programmeId: string; basePath: string }) {
+  if (!/^[\w-]{1,64}$/.test(programmeId)) notFound();
+  const programme = await ProgrammeModel.findById(programmeId).lean<ProgrammeRecord>();
+  const [applicants, interns] = await Promise.all([listApplicants(user, programmeId), listInterns(user, programmeId, now())]);
+  if (!programme || !applicants || !interns) notFound();
+  const manager = isManager(user);
+  const editable = (manager ? ["draft", "in_review", "published"] : ["draft", "in_review"]).includes(programme.status);
+  const live = interns.filter((intern) => ["enrolled", "active"].includes(intern.status));
+  return (
+    <div className="mt-6 flex flex-col gap-10">
+      <div className={CARD}>
+        <p className="text-sm text-ink-muted">
+          Status: <span className="font-semibold text-ink">{STATUS(programme.status)}</span> · {programme.seatsTaken}/{programme.seats} seats · starts {programme.startDate}
+        </p>
+        <div className="mt-3">
+          <ProgrammeStatusButtons programmeId={programme._id} status={programme.status} isManager={manager} />
+        </div>
+      </div>
+      <Section id="applicants" title={`Applicants (${applicants.length})`}>
+        {applicants.length === 0 ? <p className="text-sm text-ink-muted">No applications yet.</p> : null}
+        <ul className="flex flex-col gap-3">
+          {applicants.map((applicant) => (
+            <li key={applicant.id} className={CARD}>
+              <p className="font-semibold">
+                {applicant.studentName} <span className="font-normal text-ink-muted">· {STATUS(applicant.status)}</span>
+              </p>
+              {applicant.email ? (
+                <p className="text-sm">
+                  {applicant.email}
+                  {applicant.phone ? ` · ${applicant.phone}` : ""}
+                </p>
+              ) : (
+                <p className="text-sm text-ink-muted">Contact details appear once you make an offer.</p>
+              )}
+              <p className="mt-2 whitespace-pre-line text-sm">{applicant.statement}</p>
+              {applicant.answers.map((answer, index) => (
+                <p key={index} className="mt-1 text-sm">
+                  <span className="font-semibold">{programme.screeningQuestions[index]}</span> {answer}
+                </p>
+              ))}
+              {applicant.cvDocumentId ? <p className="mt-1 text-sm text-ink-muted">CV attached in the student&apos;s vault.</p> : null}
+              <div className="mt-3">
+                <ApplicantActions applicationId={applicant.id} status={applicant.status} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Section id="interns" title={`Interns (${interns.length})`}>
+        <ul className="flex flex-col gap-3">
+          {interns.map((intern) => (
+            <li key={intern.enrolmentId} className={CARD}>
+              <p className="font-semibold">
+                {intern.studentName} <span className="font-normal text-ink-muted">· {STATUS(intern.status)}</span>
+                {intern.progress.atRisk ? <span className="ml-2 text-sm text-danger">At risk</span> : null}
+              </p>
+              <p className="text-sm">
+                Tasks {intern.progress.acceptedRequired}/{intern.progress.requiredTasks} · attendance {intern.progress.attendancePercent}% · on time {intern.progress.onTimePercent}% · {intern.progress.eligible ? "eligible" : "not eligible yet"} · {intern.hasEvaluation ? "evaluated" : "no evaluation yet"}
+              </p>
+              {["enrolled", "active", "incomplete"].includes(intern.status) ? (
+                <div className="mt-3 flex flex-col gap-4">
+                  {!intern.hasEvaluation && intern.status !== "incomplete" ? <EvaluationForm enrolmentId={intern.enrolmentId} /> : null}
+                  <IssueCertificateButton enrolmentId={intern.enrolmentId} canOverride={user.permissions.has("certificate:revoke")} />
+                  {manager && intern.status !== "incomplete" ? <EnrolmentChangeForm enrolmentId={intern.enrolmentId} /> : null}
+                </div>
+              ) : null}
+              <div className="mt-3">
+                <RateInternForm enrolmentId={intern.enrolmentId} />
+              </div>
+              <details className="mt-3">
+                <summary className="cursor-pointer text-sm font-semibold">Messages</summary>
+                <Thread user={user} programmeId={programme._id} threadKey={intern.enrolmentId} canPost title="Messages" />
+              </details>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      {live.length > 0 ? (
+        <Section id="attendance" title="Record a check-in">
+          <CheckInForm programmeId={programme._id} interns={live.map((intern) => ({ id: intern.studentId, name: intern.studentName }))} />
+        </Section>
+      ) : null}
+      <Thread user={user} programmeId={programme._id} threadKey="announce" canPost title="Announcements" />
+      {editable ? (
+        <Section id="edit" title="Edit programme">
+          <ProgrammeForm key={programme.updatedAt.toISOString()} initial={formValues(programme)} detailBasePath={basePath} />
+        </Section>
+      ) : null}
+    </div>
+  );
+}
+
+export async function ReviewQueue({ user }: { user: SessionUser }) {
+  const queue = await reviewQueue(user);
+  if (queue.length === 0) return <EmptyState title="Nothing to review" description="New submissions appear here." />;
+  const maxRevisions = 2;
+  return (
+    <ul className="mt-6 flex flex-col gap-3">
+      {queue.map((submission) => {
+        const latest = submission.attempts.at(-1);
+        return (
+          <li key={submission._id} className={CARD}>
+            <p className="font-semibold">
+              {submission.taskTitle} <span className="font-normal text-ink-muted">· {submission.studentName} · {submission.programmeTitle}</span>
+            </p>
+            <p className="text-sm">
+              {STATUS(submission.status)}
+              {submission.late ? <span className="ml-2 font-semibold text-danger">Late</span> : null} · revisions used {submission.revisions}
+            </p>
+            {latest?.url ? (
+              <p className="text-sm">
+                <a href={latest.url} target="_blank" rel="noopener noreferrer" className="underline">
+                  {latest.url}
+                </a>
+              </p>
+            ) : null}
+            {latest?.text ? <p className="mt-1 whitespace-pre-line text-sm">{latest.text}</p> : null}
+            {latest?.documentId ? <p className="text-sm text-ink-muted">File in the student&apos;s vault.</p> : null}
+            <div className="mt-3">
+              <ReviewForm submissionId={submission._id} canRevise={submission.revisions < maxRevisions} />
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export async function AdminInternships({ user }: { user: SessionUser }) {
+  const [partners, reports, minors, certificates] = await Promise.all([listPartners(), openReports(), minorMessages(50), listCertificatesForManager()]);
+  return (
+    <div className="mt-6 flex flex-col gap-10">
+      <p>
+        <Link href="/admin/internships/programmes" className="font-semibold text-brand-strong underline">
+          All programmes
+        </Link>
+        {" · "}
+        <Link href="/admin/internships/reviews" className="font-semibold text-brand-strong underline">
+          Work waiting for review
+        </Link>
+      </p>
+      <Section id="partners" title="Partners">
+        {partners.length === 0 ? <p className="text-sm text-ink-muted">No partner has registered yet.</p> : null}
+        <ul className="flex flex-col gap-3">
+          {partners.map((partner) => {
+            const matches = emailMatchesWebsite(partner.contactEmail, partner.website);
+            return (
+              <li key={partner._id} className={CARD}>
+                <p className="font-semibold">
+                  {partner.legalName} <span className="font-normal text-ink-muted">· {STATUS(partner.status)}</span>
+                </p>
+                <p className="text-sm">
+                  <a href={partner.website} target="_blank" rel="noopener noreferrer" className="underline">
+                    {partner.website}
+                  </a>{" "}
+                  · {partner.contactName} &lt;{partner.contactEmail}&gt; · reg. {partner.registrationNumber} · {partner.country}
+                </p>
+                {!matches ? <p className="text-sm font-semibold text-danger">The contact email doesn&apos;t match the website&apos;s domain.</p> : null}
+                {partner.domainOverrideReason ? <p className="text-sm text-ink-muted">Override: {partner.domainOverrideReason}</p> : null}
+                <div className="mt-3">
+                  <PartnerReviewButtons orgId={partner._id} status={partner.status} domainMatches={matches} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </Section>
+      <Section id="reports" title={`Reported messages (${reports.length})`}>
+        <ul className="flex flex-col gap-3">
+          {reports.map((report) => (
+            <li key={report._id} className={CARD}>
+              <p className="text-sm text-ink-muted">Reason: {report.reason}</p>
+              <p className="mt-1 whitespace-pre-line">{report.messageCopy.text}</p>
+              <div className="mt-3">
+                <CloseReportForm reportId={report._id} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Section id="minors" title="Messages with interns under 18 (latest 50)">
+        {minors.length === 0 ? <p className="text-sm text-ink-muted">None.</p> : null}
+        <ul className="flex flex-col gap-2 text-sm">
+          {minors.map((message) => (
+            <li key={message._id} className="rounded-lg border border-line bg-surface p-3">
+              <span className="block text-ink-muted">
+                {message.authorName} ({message.authorRole}) · {message.programmeTitle} · {message.createdAt.toISOString().slice(0, 16).replace("T", " ")}
+              </span>
+              <span className="block whitespace-pre-line">{message.text}</span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Section id="certificates" title="Certificates">
+        <ul className="flex flex-col gap-3">
+          {certificates.map((certificate) => (
+            <li key={certificate._id} className={CARD}>
+              <p className="font-semibold">
+                {certificate.studentName} · {certificate.programmeTitle} <span className="font-normal text-ink-muted">· {certificate.status}</span>
+              </p>
+              {certificate.override ? <p className="text-sm text-danger">Issued with an override: {certificate.override.reason}</p> : null}
+              {certificate.status === "valid" && user.permissions.has("certificate:revoke") ? (
+                <div className="mt-2">
+                  <RevokeCertificateForm certificateId={certificate._id} />
+                </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </Section>
+    </div>
+  );
+}
+

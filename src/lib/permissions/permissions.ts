@@ -47,6 +47,9 @@ export const PERMISSIONS = [
   "shortlist:manage",
   // APP: see and manage any student's applications (an assigned mentor can for their own students).
   "application:manage",
+  // VINT: programme manager (partners, programmes, interns, reports); revoke or override certificates (Super Admin).
+  "internship:manage",
+  "certificate:revoke",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
