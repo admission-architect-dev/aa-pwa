@@ -8,6 +8,7 @@ import { z } from "zod";
 import { clearSessionCookies } from "@/features/auth/server/set-cookies";
 import { DocumentModel, DocumentVersionModel, StorageUsageModel } from "@/features/document-vault/server/document.model";
 import { SpeakingAttemptModel, SpeakingQuotaModel } from "@/features/speaking-ai/server/speaking.model";
+import { ServiceRequestModel } from "@/features/service-requests/server/service.model";
 import { ACTIVE_BOOKING_STATUSES } from "@/features/bookings/constants/booking.constants";
 import { BookingLockModel, BookingModel, BookingNoteModel, MentorProfileModel } from "@/features/bookings/server/booking.model";
 import { LeadActivityModel, LeadModel } from "@/features/leads/server/lead.model";
@@ -55,6 +56,7 @@ async function collectExport(userId: string): Promise<ZipEntry[]> {
   const bookings = await BookingModel.find({ $or: [{ studentId: userId }, { bookedBy: userId }] }, { sessionName: 1, startAt: 1, endAt: 1, status: 1, rating: 1, ratingComment: 1 }).lean();
   const sharedNotes = await BookingNoteModel.find({ bookingId: op({ $in: bookings.map((booking) => booking._id) }), private: false }, { _id: 0, bookingId: 1, version: 1, body: 1, actionItems: 1, updatedAt: 1 }).lean();
   const examAttempts = await ExamAttemptModel.find({ userId }, { _id: 0, formKey: 1, exam: 1, mode: 1, status: 1, answers: 1, result: 1, submittedAt: 1 }).lean();
+  const services = await ServiceRequestModel.find({ studentId: userId }, { _id: 0, typeTitle: 1, data: 1, status: 1, quote: 1, messages: 1, createdAt: 1 }).lean();
   const speaking = await SpeakingAttemptModel.find({ userId }, { _id: 0, mode: 1, status: 1, "items.prompt": 1, "items.transcript": 1, result: 1, createdAt: 1 }).lean();
   const essays = await EssayGradeModel.find({ userId, status: "graded" }, { _id: 0, text: 1, words: 1, criteria: 1, score: 1 }).lean();
   const [orders, invoices, entitlements] = await Promise.all([
@@ -88,6 +90,7 @@ async function collectExport(userId: string): Promise<ZipEntry[]> {
     json("mock-tests.json", examAttempts),
     json("essay-feedback.json", essays),
     json("speaking-tests.json", speaking),
+    json("service-requests.json", services),
   ];
   const extension: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
   let index = 0;
@@ -355,6 +358,7 @@ export async function eraseUser(userId: string): Promise<void> {
     StorageUsageModel.deleteOne({ _id: userId }),
     SpeakingAttemptModel.deleteMany({ userId }),
     SpeakingQuotaModel.deleteMany({ userId }),
+    ServiceRequestModel.deleteMany({ studentId: userId }),
     GuardianLinkModel.deleteMany({ $or: [{ studentId: userId }, { guardianId: userId }] }),
     GuardianInviteModel.deleteMany({ studentId: userId }),
     db.collection<{ userId: string }>("sessions").deleteMany({ userId }),

@@ -43,6 +43,7 @@ const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     "mock:grade",
     "mock:monitor",
     "document:manage",
+    "service:manage",
   ],
   super_admin: [
     "lead:read",
@@ -67,6 +68,7 @@ const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     "mock:grade",
     "mock:monitor",
     "document:manage",
+    "service:manage",
   ],
 };
 
