@@ -129,6 +129,13 @@ export const SETTINGS = {
     schema: z.string().trim().max(30).regex(/^[A-Za-z0-9-]*$/, "Use letters, numbers and dashes only"),
     default: "",
   }),
+  "limits.speakingFreePerDay": define({
+    group: "limits",
+    label: "Free Speaking practice per day",
+    help: "Free users can practise one Part 2 cue card this many times a day.",
+    schema: wholeNumber(0, 20),
+    default: 1,
+  }),
   "documents.quotaMb": define({
     group: "limits",
     label: "Document storage per student",

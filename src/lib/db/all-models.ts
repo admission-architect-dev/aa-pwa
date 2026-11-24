@@ -19,6 +19,7 @@ import "@/features/payments/server/payment.model";
 import "@/features/profiles/server/privacy.model";
 import "@/features/profiles/server/profile.model";
 import "@/features/settings/server/setting.model";
+import "@/features/speaking-ai/server/speaking.model";
 import "@/lib/audit/audit-entry.model";
 import "@/lib/auth/auth-indexes";
 import "@/lib/auth/guardian.model";
