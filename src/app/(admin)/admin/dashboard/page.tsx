@@ -1,20 +1,24 @@
 import type { Metadata } from "next";
-import { EmptyState } from "@/components/feedback/empty-state";
+import { Suspense } from "react";
+
 import { PageHeader } from "@/components/layout/page-header";
+import { AdminHome } from "@/features/dashboards/components/dashboard-views";
+import { requirePermission } from "@/lib/auth/require";
 
-export const metadata: Metadata = {
-  title: "Admin dashboard",
-  description: "Platform activity and items that need attention.",
-};
+export const metadata: Metadata = { title: "Admin dashboard", description: "What needs attention today." };
 
-export default function AdminDashboardPage() {
+async function Content() {
+  const user = await requirePermission("user:read");
+  return <AdminHome user={user} />;
+}
+
+export default function Page() {
   return (
     <>
-      <PageHeader
-        title="Admin dashboard"
-        description="Platform activity and items that need attention."
-      />
-      <EmptyState title="Coming soon" description="This page is planned but not built yet." />
+      <PageHeader title="Admin dashboard" description="What needs attention today." />
+      <Suspense fallback={<p className="mt-6 text-ink-muted">Loading…</p>}>
+        <Content />
+      </Suspense>
     </>
   );
 }

@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { DeleteDocumentButton, DownloadButton, ShareToggle, UploadButton } from "@/features/document-vault/components/document-controls";
 import { getChecklist } from "@/features/document-vault/server/documents";
+import { HelpTip } from "@/features/help/components/help-views";
+import { DEFAULT_TIPS } from "@/features/help/help-content";
 import { requireUser } from "@/lib/auth/require";
 
 export const metadata: Metadata = {
@@ -38,6 +40,7 @@ async function Vault() {
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <p className="font-semibold">
                     {item.title}
+                    {Object.hasOwn(DEFAULT_TIPS, item.key) ? <HelpTip tipKey={item.key} label={item.title} /> : null}
                     {item.need === "required" ? <span className="ml-2 text-sm font-normal text-ink-muted">required</span> : null}
                     {item.sensitivity === "high" ? <span className="ml-2 text-sm font-normal text-ink-muted">· private</span> : null}
                   </p>
