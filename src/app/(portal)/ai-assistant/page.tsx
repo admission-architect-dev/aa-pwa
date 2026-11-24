@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { AssistantChat } from "@/features/knowledge-base/components/assistant-chat";
 import { getSetting } from "@/features/settings/server/settings";
+import { requireUser } from "@/lib/auth/require";
 
 export const metadata: Metadata = {
   title: "AI assistant",
@@ -12,6 +13,7 @@ export const metadata: Metadata = {
 };
 
 async function Chat() {
+  await requireUser();
   return <AssistantChat signedIn saveHistory retentionMonths={await getSetting("privacy.userChatMonths")} />;
 }
 
