@@ -6,6 +6,7 @@ import { AppError, type ErrorBody, toErrorBody } from "@/lib/errors/app-error";
 import type { CookieJar } from "@/lib/http/cookie-jar";
 import type { RequestMeta } from "@/lib/http/request-meta";
 import type { Permission } from "@/lib/permissions/permissions";
+import { withJobLock } from "@/lib/guard/job-lock";
 import { hitRateLimit, type RateLimitRule } from "@/lib/rate-limit/rate-limit";
 import type { ServerDeps } from "@/lib/server-deps";
 
@@ -174,14 +175,17 @@ export async function runGuarded<TSchema extends z.ZodType, TResult>(
     }
 
     // 5. Handler, which checks ownership of the exact records it touches.
-    const data = await definition.handler(parsed.data, {
-      meta: request.meta,
-      headers: request.headers,
-      user,
-      deps,
-      cookies: request.cookies,
-      defer: request.defer,
-    });
+    const run = () =>
+      definition.handler(parsed.data, {
+        meta: request.meta,
+        headers: request.headers,
+        user,
+        deps,
+        cookies: request.cookies,
+        defer: request.defer,
+      });
+    // GUARD-10: scheduled jobs never overlap and have a time limit.
+    const data = definition.access.kind === "job" ? await withJobLock(definition.name, deps.clock.now(), run) : await run();
     return { ok: true, data };
   } catch (error) {
     return fail(error, request.meta);

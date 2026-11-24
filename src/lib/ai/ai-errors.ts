@@ -1,9 +1,20 @@
-/** The provider can't answer right now (no key, rate limit, outage, timeout). */
+/**
+ * The provider didn't answer. `permanent` (400, 401, 403, 404, 422: a bad
+ * request, key or model) must never be retried (GUARD-08); the rest (timeouts,
+ * 429, 5xx, no key yet) may be retried later with backoff.
+ */
 export class AiUnavailableError extends Error {
-  constructor(reason: string) {
+  readonly permanent: boolean;
+  constructor(reason: string, permanent = false) {
     super(`AI provider unavailable: ${reason}`);
     this.name = "AiUnavailableError";
+    this.permanent = permanent;
   }
+}
+
+/** True for errors no retry can fix. */
+export function isPermanentAiError(error: unknown): boolean {
+  return error instanceof AiUnavailableError && error.permanent;
 }
 
 /** The provider replied, but not with JSON matching the requested schema. */

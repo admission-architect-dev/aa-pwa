@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import type { GuardDefinition } from "@/lib/access/guard";
 import { UserModel } from "@/lib/auth/user.model";
+import { recordEmailUsage } from "@/lib/guard/spend";
 import { op } from "@/lib/db/connect";
 import type { ServerDeps } from "@/lib/server-deps";
 import { MINUTE_MS } from "@/lib/time/clock";
@@ -119,6 +120,8 @@ async function sendOne(id: string, deps: SendDeps): Promise<boolean> {
       { _id: id, status: "sending" },
       { $set: { status: "sent", sentAt: deps.clock.now(), lockedUntil: null, lastError: null, updatedAt: deps.clock.now() } },
     );
+    // GUARD-12: emails are counted (never blocked).
+    await recordEmailUsage("notifications", claimed.userId ?? null, 1, deps.clock.now()).catch(() => undefined);
   } catch (error) {
     const attempts = claimed.attempts + 1;
     const after = deps.clock.now();

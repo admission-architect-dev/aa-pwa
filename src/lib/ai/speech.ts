@@ -3,6 +3,8 @@ import "server-only";
 import { z } from "zod";
 
 import type { AppEnvConfig } from "@/config/env";
+import { PRICES, releaseSpend, reserveSpend, settleSpend } from "@/lib/guard/spend";
+import type { Clock } from "@/lib/time/clock";
 
 import { AiUnavailableError } from "./ai-errors";
 
@@ -64,6 +66,26 @@ export function createGroqSpeech(env: Pick<AppEnvConfig, "groqApiKey">, fetchImp
   };
 }
 
-export function speechFor(deps: { env: AppEnvConfig; speech?: SpeechService }): SpeechService {
-  return deps.speech ?? createGroqSpeech(deps.env);
+/** GUARD-05/12/14 for transcription: reserved by audio length, settled by the real duration. */
+export function guardedSpeech(inner: SpeechService, deps: { env: AppEnvConfig; clock: Clock }, userId: string | null = null): SpeechService {
+  return {
+    async transcribe(audio, mime, requestId) {
+      // A conservative estimate: about 16 kB per second of compressed speech, at least a minute.
+      const estimatedSeconds = Math.max(60, Math.ceil(audio.byteLength / 16_000));
+      const reservation = await reserveSpend("speech", estimatedSeconds * PRICES.speechPerSecond, userId, deps);
+      try {
+        const result = await inner.transcribe(audio, mime, requestId);
+        const seconds = Math.ceil(result.durationSeconds || estimatedSeconds);
+        await settleSpend(reservation, { feature: "speaking", userId, units: seconds, unitKind: "seconds", costMicro: seconds * PRICES.speechPerSecond, ok: true }, deps.clock.now());
+        return result;
+      } catch (error) {
+        await releaseSpend(reservation);
+        throw error;
+      }
+    },
+  };
+}
+
+export function speechFor(deps: { env: AppEnvConfig; clock: Clock; speech?: SpeechService }, userId: string | null = null): SpeechService {
+  return guardedSpeech(deps.speech ?? createGroqSpeech(deps.env), deps, userId);
 }

@@ -45,6 +45,8 @@ const envSchema = z
     AI_MODEL: z.string().trim().min(1).max(100).optional(),
     /** Site-wide assistant messages per day (KB-05). Protects the provider's free tier. */
     AI_DAILY_MESSAGE_CAP: z.preprocess((value) => (typeof value === "string" && !value.trim() ? undefined : value), z.coerce.number().int().min(0).max(1_000_000).optional()),
+    /** GUARD-14: "1" stops every paid AI and speech call at once, without a deploy or the admin setting. */
+    PAID_CALLS_OFF: z.enum(["0", "1"]).optional(),
     /** Cloudflare Turnstile CAPTCHA: secret (server) and site key (public, shown in forms). */
     TURNSTILE_SECRET_KEY: optionalValue,
     NEXT_PUBLIC_TURNSTILE_SITE_KEY: optionalValue,
@@ -104,6 +106,8 @@ export type AppEnvConfig = {
   aiModel?: string | null;
   /** Unset: the assistant's default daily cap. */
   aiDailyMessageCap?: number | null;
+  /** GUARD-14 environment override of the kill switch. */
+  paidCallsOff?: boolean;
   turnstileSecretKey: string | null;
   turnstileSiteKey: string | null;
   resendApiKey: string | null;
@@ -169,6 +173,7 @@ export function loadEnv(source: Record<string, string | undefined>): AppEnvConfi
     groqApiKey: env.GROQ_API_KEY ?? null,
     aiModel: env.AI_MODEL ?? null,
     aiDailyMessageCap: env.AI_DAILY_MESSAGE_CAP ?? null,
+    paidCallsOff: env.PAID_CALLS_OFF === "1",
     turnstileSecretKey: env.TURNSTILE_SECRET_KEY ?? null,
     turnstileSiteKey: env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null,
     resendApiKey: env.RESEND_API_KEY ?? null,

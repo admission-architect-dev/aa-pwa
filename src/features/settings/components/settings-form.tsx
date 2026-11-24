@@ -21,6 +21,8 @@ export function SettingForm({ settingKey, value, isDefault }: Props) {
   const definition = SETTINGS[settingKey];
   const isCurrencyList = settingKey === "payments.currencies";
   const isTextList = !isCurrencyList && Array.isArray(definition.default);
+  const isToggle = typeof definition.default === "boolean";
+  const [checked, setChecked] = useState(value === true);
   const [text, setText] = useState(isCurrencyList ? "" : Array.isArray(value) ? value.join(", ") : String(value));
   const [currencies, setCurrencies] = useState<string[]>(Array.isArray(value) ? value.map(String) : []);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
@@ -31,7 +33,7 @@ export function SettingForm({ settingKey, value, isDefault }: Props) {
     event.preventDefault();
     setMessage(null);
     startTransition(async () => {
-      const result = await updateSetting({ key: settingKey, value: isCurrencyList ? currencies : isTextList ? text.split(",").map((item) => item.trim()).filter(Boolean) : text });
+      const result = await updateSetting({ key: settingKey, value: isToggle ? checked : isCurrencyList ? currencies : isTextList ? text.split(",").map((item) => item.trim()).filter(Boolean) : text });
       if (!result.ok) {
         setMessage({ tone: "error", text: result.error.details[0]?.message ?? result.error.message });
         return;
@@ -50,7 +52,8 @@ export function SettingForm({ settingKey, value, isDefault }: Props) {
         return;
       }
       const fallback = SETTINGS[settingKey].default;
-      if (isCurrencyList && Array.isArray(fallback)) setCurrencies([...fallback]);
+      if (typeof fallback === "boolean") setChecked(fallback);
+      else if (isCurrencyList && Array.isArray(fallback)) setCurrencies([...fallback]);
       else if (Array.isArray(fallback)) setText(fallback.join(", "));
       else setText(String(fallback));
       setMessage({ tone: "success", text: "Back to the default." });
@@ -69,7 +72,12 @@ export function SettingForm({ settingKey, value, isDefault }: Props) {
         </p>
       </div>
       {message ? <FormAlert tone={message.tone}>{message.text}</FormAlert> : null}
-      {isCurrencyList ? (
+      {isToggle ? (
+        <label className="flex min-h-11 items-center gap-2">
+          <input id={id} type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} aria-describedby={`${id}-help`} />
+          {checked ? "On" : "Off"}
+        </label>
+      ) : isCurrencyList ? (
         <fieldset id={id} aria-describedby={`${id}-help`} className="flex flex-wrap gap-4">
           <legend className="sr-only">{definition.label}</legend>
           {BILLING_CURRENCIES.map((currency) => (

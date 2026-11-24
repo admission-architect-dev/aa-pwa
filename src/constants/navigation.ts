@@ -53,6 +53,7 @@ export const ADMIN_NAV: readonly NavItem[] = [
   { href: "/admin/support", label: "Support questions" },
   { href: "/admin/payments", label: "Payments" },
   { href: "/admin/reports", label: "Reports" },
+  { href: "/admin/spend", label: "Spending" },
   { href: "/admin/audit", label: "Audit log" },
   { href: "/admin/settings", label: "Settings" },
 ];
