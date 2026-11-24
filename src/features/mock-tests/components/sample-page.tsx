@@ -5,6 +5,7 @@ import { connection } from "next/server";
 
 import { EmptyState } from "@/components/feedback/empty-state";
 import { buttonClassName } from "@/components/ui/button";
+import { getJoinLink } from "@/features/auth/server/join-link";
 import { prepareDatabase } from "@/lib/access/prepare-database";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getServerDeps } from "@/lib/server-deps";
@@ -52,6 +53,7 @@ async function Content() {
     if (form) return <SampleTest form={form} attempt={view} />;
   }
   if (view?.status === "submitted") {
+    const join = getJoinLink();
     const review = view.owned && user ? await getOwnSampleReview(user.id) : null;
     return (
       <Wrapped>
@@ -60,10 +62,14 @@ async function Content() {
         {!user ? (
           <div className="mt-8 max-w-prose">
             <h2 className="text-xl font-bold">See what you got right</h2>
-            <p className="mt-1 text-ink-muted">Create a free account on this device to unlock the correct answers and explanations.</p>
+            <p className="mt-1 text-ink-muted">
+              {join.signUpOpen
+                ? "Create a free account on this device to unlock the correct answers and explanations."
+                : "Correct answers and explanations come with a free account. Accounts open soon: join the waitlist to hear first."}
+            </p>
             <div className="mt-4 flex flex-wrap gap-2">
-              <Link href="/register" className={buttonClassName({ size: "lg" })}>
-                Create a free account
+              <Link href={join.signUpOpen ? "/register" : join.href} className={buttonClassName({ size: "lg" })}>
+                {join.signUpOpen ? "Create a free account" : join.label}
               </Link>
               <Link href="/login" className={buttonClassName({ size: "lg", variant: "secondary" })}>
                 Log in

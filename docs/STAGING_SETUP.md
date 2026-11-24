@@ -41,6 +41,7 @@ Add these under **Settings → Environment Variables**, for **Production** only.
 | `RESEND_API_KEY` | From Resend |
 | `EMAIL_FROM` | The same verified sender used locally |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional. Set both or neither |
+| `STUDENT_SIGN_UP` | Leave unset for the waitlist-only launch (new student accounts are refused). Set to `open` only to test sign-up. **Redeploy after changing it**, because pages are built ahead of time |
 
 Make each random value by running this on your computer, then paste the result straight into Vercel:
 

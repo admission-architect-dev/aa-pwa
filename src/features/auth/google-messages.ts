@@ -2,12 +2,17 @@
  * AUTH-04: what to show for the ?error= code Google sign-in sends people back
  * with. Only fixed text is ever shown; the code itself is never echoed.
  */
+import { SIGN_UP_CLOSED_MESSAGE } from "./sign-up-status";
+
 type ErrorParam = string | string[] | undefined;
 
 const SIGN_IN_MESSAGES: Record<string, string> = {
   account_not_linked:
     "An account with this email already exists. Sign in with your password, then connect Google in Settings → Security. Forgot it? Reset your password first.",
   access_denied: "Google sign-in was cancelled.",
+  // Waitlist-only launch: this Google email has no account and sign-up is closed.
+  signup_disabled: SIGN_UP_CLOSED_MESSAGE,
+  unable_to_create_user: SIGN_UP_CLOSED_MESSAGE,
   rate_limited: "Too many Google sign-ins from your network just now. Wait a few minutes and try again.",
   // The session hook refuses Google for Admin/Super Admin (they need the two-step code) and for blocked statuses.
   unable_to_create_session:

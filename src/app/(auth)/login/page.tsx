@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { getEnv, studentSignUpOpen } from "@/config/env";
 import { GoogleSignInSection } from "@/features/auth/components/google-sign-in-section";
 import { SignInForm } from "@/features/auth/components/sign-in-form";
 
@@ -21,7 +22,7 @@ export default function LoginPage({ searchParams }: PageProps) {
       <Suspense fallback={null}>
         <GoogleSignInSection searchParams={searchParams} />
       </Suspense>
-      <SignInForm />
+      <SignInForm signUpOpen={studentSignUpOpen(getEnv())} />
     </>
   );
 }

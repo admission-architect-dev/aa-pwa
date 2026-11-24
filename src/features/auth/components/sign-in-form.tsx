@@ -8,12 +8,13 @@ import { FormAlert } from "@/components/feedback/form-alert";
 import { TextField } from "@/components/forms/text-field";
 import { Button } from "@/components/ui/button";
 import { resendVerification, signIn } from "@/features/auth/server/actions";
+import { WAITLIST_HREF } from "@/features/auth/sign-up-status";
 
 import { fieldErrors, formValues } from "./field-errors";
 import { TurnstileWidget } from "./turnstile-widget";
 
 /** AUTH-03 sign-in form, with the CAPTCHA step and a resend-link option for unconfirmed emails. */
-export function SignInForm() {
+export function SignInForm({ signUpOpen }: { signUpOpen: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -87,7 +88,7 @@ export function SignInForm() {
       <p className="text-center text-sm text-ink-muted">
         <Link href="/forgot-password">Forgot your password?</Link>
         <span aria-hidden="true"> · </span>
-        <Link href="/register">Create an account</Link>
+        {signUpOpen ? <Link href="/register">Create an account</Link> : <Link href={WAITLIST_HREF}>Join the waitlist</Link>}
       </p>
     </form>
   );

@@ -12,7 +12,9 @@ import {
   signInSchema,
   signUpSchema,
 } from "@/features/auth/schemas/auth.schema";
+import { studentSignUpOpen } from "@/config/env";
 import { CURRENT_TERMS_VERSION } from "@/config/legal";
+import { SIGN_UP_CLOSED_MESSAGE } from "@/features/auth/sign-up-status";
 import type { GuardContext, GuardDefinition } from "@/lib/access/guard";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import { authHeaders, getAuth } from "@/lib/auth/auth";
@@ -50,6 +52,8 @@ export const signUpDefinition = {
   // [TBC] Not set by the SRD: a safety limit per IP against mass sign-ups.
   rateLimit: { limit: 10, windowMs: HOUR_MS },
   handler: async (input, ctx) => {
+    // Waitlist-only launch (decision 2026-11-24): refuse before any check that could reveal anything.
+    if (!studentSignUpOpen(ctx.deps.env)) throw new AppError("FORBIDDEN", SIGN_UP_CLOSED_MESSAGE);
     const now = ctx.deps.clock.now();
     const age = ageOn(input.dateOfBirth, now);
     if (age < MIN_SIGN_UP_AGE || age > MAX_SIGN_UP_AGE) {

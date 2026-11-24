@@ -57,6 +57,12 @@ describe("AUTH-04: Google configuration", () => {
     expect(() => loadEnv({ NODE_ENV: "test", GOOGLE_CLIENT_SECRET: "test-secret" })).not.toThrow(/test-secret/);
   });
 
+  it("blocks first-time Google sign-ups only while student sign-up is closed", () => {
+    expect(googleProviderOptions(env)?.disableImplicitSignUp).toBe(false);
+    const closed = loadEnv({ NODE_ENV: "test", GOOGLE_CLIENT_ID: CLIENT_ID, GOOGLE_CLIENT_SECRET: "test-secret", STUDENT_SIGN_UP: "closed" });
+    expect(googleProviderOptions(closed)?.disableImplicitSignUp).toBe(true);
+  });
+
   it("pins the redirect URI to /api/auth/callback/google", () => {
     expect(GOOGLE_REDIRECT_PATH).toBe("/api/auth/callback/google");
     expect(googleProviderOptions(env)?.redirectURI).toBe("http://localhost:3000/api/auth/callback/google");

@@ -4,8 +4,10 @@ import { PUBLIC_NAV } from "@/constants/navigation";
 import { BrandMark } from "@/components/layout/brand-mark";
 import { NavLink } from "@/components/navigation/nav-link";
 import { buttonClassName } from "@/components/ui/button";
+import { getJoinLink } from "@/features/auth/server/join-link";
 
 export function PublicHeader() {
+  const join = getJoinLink();
   return (
     <header className="border-b border-line bg-surface">
       <div className="mx-auto flex max-w-content flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
@@ -14,8 +16,8 @@ export function PublicHeader() {
           <Link href="/login" className={buttonClassName({ variant: "ghost" })}>
             Log in
           </Link>
-          <Link href="/register" className={buttonClassName()}>
-            Get started
+          <Link href={join.href} className={buttonClassName()}>
+            {join.label}
           </Link>
         </div>
         <nav aria-label="Main" className="w-full">

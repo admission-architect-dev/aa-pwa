@@ -10,7 +10,6 @@ export const PUBLIC_NAV: readonly NavItem[] = [
   { href: "/cost-calculator", label: "Cost calculator" },
   { href: "/ielts-sample", label: "Free IELTS test" },
   { href: "/assistant", label: "AI assistant" },
-  { href: "/verify", label: "Verify certificate" },
   { href: "/contact", label: "Contact" },
 ];
 

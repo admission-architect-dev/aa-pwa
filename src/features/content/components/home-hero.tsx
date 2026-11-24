@@ -1,16 +1,18 @@
 import Link from "next/link";
 
 import { buttonClassName } from "@/components/ui/button";
+import { getJoinLink } from "@/features/auth/server/join-link";
 
 const PLAN_STEPS = [
   "Shortlist universities that fit you",
   "Estimate your costs",
   "Prepare for your tests",
   "Get your documents ready",
-  "Apply with a mentor's help",
+  "Send your applications",
 ] as const;
 
 export function HomeHero() {
+  const join = getJoinLink();
   return (
     <section aria-labelledby="home-hero-title" className="bg-surface">
       <div className="mx-auto grid max-w-content gap-10 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-[1.2fr_1fr] lg:items-center">
@@ -25,12 +27,12 @@ export function HomeHero() {
             Build your path to the right university
           </h1>
           <p className="mt-5 max-w-xl text-lg text-ink-muted">
-            Admission Architect brings university search, cost planning, test practice,
-            documents and mentor support into one place, so you always know your next step.
+            Start planning today with our free tools: estimate your costs, try an IELTS reading test and ask our AI
+            assistant. More of Admission Architect opens soon.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/register" className={buttonClassName({ size: "lg" })}>
-              Get started
+            <Link href={join.href} className={buttonClassName({ size: "lg" })}>
+              {join.label}
             </Link>
             <Link
               href="/cost-calculator"
