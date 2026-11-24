@@ -29,6 +29,9 @@ export type RevokeReason =
   | "role_change"
   // AUTH-10: the person asked for their account to be deleted.
   | "account_deleted"
+  // ADM: an Admin suspended the account or reset its two-step set-up.
+  | "suspended"
+  | "mfa_reset"
   // RBAC-04: a password-only Admin session not verified in time, or after too many wrong codes.
   | "mfa_timeout"
   | "mfa_failed";

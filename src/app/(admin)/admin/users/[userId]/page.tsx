@@ -1,0 +1,95 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+
+import { PageHeader } from "@/components/layout/page-header";
+import { UserActions } from "@/features/admin/components/user-actions";
+import { getUserForAdmin } from "@/features/admin/server/admin-users";
+import { requirePermission } from "@/lib/auth/require";
+
+export const metadata: Metadata = { title: "User" };
+
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" });
+
+async function User({ params }: { params: Promise<{ userId: string }> }) {
+  const viewer = await requirePermission("user:read");
+  const { userId } = await params;
+  if (!/^[\w-]{1,64}$/.test(userId)) notFound();
+  const user = await getUserForAdmin(userId);
+  if (!user) notFound();
+  return (
+    <>
+      <PageHeader title={user.name} description={`${user.email} · ${user.role.replace("_", " ")} · ${user.status.replace(/_/g, " ")}`} />
+      <dl className="mt-6 grid max-w-2xl gap-x-6 gap-y-1 sm:grid-cols-[14rem_1fr]">
+        <dt className="text-ink-muted">Joined</dt>
+        <dd>{dateFormat.format(new Date(user.createdAt))}</dd>
+        <dt className="text-ink-muted">Country</dt>
+        <dd>{user.countryCode ?? "–"}</dd>
+        <dt className="text-ink-muted">Phone</dt>
+        <dd>{user.phone ?? "–"}</dd>
+        <dt className="text-ink-muted">Two-step sign-in</dt>
+        <dd>{user.hasTwoStep ? "Set up" : "Not set up"}</dd>
+        <dt className="text-ink-muted">Orders, bookings, documents</dt>
+        <dd>
+          {user.counts.orders}, {user.counts.bookings}, {user.counts.documents}
+        </dd>
+        {user.parents.length > 0 ? (
+          <>
+            <dt className="text-ink-muted">Parents</dt>
+            <dd>
+              {user.parents.map((person) => (
+                <Link key={person.id} href={`/admin/users/${person.id}`} className="mr-3">
+                  {person.name}
+                </Link>
+              ))}
+            </dd>
+          </>
+        ) : null}
+        {user.children.length > 0 ? (
+          <>
+            <dt className="text-ink-muted">Children</dt>
+            <dd>
+              {user.children.map((person) => (
+                <Link key={person.id} href={`/admin/users/${person.id}`} className="mr-3">
+                  {person.name}
+                </Link>
+              ))}
+            </dd>
+          </>
+        ) : null}
+        {user.deletion ? (
+          <>
+            <dt className="text-ink-muted">Deletion</dt>
+            <dd>
+              Asked {dateFormat.format(new Date(user.deletion.requestedAt))}, erased {dateFormat.format(new Date(user.deletion.eraseAfter))}
+            </dd>
+          </>
+        ) : null}
+      </dl>
+      <p className="mt-4 flex flex-wrap gap-4">
+        {viewer.permissions.has("document:manage") ? <Link href={`/admin/documents/${user.id}`}>Documents</Link> : null}
+        {viewer.permissions.has("audit:read") ? <Link href={`/admin/audit?targetId=${user.id}`}>Audit history</Link> : null}
+      </p>
+      {viewer.permissions.has("account:manage") ? (
+        <section aria-labelledby="actions" className="mt-8">
+          <h2 id="actions" className="mb-3 text-lg font-semibold">
+            Account actions
+          </h2>
+          <UserActions userId={user.id} status={user.status} role={user.role} canAssignRoles={viewer.permissions.has("role:assign")} pendingDeletion={Boolean(user.deletion)} />
+        </section>
+      ) : null}
+      <p className="mt-8">
+        <Link href="/admin/users">Back to users</Link>
+      </p>
+    </>
+  );
+}
+
+export default function AdminUserPage(props: PageProps<"/admin/users/[userId]">) {
+  return (
+    <Suspense fallback={<p className="mt-6 text-ink-muted">Loading…</p>}>
+      <User params={props.params} />
+    </Suspense>
+  );
+}
