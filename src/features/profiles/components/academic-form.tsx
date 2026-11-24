@@ -116,7 +116,7 @@ export function AcademicForm({ initial, thisYear }: { initial: Academic; thisYea
         </select>
       </label>
       <label className={LABEL_CLASS}>
-        Countries you're considering
+        Countries you&apos;re considering
         <input name="targetCountries" defaultValue={initial.targetCountries.join(", ")} placeholder="GB, CA, AU" className={inputClassName(Boolean(errors.targetCountries))} />
         <span className="font-normal text-ink-muted">2-letter codes, separated by commas (up to 10).</span>
         {error("targetCountries") ?? error("targetCountries.0")}

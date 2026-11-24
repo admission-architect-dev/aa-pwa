@@ -18,7 +18,7 @@ export function DataExportButton({ status, nextAllowedAt }: { status: string; ne
   return (
     <div className="flex flex-col gap-3">
       {message ? <FormAlert tone={message.tone}>{message.text}</FormAlert> : null}
-      {status === "pending" ? <p className="text-ink-muted">We're preparing your export. We'll email you a link when it's ready.</p> : null}
+      {status === "pending" ? <p className="text-ink-muted">We&apos;re preparing your export. We&apos;ll email you a link when it&apos;s ready.</p> : null}
       {status === "ready" ? <p className="text-ink-muted">Your export is ready. Use the link in the email we sent you (it works for 24 hours).</p> : null}
       <div>
         <Button
@@ -48,6 +48,7 @@ export function DataExportButton({ status, nextAllowedAt }: { status: string; ne
 
 /** AUTH-10: delete the account. Typing DELETE (and the password, if there is one) confirms it. */
 export function DeleteAccountForm({ hasPassword }: { hasPassword: boolean }) {
+  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -64,7 +65,8 @@ export function DeleteAccountForm({ hasPassword }: { hasPassword: boolean }) {
         setError(result.error.details[0]?.message ?? result.error.message);
         return;
       }
-      window.location.assign("/?account=deleted");
+      router.replace("/");
+      router.refresh();
     });
   }
 
@@ -72,7 +74,7 @@ export function DeleteAccountForm({ hasPassword }: { hasPassword: boolean }) {
     <form onSubmit={onSubmit} className="flex flex-col gap-4 rounded-card border border-danger/40 bg-surface p-4">
       <p>
         We close your account straight away and erase your personal data after 30 days. Invoices we must keep by law stay, without your name.
-        You'll be signed out everywhere.
+        You&apos;ll be signed out everywhere.
       </p>
       {error ? <FormAlert tone="error">{error}</FormAlert> : null}
       {hasPassword ? (
