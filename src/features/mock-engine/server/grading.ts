@@ -5,6 +5,7 @@ import { z } from "zod";
 import { notify, sendQueuedEmails } from "@/features/notifications/server/notify";
 import { recordMockScore } from "@/features/profiles/server/profile";
 import type { GuardDefinition } from "@/lib/access/guard";
+import { isPermanentAiError } from "@/lib/ai/ai-errors";
 import { aiGatewayFor } from "@/lib/ai/gateway";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import type { SessionUser } from "@/lib/auth/session";
@@ -231,14 +232,15 @@ export async function processEssayQueue(deps: GradingDeps, limit = 10): Promise<
     try {
       const { rubric, schema, jsonSchema } = gradingSchemas(grade.rubric);
       const prompt = gradingPrompt(grade.rubric, question, grade);
-      const output = await ai.completeJson({ ...prompt, schema, jsonSchema, maxTokens: 1200, requestId: `essay-${grade._id}-${grade.tries}` });
+      const output = await ai.completeJson({ ...prompt, schema, jsonSchema, maxTokens: 1200, requestId: `essay-${grade._id}-${grade.tries}`, userId: grade.userId });
       const scored = essayScore(rubric, output.criteria, grade.words);
       const criteria = scored.criteria.map((criterion, index) => ({ ...criterion, feedback: output.criteria[index]?.feedback ?? "" }));
       await EssayGradeModel.updateOne({ _id: grade._id, status: "queued" }, { $set: { status: "graded", criteria, score: scored.score, gradedBy: "ai", lockedUntil: null, updatedAt: deps.clock.now() } });
       graded += 1;
       await finaliseIfReady(grade.attemptId, deps);
     } catch (error) {
-      const toHuman = grade.tries >= ESSAY_AI_TRIES;
+      // GUARD-08: a permanent provider error goes straight to a human grader.
+      const toHuman = grade.tries >= ESSAY_AI_TRIES || isPermanentAiError(error);
       await EssayGradeModel.updateOne({ _id: grade._id, status: "queued" }, { $set: { status: toHuman ? "needs_review" : "queued", lockedUntil: null, updatedAt: deps.clock.now() } });
       if (toHuman) toReview += 1;
       console.error(JSON.stringify({ level: "warn", event: "mock.essay_grade_failed", gradeId: grade._id, tries: grade.tries, toHuman, reason: error instanceof Error ? error.name : "unknown" }));

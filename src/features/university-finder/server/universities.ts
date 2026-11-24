@@ -533,6 +533,7 @@ export const explainDefinition = {
           jsonSchema: explanationJsonSchema,
           maxTokens: 700,
           requestId: `uni-explain-${user.id}-${attempt}`,
+          userId: user.id,
         });
       } catch {
         throw new AppError("DEPENDENCY_UNAVAILABLE", "The summary isn't available right now. Please try again later.");

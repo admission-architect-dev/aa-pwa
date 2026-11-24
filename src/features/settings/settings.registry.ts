@@ -7,6 +7,7 @@ import { z } from "zod";
  * Adding a key: give it a group, a label, plain-language help and a schema.
  */
 export const SETTING_GROUPS = {
+  guard: "Spending and kill switches",
   universities: "University finder",
   applications: "Application tracker",
   support: "Support questions",
@@ -144,6 +145,11 @@ export const SETTINGS = {
   "uni.countries": define({ group: "universities", label: "Countries in the university finder", help: "Two-letter country codes students can pick, e.g. GB, US, CA.", schema: z.array(z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "Use two-letter codes")).min(1).max(60), default: ["GB", "US", "CA", "AU", "IE", "DE", "NZ", "MY", "TR", "AE"] }),
   "applications.checklistTypes": define({ group: "applications", label: "Application checklist documents", help: "Document types (keys from the document catalogue) every application checklist starts with. Destination and level rules still apply.", schema: z.array(z.string().trim().toLowerCase().regex(/^[a-z0-9-]{2,40}$/, "Use document type keys like cv")).min(1).max(20), default: ["academic-documents", "personal-statement", "academic-recommendation", "cv", "passport", "ielts-report"] }),
   "support.slaHours": define({ group: "support", label: "Reply time for support questions", help: "Staff are alerted before a question passes this. High-priority questions get half.", unit: "hours", schema: wholeNumber(1, 168), default: 24 }),
+  "guard.paidCallsOff": define({ group: "guard", label: "Stop all paid AI and speech calls", help: "Kill switch: AI answers, grading and speech scoring stop within a minute and show 'temporarily unavailable'. Everything else keeps working.", schema: z.boolean(), default: false }),
+  "guard.providersOff": define({ group: "guard", label: "Stop one service", help: "Comma-separated: ai, speech. Use to stop one provider while the others keep working.", schema: z.array(z.enum(["ai", "speech"])).max(2), default: [] }),
+  "guard.budgetAiUsd": define({ group: "guard", label: "Monthly AI budget", help: "Paid AI calls stop at this, with alerts at 50%, 80% and 100%. Raise it to turn them back on.", unit: "USD", schema: wholeNumber(0, 100_000), default: 50 }),
+  "guard.budgetSpeechUsd": define({ group: "guard", label: "Monthly speech budget", help: "Speech transcription stops at this, with alerts at 50%, 80% and 100%.", unit: "USD", schema: wholeNumber(0, 100_000), default: 20 }),
+  "guard.budgetEmailUsd": define({ group: "guard", label: "Monthly email budget (alerts only)", help: "Emails are never stopped (people need password resets), but you're alerted at 50%, 80% and 100%.", unit: "USD", schema: wholeNumber(0, 100_000), default: 20 }),
   "limits.speakingFreePerDay": define({
     group: "limits",
     label: "Free Speaking practice per day",

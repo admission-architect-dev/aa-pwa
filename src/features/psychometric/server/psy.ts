@@ -205,6 +205,7 @@ export const explainDefinition = {
           jsonSchema: explanationJsonSchema,
           maxTokens: 600,
           requestId: `psy-explain-${result._id}-${attempt}`,
+          userId: user.id,
         });
       } catch {
         throw new AppError("DEPENDENCY_UNAVAILABLE", "The explanation isn't available right now. Please try again later.");

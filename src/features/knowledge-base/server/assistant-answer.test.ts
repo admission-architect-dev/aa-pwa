@@ -5,6 +5,14 @@ import { AiInvalidOutputError, AiUnavailableError } from "@/lib/ai/ai-errors";
 import type { AiGateway, AiRequest } from "@/lib/ai/gateway";
 
 import { answerQuestion } from "./assistant-answer";
+
+// A unit test of the answer logic, without a database: the spend guard (GUARD) is covered in tests/integration/guard.test.ts.
+vi.mock("@/lib/guard/spend", () => ({
+  PRICES: { aiPerThousandTokens: 0, speechPerSecond: 0, perEmail: 0 },
+  reserveSpend: async () => ({ provider: "ai", month: "test", estimateMicro: 0, flightKey: null, flightId: "test" }),
+  settleSpend: async () => undefined,
+  releaseSpend: async () => undefined,
+}));
 import { ASSISTANT_SYSTEM_PROMPT } from "./assistant-prompt";
 import type { RetrievedChunk } from "./kb-retrieve";
 

@@ -10,6 +10,7 @@ import { hasEntitlement } from "@/features/payments/server/entitlements";
 import { recordMockScore } from "@/features/profiles/server/profile";
 import { getSettings } from "@/features/settings/server/settings";
 import type { GuardDefinition } from "@/lib/access/guard";
+import { isPermanentAiError } from "@/lib/ai/ai-errors";
 import { aiGatewayFor } from "@/lib/ai/gateway";
 import { speechFor } from "@/lib/ai/speech";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
@@ -223,8 +224,9 @@ const scoreJsonSchema = {
   },
 };
 
-async function failOrRetry(attempt: SpeakingAttemptRecord, now: Date, deps: SpeakDeps, reason: string): Promise<void> {
-  const tries = attempt.tries + 1;
+/** GUARD-08: a permanent provider error (bad request, key or model) is never retried. */
+async function failOrRetry(attempt: SpeakingAttemptRecord, now: Date, deps: SpeakDeps, reason: string, permanent = false): Promise<void> {
+  const tries = permanent ? MAX_TRIES : attempt.tries + 1;
   if (tries >= MAX_TRIES) {
     await SpeakingAttemptModel.updateOne({ _id: attempt._id }, { $set: { status: "failed", tries, lockedUntil: null, updatedAt: now } });
     // SPEAK-02: the attempt goes back to the student's daily allowance.
@@ -247,7 +249,7 @@ export async function processSpeakingAttempt(attemptId: string, deps: SpeakDeps)
   ).lean<SpeakingAttemptRecord>();
   if (!attempt) return null;
   try {
-    const speech = speechFor(deps);
+    const speech = speechFor(deps, attempt.userId);
     const items = [...attempt.items];
     for (const [index, item] of items.entries()) {
       if (item.status === "done") continue;
@@ -285,6 +287,7 @@ export async function processSpeakingAttempt(attemptId: string, deps: SpeakDeps)
       jsonSchema: scoreJsonSchema,
       maxTokens: 1500,
       requestId: `speak-score-${attempt._id}-${attempt.tries}`,
+      userId: attempt.userId,
     });
     const overall = roundIelts(scored.criteria.reduce((sum, criterion) => sum + criterion.band, 0) / scored.criteria.length);
     const result: SpeakingResult = { criteria: scored.criteria, overall, pronunciationIndicative: true, examples: scored.examples, noScoreReason: null };
@@ -294,7 +297,7 @@ export async function processSpeakingAttempt(attemptId: string, deps: SpeakDeps)
     await sendQueuedEmails(sent.deliveryIds, deps);
     return "done";
   } catch (error) {
-    await failOrRetry(attempt, deps.clock.now(), deps, error instanceof Error ? error.name : "unknown");
+    await failOrRetry(attempt, deps.clock.now(), deps, error instanceof Error ? error.name : "unknown", isPermanentAiError(error));
     return null;
   }
 }

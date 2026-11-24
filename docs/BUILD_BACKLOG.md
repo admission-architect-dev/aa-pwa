@@ -20,7 +20,7 @@ Rules that still apply: the shared access check on every action and route, zod a
 | 12 | Virtual internships and certificates | VINT | done (PR #32) |
 | 13 | Psychometric career test | PSY | done (PR #33) |
 | 14 | Assistant: human handoff and chat history | KB-06, KB-07 | done (PR #34) |
-| 15 | Cost and abuse controls (budgets, kill switches) | GUARD | todo |
+| 15 | Cost and abuse controls (budgets, kill switches) | GUARD | done (PR #35) |
 | 16 | Role dashboards and in-app help | DASH, HELP | todo |
 | 17 | Live interactive lab | LAB | todo |
 | 18 | Installable app and offline support | 5.6 | todo |

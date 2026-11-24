@@ -32,4 +32,5 @@ import "@/lib/auth/guardian.model";
 import "@/lib/auth/mfa.model";
 import "@/lib/auth/revoked-sessions";
 import "@/lib/auth/user.model";
+import "@/lib/guard/spend.model";
 import "@/lib/rate-limit/rate-limit";
