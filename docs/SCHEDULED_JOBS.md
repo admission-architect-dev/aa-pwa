@@ -13,6 +13,7 @@ Every job is a `POST` to the app with the header `Authorization: Bearer <JOB_SEC
 | `/api/v1/jobs/payments` | every 15 minutes | Expires unpaid orders, makes invoice PDFs, renewal reminders (PAY) |
 | `/api/v1/jobs/privacy` | hourly | Builds data downloads, finishes account deletions after the grace period (PROF, AUTH-10) |
 | `/api/v1/jobs/internships` | hourly | Expires unanswered internship offers, starts programmes, at-risk alerts, deletes old messages (VINT) |
+| `/api/v1/jobs/support` | hourly | Alerts staff before support questions pass their reply time; deletes saved assistant chats past retention (KB-06/07) |
 | `/api/v1/jobs/applications` | hourly | Application deadline reminders at 30, 14, 7 and 1 days (APP) |
 | `/api/v1/jobs/audit-export` | daily | Archives the previous day's audit log with a count check (AUD) |
 | `/api/v1/jobs/mock-sample-cleanup` | daily | Deletes unclaimed free IELTS sample attempts |

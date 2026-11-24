@@ -9,6 +9,7 @@ import { z } from "zod";
 export const SETTING_GROUPS = {
   universities: "University finder",
   applications: "Application tracker",
+  support: "Support questions",
   bookings: "Mentor sessions",
   payments: "Payments and refunds",
   limits: "Free and premium limits",
@@ -142,6 +143,7 @@ export const SETTINGS = {
   "fx.pkrPerAud": define({ group: "universities", label: "Exchange rate: PKR per Australian dollar", help: "Used to compare budgets and fees in different currencies. Update it regularly.", unit: "PKR", schema: wholeNumber(1, 100_000), default: 185 }),
   "uni.countries": define({ group: "universities", label: "Countries in the university finder", help: "Two-letter country codes students can pick, e.g. GB, US, CA.", schema: z.array(z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "Use two-letter codes")).min(1).max(60), default: ["GB", "US", "CA", "AU", "IE", "DE", "NZ", "MY", "TR", "AE"] }),
   "applications.checklistTypes": define({ group: "applications", label: "Application checklist documents", help: "Document types (keys from the document catalogue) every application checklist starts with. Destination and level rules still apply.", schema: z.array(z.string().trim().toLowerCase().regex(/^[a-z0-9-]{2,40}$/, "Use document type keys like cv")).min(1).max(20), default: ["academic-documents", "personal-statement", "academic-recommendation", "cv", "passport", "ielts-report"] }),
+  "support.slaHours": define({ group: "support", label: "Reply time for support questions", help: "Staff are alerted before a question passes this. High-priority questions get half.", unit: "hours", schema: wholeNumber(1, 168), default: 24 }),
   "limits.speakingFreePerDay": define({
     group: "limits",
     label: "Free Speaking practice per day",

@@ -64,6 +64,28 @@ describe("assistant action (KB-05)", () => {
     await KbChunkModel.create({ articleId: "a1", title: "Fake guide", href: "/guides/fake", section: "Intro", text: "Fake zebrafunding text.", reviewDate: "2099-01-01" });
   });
 
+  it("KB-06: the signed-in page saves chats encrypted; the public page and guests never save", async () => {
+    const save = (extra: Record<string, unknown>, headers: Record<string, string>, token?: string) =>
+      call(askAssistantDefinition, { message: SECRET_QUESTION, earlierQuestions: [], ...extra, ...(token ? { turnstileToken: token } : {}) }, deps, { cookies: createMemoryCookieJar(), headers, ip: "198.51.100.40" });
+    const conversations = () => mongoose.connection.collection("assistantConversations");
+    await conversations().deleteMany({});
+    const first = await save({ save: true }, student);
+    const conversationId = first.ok ? first.data.conversationId : null;
+    expect(conversationId).toMatch(/^[0-9a-f-]{36}$/);
+    const second = await save({ save: true, conversationId }, student);
+    expect(second.ok && second.data.conversationId).toBe(conversationId);
+    const stored = await conversations().findOne({});
+    expect(stored?.turns).toHaveLength(2);
+    // Encrypted at rest: the raw document never holds the question in plain text.
+    expect(JSON.stringify(stored)).not.toContain("private-question-marker");
+    expect((await save({}, student)).ok).toBe(true);
+    expect((await save({ save: true }, {}, "ok-token")).ok).toBe(true);
+    expect(await conversations().countDocuments({})).toBe(1);
+    // Someone else's conversation id starts a new conversation instead of writing into it.
+    const other = await save({ save: true, conversationId }, { "x-test-user": "student-2", "x-test-role": "student" });
+    expect(other.ok && other.data.conversationId).not.toBe(conversationId);
+  });
+
   it("a guest's first message needs Turnstile, later ones don't", async () => {
     const cookies = createMemoryCookieJar();
     const refused = await ask(cookies);
@@ -134,7 +156,7 @@ describe("assistant action (KB-05)", () => {
   it("the IP ceiling holds", async () => {
     const ip = "198.51.100.10";
     deps = { ...deps };
-    for (let index = 0; index < 500; index += 1) await call({ ...askAssistantDefinition, handler: async () => ({ status: "unknown" as const, answer: "", citations: [], remaining: 0 }) }, { message: "x", earlierQuestions: [] }, deps, { ip });
+    for (let index = 0; index < 500; index += 1) await call({ ...askAssistantDefinition, handler: async () => ({ status: "unknown" as const, answer: "", citations: [], remaining: 0, conversationId: null }) }, { message: "x", earlierQuestions: [] }, deps, { ip });
     const blocked = await ask(createMemoryCookieJar(), { headers: student, ip });
     expect(!blocked.ok && blocked.status).toBe(429);
   }, 60_000);

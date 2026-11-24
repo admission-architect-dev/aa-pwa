@@ -24,6 +24,8 @@ import {
 } from "../constants/assistant.constants";
 import { askAssistantSchema } from "../schemas/assistant.schema";
 import { answerQuestion, type AssistantReply } from "./assistant-answer";
+import { recordTurn } from "@/features/support/server/support";
+
 import { retrieveChunks } from "./kb-retrieve";
 
 const DEVICE_PURPOSE = "assistant-device:v1:";
@@ -61,7 +63,7 @@ async function guestDevice(token: string | undefined, ctx: GuardContext): Promis
   return id;
 }
 
-export type AssistantResponse = AssistantReply & { remaining: number };
+export type AssistantResponse = AssistantReply & { remaining: number; conversationId: string | null };
 
 /** KB-05: limits are per device or account, so a room on one IP isn't blocked together. */
 export const askAssistantDefinition = {
@@ -106,6 +108,8 @@ export const askAssistantDefinition = {
     if (charged && reply.status === "unavailable") await refundRateLimit(bucket, subject, rule, clock).catch(() => undefined);
     // Best effort: a counter hiccup must not throw away an answer already paid for.
     const used = await peekRateLimit(bucket, subject, rule, clock).catch(() => rule.limit);
-    return { ...reply, remaining: Math.max(0, rule.limit - used) };
+    // KB-06: signed-in users' chats are saved (encrypted); guests' never are.
+    const conversationId = ctx.user && input.save ? await recordTurn(ctx.user.id, input.conversationId, input.message, reply, ctx.deps.env, clock.now()).catch(() => input.conversationId ?? null) : null;
+    return { ...reply, remaining: Math.max(0, rule.limit - used), conversationId };
   },
 } satisfies GuardDefinition<typeof askAssistantSchema, AssistantResponse>;

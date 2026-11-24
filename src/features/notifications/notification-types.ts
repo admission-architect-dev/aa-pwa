@@ -211,6 +211,16 @@ export const NOTIFICATION_TYPES = {
       href: "/internships",
     }),
   }),
+  "support.ticket_created": type({
+    channels: ["in_app", "email"],
+    category: null,
+    fields: ["ticketId", "hours"],
+    render: (d) => ({
+      title: "We've got your question",
+      body: `A counsellor will reply within ${d.hours} hours. You can follow it in the assistant.`,
+      href: `/ai-assistant/tickets/${d.ticketId}`,
+    }),
+  }),
   "support.replied": type({
     channels: ["in_app", "email"],
     category: null,

@@ -52,6 +52,8 @@ export const PERMISSIONS = [
   "certificate:revoke",
   // PSY-03: unlock a student's full career test report (an assigned mentor can for their own students).
   "psy:unlock",
+  // KB-07: answer support questions handed over from the assistant.
+  "support:manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
