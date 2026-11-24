@@ -2,5 +2,5 @@ export const SITE_CONFIG = {
   name: "Admission Architect",
   shortName: "Admission Architect",
   description:
-    "Plan your university admission in one place: find universities, estimate costs, practise tests and get mentor support.",
+    "Plan your study abroad with Admission Architect: estimate your costs, try a free IELTS reading test and read our guides.",
 } as const;

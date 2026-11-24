@@ -9,6 +9,7 @@ import { certificateIdSchema } from "@/features/internships/schemas/certificate.
 export const metadata: Metadata = {
   title: "Certificate check",
   description: "Check that an Admission Architect certificate is genuine.",
+  robots: { index: false, follow: true },
 };
 
 export default function VerifyCertificatePage(
@@ -47,7 +48,7 @@ async function CertificateResult({ params }: CertificateResultProps) {
   return (
     <EmptyState
       title="Checking isn't available yet"
-      description={`We can't check certificate ${parsed.data} yet. This feature is still being built.`}
+      description={`We can't check certificate ${parsed.data} online yet. Contact our team with this ID to confirm it.`}
     />
   );
 }

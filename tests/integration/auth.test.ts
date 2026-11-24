@@ -175,6 +175,24 @@ describe("AUTH-01/02/03 with Better Auth", () => {
       expect(await UserModel.countDocuments({ email: adult.email })).toBe(1);
     });
 
+    it("refuses sign-up while student sign-up is closed, before the breach check or any account lookup (waitlist-only launch)", async () => {
+      await registerAndVerify();
+      outbox.length = 0;
+      const env = deps.env;
+      env.studentSignUp = "closed";
+      try {
+        // A new email and an existing one get the same refusal, and nobody is emailed.
+        for (const attempt of [{ ...adult, email: "new@example.com" }, adult]) {
+          const { outcome } = await call(signUpDefinition, attempt);
+          expect(outcome).toMatchObject({ ok: false, status: 403, error: { code: "FORBIDDEN" } });
+        }
+        expect(await UserModel.countDocuments()).toBe(1);
+        expect(outbox).toEqual([]);
+      } finally {
+        env.studentSignUp = null;
+      }
+    });
+
     it("rejects client-supplied role or status (unknown fields)", async () => {
       const { outcome } = await call(signUpDefinition, { ...adult, role: "super_admin" });
       expect(outcome.ok).toBe(false);

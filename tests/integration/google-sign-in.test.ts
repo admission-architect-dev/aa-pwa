@@ -220,6 +220,51 @@ describe("AUTH-04 Sign in with Google", () => {
       expect(await sessionCount()).toBe(0);
     });
 
+    describe("while student sign-up is closed (waitlist-only launch, 2026-11-24)", () => {
+      it("sends a new Google email back to /login with signup_disabled and creates nothing", async () => {
+        const open = deps;
+        deps = { ...open, env: { ...open.env, studentSignUp: "closed" } };
+        try {
+          const { location, response } = await googleRoundTrip(google.idToken({ email: "new@gmail.com" }));
+          expect(location.pathname).toBe("/login");
+          expect(location.searchParams.get("error")).toBe("signup_disabled");
+          expect(await UserModel.countDocuments()).toBe(0);
+          expect(await sessionCount()).toBe(0);
+          expect(response.headers.getSetCookie().some((c) => c.startsWith("aa.session_token=") && !c.startsWith("aa.session_token=;"))).toBe(false);
+        } finally {
+          deps = open;
+        }
+      });
+
+      it("still refuses through the account-creation backstop if the provider setting were missed", async () => {
+        // Same auth instance (built while open), so only the database hook sees "closed".
+        const env = deps.env;
+        env.studentSignUp = "closed";
+        try {
+          const { location } = await googleRoundTrip(google.idToken({ email: "new@gmail.com" }));
+          expect(location.pathname).toBe("/login");
+          expect(location.searchParams.get("error")).toBeTruthy();
+          expect(await UserModel.countDocuments()).toBe(0);
+          expect(await sessionCount()).toBe(0);
+        } finally {
+          env.studentSignUp = null;
+        }
+      });
+
+      it("still signs in someone who already has a Google account", async () => {
+        await googleRoundTrip(google.idToken());
+        const open = deps;
+        deps = { ...open, env: { ...open.env, studentSignUp: "closed" } };
+        try {
+          const { location } = await googleRoundTrip(google.idToken());
+          expect(location.pathname).toBe("/continue");
+          expect(await sessionCount()).toBe(2);
+        } finally {
+          deps = open;
+        }
+      });
+    });
+
     it("sends someone who pressed Cancel at Google back to /login with access_denied", async () => {
       const { location, response } = await googleRoundTrip(null, { extra: { error: "access_denied" } });
       expect(response.status).toBe(302);

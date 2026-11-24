@@ -2,7 +2,7 @@ import "server-only";
 
 import { type GoogleOptions, verifyGoogleIdToken } from "better-auth/social-providers";
 
-import type { AppEnvConfig } from "@/config/env";
+import { type AppEnvConfig, studentSignUpOpen } from "@/config/env";
 
 /** Must match the redirect URI registered on the Google OAuth client. */
 export const GOOGLE_REDIRECT_PATH = "/api/auth/callback/google";
@@ -23,6 +23,9 @@ export function googleProviderOptions(env: AppEnvConfig): GoogleOptions | null {
     clientSecret,
     redirectURI: `${env.appUrl}${GOOGLE_REDIRECT_PATH}`,
     prompt: "select_account",
+    // Waitlist-only launch: existing accounts still sign in; unknown Google emails get
+    // ?error=signup_disabled instead of a new account.
+    disableImplicitSignUp: !studentSignUpOpen(env),
     getUserInfo: async (tokens) => {
       if (!tokens.idToken) return null;
       const claims = await verifyGoogleIdToken({ token: tokens.idToken, audience: clientId });

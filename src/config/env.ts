@@ -53,6 +53,14 @@ const envSchema = z
     /** Sign in with Google (AUTH-04). Server-only; set both or neither (neither hides the button). */
     GOOGLE_CLIENT_ID: optionalValue,
     GOOGLE_CLIENT_SECRET: optionalValue,
+    /**
+     * New student accounts (email and Google). Owner decision 2026-11-24: the 12 Dec
+     * launch is waitlist-only (SRD 11, Phase 0). Unset = open locally, closed elsewhere.
+     */
+    STUDENT_SIGN_UP: z.preprocess(
+      (value) => (typeof value === "string" ? value.trim().toLowerCase() || undefined : value),
+      z.enum(["open", "closed"]).optional(),
+    ),
   })
   .superRefine((env, ctx) => {
     if (env.GOOGLE_CLIENT_ID && !env.GOOGLE_CLIENT_SECRET) {
@@ -105,7 +113,19 @@ export type AppEnvConfig = {
   /** Both null when Google sign-in is off. */
   googleClientId: string | null;
   googleClientSecret: string | null;
+  /** STUDENT_SIGN_UP. Unset: see `studentSignUpOpen`. */
+  studentSignUp?: "open" | "closed" | null;
 };
+
+/**
+ * Whether new student accounts can be created (email sign-up and first-time Google).
+ * Fails closed: outside development and test it must be set to "open" explicitly.
+ * Existing accounts, staff and guardian approvals are not affected.
+ */
+export function studentSignUpOpen(env: Pick<AppEnvConfig, "appEnv" | "studentSignUp">): boolean {
+  if (env.studentSignUp) return env.studentSignUp === "open";
+  return env.appEnv === "development" || env.appEnv === "test";
+}
 
 function fail(problems: string[]): never {
   throw new Error(`Invalid environment configuration:\n${problems.map((problem) => `  - ${problem}`).join("\n")}`);
@@ -156,6 +176,7 @@ export function loadEnv(source: Record<string, string | undefined>): AppEnvConfi
     jobSecret: env.JOB_SECRET ?? null,
     googleClientId: env.GOOGLE_CLIENT_ID ?? null,
     googleClientSecret: env.GOOGLE_CLIENT_SECRET ?? null,
+    studentSignUp: env.STUDENT_SIGN_UP ?? null,
   };
 }
 

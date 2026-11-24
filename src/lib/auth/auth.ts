@@ -5,6 +5,8 @@ import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import mongoose from "mongoose";
 import { v7 as uuidv7 } from "uuid";
 
+import { studentSignUpOpen } from "@/config/env";
+
 import { convertLeadForVerifiedUser } from "@/features/leads/server/lead-conversion";
 import { recordAudit } from "@/lib/audit/record-audit";
 import type { RequestMeta } from "@/lib/http/request-meta";
@@ -154,6 +156,8 @@ function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
           // AUTH-04 / SRD 3.3: Google has verified the email; date of birth, country and Terms come next.
           before: async (user, context) => {
             if (!isOAuthCallback(context)) return;
+            // Backstop for disableImplicitSignUp (src/lib/auth/google.ts): no new Google accounts while closed.
+            if (!studentSignUpOpen(env)) return false;
             return { data: { ...user, role: "student", status: "pending_profile", emailVerified: true } };
           },
           after: async (user, context) => {

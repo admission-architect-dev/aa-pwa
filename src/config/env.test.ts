@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { loadEnv } from "./env";
+import { loadEnv, studentSignUpOpen } from "./env";
 
 const productionSecrets = {
   NODE_ENV: "production",
@@ -33,6 +33,17 @@ describe("loadEnv (SRD 2.4: secrets server-only, validated with Zod)", () => {
 
   it("accepts a complete production configuration", () => {
     expect(loadEnv(productionSecrets).appEnv).toBe("production");
+  });
+
+  it("keeps student sign-up closed outside development and test unless set to open (waitlist-only launch)", () => {
+    expect(studentSignUpOpen(loadEnv({ NODE_ENV: "development" }))).toBe(true);
+    expect(studentSignUpOpen(loadEnv({ NODE_ENV: "test" }))).toBe(true);
+    expect(studentSignUpOpen(loadEnv(productionSecrets))).toBe(false);
+    expect(studentSignUpOpen(loadEnv({ ...productionSecrets, APP_ENV: "staging" }))).toBe(false);
+    expect(studentSignUpOpen(loadEnv({ ...productionSecrets, STUDENT_SIGN_UP: " Open " }))).toBe(true);
+    expect(studentSignUpOpen(loadEnv({ NODE_ENV: "development", STUDENT_SIGN_UP: "closed" }))).toBe(false);
+    expect(studentSignUpOpen(loadEnv({ ...productionSecrets, STUDENT_SIGN_UP: "" }))).toBe(false);
+    expect(() => loadEnv({ NODE_ENV: "development", STUDENT_SIGN_UP: "yes" })).toThrow(/STUDENT_SIGN_UP/);
   });
 
   it("requires every secret in staging and production, naming each missing key", () => {
