@@ -23,7 +23,7 @@ type ContextKind = NonNullable<OrderContext>["kind"];
 
 const LOADERS: Record<ContextKind, () => Promise<ContextHandler | null>> = {
   booking: async () => (await import("@/features/bookings/server/booking-payments")).bookingContextHandler,
-  service_request: async () => null,
+  service_request: async () => (await import("@/features/service-requests/server/services")).serviceContextHandler,
   internship: async () => null,
 };
 

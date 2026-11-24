@@ -91,6 +91,11 @@ export type CreateOrderInput = {
   context: OrderContext;
   /** Booking holds use a shorter time (SRD 7: 10 minutes). */
   expiresInMinutes?: number;
+  /**
+   * A price our own server set elsewhere (a staff quote, SVC-02), never from the
+   * client. Replaces the product price lookup; the product still decides what is granted.
+   */
+  priceOverride?: { amountMinor: number; currency: Currency; label: string };
 };
 
 export type CheckoutResult = { orderId: string; status: OrderRecord["status"]; redirectUrl: string | null };
@@ -111,11 +116,11 @@ export async function createOrder(input: CreateOrderInput, deps: CheckoutDeps, s
 
   const allowed = (await getSettings())["payments.currencies"];
   const order = input.currency ? [input.currency, ...allowed.filter((c) => c !== input.currency)] : allowed;
-  let price = null;
+  let price: { amountMinor: number; currency: Currency } | null = input.priceOverride ?? null;
   for (const currency of order) {
+    if (price) break;
     if (!allowed.includes(currency)) continue;
     price = await activePrice(product._id, currency, now);
-    if (price) break;
   }
   if (!price) throw new AppError("NOT_FOUND", "This item has no price yet.");
 
@@ -147,7 +152,7 @@ export async function createOrder(input: CreateOrderInput, deps: CheckoutDeps, s
           payerId: input.payerId,
           beneficiaryId: input.beneficiaryId,
           productId: product._id,
-          productName: product.name,
+          productName: input.priceOverride?.label ?? product.name,
           productType: product.type,
           currency: price.currency,
           subtotalMinor: price.amountMinor,
