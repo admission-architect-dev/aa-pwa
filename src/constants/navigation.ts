@@ -23,6 +23,7 @@ export const LEGAL_NAV: readonly NavItem[] = [
 export const PORTAL_NAV: readonly NavItem[] = [
   { href: "/dashboard", label: "Dashboard" },
   { href: "/command-center", label: "Command center" },
+  { href: "/career-test", label: "Career test" },
   { href: "/university-finder", label: "University finder" },
   { href: "/mock-tests", label: "Mock tests" },
   { href: "/speaking", label: "Speaking practice" },
@@ -71,6 +72,7 @@ export const STUDIO_NAV: readonly NavItem[] = [
   { href: "/studio/passages", label: "Passages and audio" },
   { href: "/studio/speaking-prompts", label: "Speaking prompts" },
   { href: "/studio/universities", label: "Universities" },
+  { href: "/studio/career-test", label: "Career test" },
   { href: "/studio/settings", label: "Settings" },
 ];
 

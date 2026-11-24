@@ -19,6 +19,7 @@ import "@/features/mock-tests/server/mock.model";
 import "@/features/notifications/server/notification.model";
 import "@/features/payments/server/payment.model";
 import "@/features/profiles/server/privacy.model";
+import "@/features/psychometric/server/psy.model";
 import "@/features/profiles/server/profile.model";
 import "@/features/service-requests/server/service.model";
 import "@/features/settings/server/setting.model";
