@@ -8,6 +8,7 @@ import { z } from "zod";
 import { clearSessionCookies } from "@/features/auth/server/set-cookies";
 import { DocumentModel, DocumentVersionModel, StorageUsageModel } from "@/features/document-vault/server/document.model";
 import { SpeakingAttemptModel, SpeakingQuotaModel } from "@/features/speaking-ai/server/speaking.model";
+import { ApplicationModel, CalendarFeedModel } from "@/features/applications/server/application.model";
 import { ServiceRequestModel } from "@/features/service-requests/server/service.model";
 import { FavouriteModel, ShortlistModel } from "@/features/university-finder/server/university.model";
 import { ACTIVE_BOOKING_STATUSES } from "@/features/bookings/constants/booking.constants";
@@ -57,6 +58,7 @@ async function collectExport(userId: string): Promise<ZipEntry[]> {
   const bookings = await BookingModel.find({ $or: [{ studentId: userId }, { bookedBy: userId }] }, { sessionName: 1, startAt: 1, endAt: 1, status: 1, rating: 1, ratingComment: 1 }).lean();
   const sharedNotes = await BookingNoteModel.find({ bookingId: op({ $in: bookings.map((booking) => booking._id) }), private: false }, { _id: 0, bookingId: 1, version: 1, body: 1, actionItems: 1, updatedAt: 1 }).lean();
   const examAttempts = await ExamAttemptModel.find({ userId }, { _id: 0, formKey: 1, exam: 1, mode: 1, status: 1, answers: 1, result: 1, submittedAt: 1 }).lean();
+  const applications = await ApplicationModel.find({ studentId: userId }, { _id: 0, studentId: 0, remindersSent: 0 }).lean();
   const favourites = await FavouriteModel.find({ userId }, { _id: 0, courseId: 1, createdAt: 1 }).lean();
   const shortlist = await ShortlistModel.findById(userId, { _id: 0, items: 1, updatedAt: 1 }).lean();
   const services = await ServiceRequestModel.find({ studentId: userId }, { _id: 0, typeTitle: 1, data: 1, status: 1, quote: 1, messages: 1, createdAt: 1 }).lean();
@@ -94,6 +96,7 @@ async function collectExport(userId: string): Promise<ZipEntry[]> {
     json("essay-feedback.json", essays),
     json("speaking-tests.json", speaking),
     json("service-requests.json", services),
+    json("applications.json", applications),
     json("university-favourites.json", favourites),
     json("university-shortlist.json", shortlist ?? { items: [] }),
   ];
@@ -365,6 +368,8 @@ export async function eraseUser(userId: string): Promise<void> {
     SpeakingQuotaModel.deleteMany({ userId }),
     ServiceRequestModel.deleteMany({ studentId: userId }),
     FavouriteModel.deleteMany({ userId }),
+    ApplicationModel.deleteMany({ studentId: userId }),
+    CalendarFeedModel.deleteOne({ _id: userId }),
     ShortlistModel.deleteOne({ _id: userId }),
     GuardianLinkModel.deleteMany({ $or: [{ studentId: userId }, { guardianId: userId }] }),
     GuardianInviteModel.deleteMany({ studentId: userId }),

@@ -4,6 +4,7 @@ import "server-only";
  * Loads every file that defines a model, so the index job covers all of them.
  * tests/integration/sync-indexes.test.ts fails if a new model isn't listed here.
  */
+import "@/features/applications/server/application.model";
 import "@/features/auth/server/email-verification";
 import "@/features/bookings/server/booking.model";
 import "@/features/document-vault/server/document.model";

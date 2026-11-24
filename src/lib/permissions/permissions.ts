@@ -45,6 +45,8 @@ export const PERMISSIONS = [
   // shortlist (an assigned mentor can build their own students' without this).
   "university:manage",
   "shortlist:manage",
+  // APP: see and manage any student's applications (an assigned mentor can for their own students).
+  "application:manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

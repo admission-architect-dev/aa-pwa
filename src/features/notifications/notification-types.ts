@@ -145,6 +145,16 @@ export const NOTIFICATION_TYPES = {
       href: "/documents",
     }),
   }),
+  "application.deadline": type({
+    channels: ["in_app", "email"],
+    category: "reminders",
+    fields: ["universityName", "courseName", "days", "deadline", "applicationId"],
+    render: (d) => ({
+      title: d.days === "1" ? "Application deadline tomorrow" : `Application deadline in ${d.days} days`,
+      body: `${d.universityName}, ${d.courseName}: the deadline is ${d.deadline}.`,
+      href: `/command-center/${d.applicationId}`,
+    }),
+  }),
   "uni.shortlist_updated": type({
     channels: ["in_app", "email"],
     category: null,
@@ -173,16 +183,6 @@ export const NOTIFICATION_TYPES = {
       title: "Results ready",
       body: `Your estimated results for ${d.testName} are ready.`,
       href: `/mock-tests/attempts/${d.attemptId}`,
-    }),
-  }),
-  "application.deadline": type({
-    channels: ["in_app", "email"],
-    category: "reminders",
-    fields: ["university", "dueDate"],
-    render: (d) => ({
-      title: "Deadline coming up",
-      body: `Your application to ${d.university} is due ${d.dueDate}.`,
-      href: "/command-center",
     }),
   }),
   "internship.offer": type({
