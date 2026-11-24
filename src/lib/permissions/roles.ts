@@ -24,7 +24,7 @@ const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   parent: [],
   mentor: ["lead:read", "lead:update", "mentor:self", "booking:confirm"],
   partner: [],
-  content_editor: ["content:manage"],
+  content_editor: ["content:manage", "mock:author"],
   admin: [
     "lead:read",
     "lead:update",
@@ -38,6 +38,10 @@ const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     "payment:refund",
     "booking:confirm",
     "booking:manage",
+    "mock:author",
+    "mock:publish",
+    "mock:grade",
+    "mock:monitor",
   ],
   super_admin: [
     "lead:read",
@@ -57,6 +61,10 @@ const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     "catalog:manage",
     "booking:confirm",
     "booking:manage",
+    "mock:author",
+    "mock:publish",
+    "mock:grade",
+    "mock:monitor",
   ],
 };
 

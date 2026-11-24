@@ -1,0 +1,476 @@
+import "server-only";
+
+import mongoose from "mongoose";
+import { z } from "zod";
+
+import { consumeEntitlement, hasEntitlement } from "@/features/payments/server/entitlements";
+import type { GuardDefinition } from "@/lib/access/guard";
+import type { SessionUser } from "@/lib/auth/session";
+import { op, withTransaction } from "@/lib/db/connect";
+import { AppError } from "@/lib/errors/app-error";
+import { hitRateLimit } from "@/lib/rate-limit/rate-limit";
+import type { ServerDeps } from "@/lib/server-deps";
+import { readFile } from "@/lib/storage/file-store";
+import { DAY_MS, HOUR_MS, MINUTE_MS } from "@/lib/time/clock";
+
+import {
+  type ExamKey,
+  type FormMode,
+  type IntegrityType,
+  MAX_ESSAY_CHARS,
+  MAX_TEXT_ANSWER,
+  PRACTICE_REPEATS_PER_DAY,
+  PRACTICE_STARTS_PER_HOUR,
+  type QuestionType,
+  SAVE_GRACE_MS,
+} from "../constants/engine.constants";
+import { scoreQuestion } from "../scoring";
+import { type AttemptSection, ExamAttemptModel, type ExamAttemptRecord, ExposureModel, QuestionModel, type QuestionRecord, StimulusModel, TestFormModel } from "./engine.model";
+import { submitAttempt } from "./grading";
+
+type EngineDeps = Pick<ServerDeps, "env" | "clock" | "email">;
+
+const sectionClosed = () => new AppError("SECTION_CLOSED", "This section's time is up. Your saved answers are kept.");
+
+// ─── Catalogue (SRD 4.8 step 1) ────────────────────────────────────────────
+
+export type CatalogueItem = {
+  id: string;
+  title: string;
+  description: string;
+  exam: ExamKey;
+  mode: FormMode;
+  free: boolean;
+  minutes: number;
+  sections: string[];
+  access: "free" | "premium" | "locked" | "used";
+  openAttemptId: string | null;
+};
+
+export async function listCatalogue(user: SessionUser, now: Date): Promise<CatalogueItem[]> {
+  const [forms, open, usedFree, premium] = await Promise.all([
+    TestFormModel.find({ status: "live" }).sort({ exam: 1, title: 1 }).lean(),
+    ExamAttemptModel.find({ userId: user.id, status: "in_progress" }, { formId: 1 }).lean(),
+    ExamAttemptModel.find({ userId: user.id, freeKey: op({ $ne: null }) }, { formKey: 1 }).lean(),
+    hasEntitlement(user.id, "mock_premium", now),
+  ]);
+  const openByForm = new Map(open.map((attempt) => [attempt.formId, attempt._id]));
+  const used = new Set(usedFree.map((attempt) => attempt.formKey));
+  return forms.map((form) => ({
+    id: form._id,
+    title: form.title,
+    description: form.description,
+    exam: form.exam,
+    mode: form.mode,
+    free: form.free,
+    minutes: form.sections.reduce((sum, section) => sum + section.minutes, 0),
+    sections: form.sections.map((section) => section.title),
+    access: form.free ? (used.has(form.formKey) ? "used" : "free") : premium ? "premium" : "locked",
+    openAttemptId: openByForm.get(form._id) ?? null,
+  }));
+}
+
+// ─── Starting (MOCK-08, MOCK-10) ───────────────────────────────────────────
+
+/** MOCK-10: random live questions from a section's pool, skipping ones seen too often today. */
+async function drawPractice(userId: string, exam: ExamKey, section: string, count: number, now: Date): Promise<string[]> {
+  const day = now.toISOString().slice(0, 10);
+  const pool = await QuestionModel.aggregate<{ _id: string; questionKey: string }>([
+    { $match: { exam, section, status: "live", type: op({ $ne: "essay" }) } },
+    { $sample: { size: count * 4 } },
+    { $project: { _id: 1, questionKey: 1 } },
+  ]);
+  const chosen: string[] = [];
+  for (const question of pool) {
+    if (chosen.length >= count) break;
+    const exposureId = `${userId}:${question.questionKey}:${day}`;
+    const seen = await ExposureModel.findOneAndUpdate(
+      { _id: exposureId, count: op({ $lt: PRACTICE_REPEATS_PER_DAY }) },
+      { $inc: { count: 1 }, $setOnInsert: { userId, expiresAt: new Date(now.getTime() + 2 * DAY_MS) } },
+      { upsert: true, returnDocument: "after" },
+    ).catch((error: unknown) => {
+      // At the limit: the conditional upsert collides with the existing row.
+      if (error instanceof mongoose.mongo.MongoServerError && error.code === 11000) return null;
+      throw error;
+    });
+    if (seen) chosen.push(question._id);
+  }
+  if (chosen.length === 0) throw new AppError("RATE_LIMITED", "You've practised these questions a lot today. Come back tomorrow for more.");
+  return chosen;
+}
+
+const startSchema = z.object({ formId: z.uuid() });
+
+/**
+ * SRD 4.8 step 2: starts (or resumes) an attempt. Free forms allow one attempt
+ * per person; others need mock_premium, used atomically (MOCK-08). The first
+ * section's deadline is set on the server (MOCK-03).
+ */
+export const startAttemptDefinition = {
+  name: "mock.start",
+  access: { kind: "authenticated" },
+  input: startSchema,
+  handler: async (input, ctx) => {
+    const user = ctx.user;
+    if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+    const form = await TestFormModel.findOne({ _id: input.formId, status: "live" }).lean();
+    if (!form || form.sections.length === 0) throw new AppError("NOT_FOUND", "This test isn't available.");
+    const open = await ExamAttemptModel.findOne({ openKey: `${user.id}:${form._id}` }, { _id: 1 }).lean();
+    if (open) return { attemptId: open._id };
+
+    const now = ctx.deps.clock.now();
+    if (form.mode === "practice") {
+      const limited = await hitRateLimit("mock.practice-start.user", user.id, { limit: PRACTICE_STARTS_PER_HOUR, windowMs: HOUR_MS }, ctx.deps.clock);
+      if (!limited.allowed) throw new AppError("RATE_LIMITED", "Too many practice sets in a short time. Take a break and try again later.");
+    }
+    if (!form.free && !(await hasEntitlement(user.id, "mock_premium", now))) {
+      throw new AppError("ENTITLEMENT_REQUIRED", "This test is part of Premium mock tests.");
+    }
+
+    const sections: AttemptSection[] = [];
+    for (const [index, section] of form.sections.entries()) {
+      const questionIds = form.mode === "practice" ? await drawPractice(user.id, form.exam, section.key, section.poolCount, now) : section.routeFrom ? [] : section.questionIds;
+      sections.push({
+        key: section.key,
+        title: section.title,
+        questionIds,
+        variant: "standard",
+        startedAt: index === 0 ? now : null,
+        deadlineAt: index === 0 ? new Date(now.getTime() + section.minutes * MINUTE_MS) : null,
+        lockedAt: null,
+        minutes: section.minutes,
+      });
+    }
+
+    try {
+      const attemptId = await withTransaction(async (session) => {
+        const [created] = await ExamAttemptModel.create(
+          [
+            {
+              userId: user.id,
+              formId: form._id,
+              formKey: form.formKey,
+              exam: form.exam,
+              mode: form.mode,
+              status: "in_progress",
+              currentSection: 0,
+              sections,
+              answers: [],
+              openKey: `${user.id}:${form._id}`,
+              freeKey: form.free ? `${user.id}:${form.formKey}` : null,
+              entitlementId: null,
+              integrity: [],
+              mediaServed: [],
+              sessionIds: [user.sessionId],
+              result: null,
+              submittedAt: null,
+              createdAt: now,
+              updatedAt: now,
+            },
+          ],
+          { session },
+        );
+        if (!created) throw new Error("Attempt not created");
+        if (!form.free) {
+          const { entitlementId } = await consumeEntitlement(user.id, "mock_premium", now, session);
+          await ExamAttemptModel.updateOne({ _id: created._id }, { $set: { entitlementId } }, { session });
+        }
+        return created._id;
+      });
+      return { attemptId };
+    } catch (error) {
+      if (error instanceof mongoose.mongo.MongoServerError && error.code === 11000) {
+        const again = await ExamAttemptModel.findOne({ openKey: `${user.id}:${form._id}` }, { _id: 1 }).lean();
+        if (again) return { attemptId: again._id };
+        throw new AppError("BUSINESS_RULE_VIOLATION", "You've already used your free attempt at this test.");
+      }
+      throw error;
+    }
+  },
+} satisfies GuardDefinition<typeof startSchema, { attemptId: string }>;
+
+// ─── Sections and deadlines (MOCK-03, SRD 4.8 step 5) ──────────────────────
+
+/** MOCK-12: share of objective marks scored in a section (for routing). */
+async function sectionPercent(attempt: ExamAttemptRecord, sectionKey: string): Promise<number> {
+  const section = attempt.sections.find((candidate) => candidate.key === sectionKey);
+  if (!section || section.questionIds.length === 0) return 0;
+  const questions = await QuestionModel.find({ _id: op({ $in: section.questionIds }) }).lean();
+  const answers = new Map(attempt.answers.map((answer) => [answer.questionId, answer.value]));
+  let got = 0;
+  let max = 0;
+  for (const question of questions) {
+    if (question.type === "essay") continue;
+    max += question.marks;
+    got += scoreQuestion(question, answers.get(question._id));
+  }
+  return max === 0 ? 0 : (got / max) * 100;
+}
+
+/**
+ * Locks the current section and opens the next one (choosing its adaptive
+ * variant), or submits the attempt after the last. Conditional on the section
+ * index, so two callers can't advance twice.
+ */
+export async function advanceSection(attempt: ExamAttemptRecord, now: Date, deps: EngineDeps): Promise<ExamAttemptRecord> {
+  const index = attempt.currentSection;
+  const nextIndex = index + 1;
+  const form = await TestFormModel.findById(attempt.formId).lean();
+  const nextSpec = form?.sections[nextIndex];
+  const next = attempt.sections[nextIndex];
+  if (!next || !nextSpec) {
+    const locked = await ExamAttemptModel.findOneAndUpdate(
+      { _id: attempt._id, status: "in_progress", currentSection: index },
+      { $set: { [`sections.${index}.lockedAt`]: now, updatedAt: now } },
+      { returnDocument: "after" },
+    ).lean<ExamAttemptRecord>();
+    if (!locked) return (await ExamAttemptModel.findById(attempt._id).lean<ExamAttemptRecord>()) ?? attempt;
+    await submitAttempt(locked, now, deps);
+    return (await ExamAttemptModel.findById(attempt._id).lean<ExamAttemptRecord>()) ?? locked;
+  }
+  let questionIds = next.questionIds;
+  let variant: "standard" | "hard" = "standard";
+  if (nextSpec.routeFrom) {
+    const percent = await sectionPercent(attempt, nextSpec.routeFrom);
+    variant = percent >= nextSpec.thresholdPercent && nextSpec.hardQuestionIds.length > 0 ? "hard" : "standard";
+    questionIds = variant === "hard" ? nextSpec.hardQuestionIds : nextSpec.questionIds;
+  }
+  const updated = await ExamAttemptModel.findOneAndUpdate(
+    { _id: attempt._id, status: "in_progress", currentSection: index },
+    {
+      $set: {
+        [`sections.${index}.lockedAt`]: now,
+        [`sections.${nextIndex}.questionIds`]: questionIds,
+        [`sections.${nextIndex}.variant`]: variant,
+        [`sections.${nextIndex}.startedAt`]: now,
+        [`sections.${nextIndex}.deadlineAt`]: new Date(now.getTime() + next.minutes * MINUTE_MS),
+        currentSection: nextIndex,
+        updatedAt: now,
+      },
+    },
+    { returnDocument: "after" },
+  ).lean<ExamAttemptRecord>();
+  return updated ?? (await ExamAttemptModel.findById(attempt._id).lean<ExamAttemptRecord>()) ?? attempt;
+}
+
+/** Advances every section whose deadline (plus grace) has passed. Used on every read and by the job. */
+export async function settleDeadlines(attempt: ExamAttemptRecord, now: Date, deps: EngineDeps): Promise<ExamAttemptRecord> {
+  let current = attempt;
+  for (let guard = 0; guard < 10 && current.status === "in_progress"; guard += 1) {
+    const section = current.sections[current.currentSection];
+    if (!section?.deadlineAt || now.getTime() <= section.deadlineAt.getTime() + SAVE_GRACE_MS) break;
+    current = await advanceSection(current, now, deps);
+  }
+  return current;
+}
+
+async function ownAttempt(user: SessionUser, attemptId: string): Promise<ExamAttemptRecord> {
+  const attempt = await ExamAttemptModel.findOne({ _id: attemptId, userId: user.id }).lean<ExamAttemptRecord>();
+  if (!attempt) throw new AppError("NOT_FOUND", "Attempt not found.");
+  return attempt;
+}
+
+// ─── Candidate view (MOCK-02) ──────────────────────────────────────────────
+
+export type CandidateQuestion = {
+  id: string;
+  type: QuestionType;
+  stem: string;
+  options: string[];
+  prompts: string[];
+  stimulusId: string | null;
+  minWords: number | null;
+};
+
+export type CandidateStimulus = { id: string; title: string; kind: string; paragraphs: string[]; hasAudio: boolean };
+
+export type CandidateView = {
+  attemptId: string;
+  title: string;
+  exam: ExamKey;
+  mode: FormMode;
+  status: ExamAttemptRecord["status"];
+  sections: { key: string; title: string; state: "done" | "current" | "upcoming" }[];
+  current: {
+    key: string;
+    title: string;
+    index: number;
+    isLast: boolean;
+    deadlineAt: string;
+    serverNow: string;
+    questions: CandidateQuestion[];
+    stimuli: CandidateStimulus[];
+    answers: Record<string, { value: string | string[]; seq: number }>;
+  } | null;
+};
+
+/** Only what a candidate may see: no answers, explanations, difficulty or tags (MOCK-02). */
+export function toCandidateQuestion(question: QuestionRecord): CandidateQuestion {
+  return { id: question._id, type: question.type, stem: question.stem, options: question.options, prompts: question.prompts, stimulusId: question.stimulusId, minWords: question.minWords };
+}
+
+export async function getCandidateView(user: SessionUser, attemptId: string, deps: EngineDeps): Promise<CandidateView> {
+  const now = deps.clock.now();
+  const attempt = await settleDeadlines(await ownAttempt(user, attemptId), now, deps);
+  const form = await TestFormModel.findById(attempt.formId, { title: 1 }).lean();
+  const sections = attempt.sections.map((section, index) => ({
+    key: section.key,
+    title: section.title,
+    state: (attempt.status !== "in_progress" || index < attempt.currentSection ? "done" : index === attempt.currentSection ? "current" : "upcoming") as "done" | "current" | "upcoming",
+  }));
+  const base = { attemptId: attempt._id, title: form?.title ?? "Mock test", exam: attempt.exam, mode: attempt.mode, status: attempt.status, sections };
+  const section = attempt.sections[attempt.currentSection];
+  if (attempt.status !== "in_progress" || !section?.deadlineAt) return { ...base, current: null };
+  const questions = await QuestionModel.find({ _id: op({ $in: section.questionIds }) }).lean<QuestionRecord[]>();
+  const ordered = section.questionIds.map((id) => questions.find((question) => question._id === id)).filter((question): question is QuestionRecord => Boolean(question));
+  const stimulusIds = [...new Set(ordered.map((question) => question.stimulusId).filter((id): id is string => id !== null))];
+  const stimuli = await StimulusModel.find({ _id: op({ $in: stimulusIds }) }).lean();
+  const answers = Object.fromEntries(
+    attempt.answers.filter((answer) => section.questionIds.includes(answer.questionId)).map((answer) => [answer.questionId, { value: answer.value, seq: answer.seq }]),
+  );
+  return {
+    ...base,
+    current: {
+      key: section.key,
+      title: section.title,
+      index: attempt.currentSection,
+      isLast: attempt.currentSection === attempt.sections.length - 1,
+      deadlineAt: section.deadlineAt.toISOString(),
+      serverNow: now.toISOString(),
+      questions: ordered.map(toCandidateQuestion),
+      stimuli: stimuli.map((stimulus) => ({ id: stimulus._id, title: stimulus.title, kind: stimulus.kind, paragraphs: stimulus.kind === "audio" ? [] : stimulus.text.split(/\n\s*\n/), hasAudio: Boolean(stimulus.audioFileId) })),
+      answers,
+    },
+  };
+}
+
+// ─── Autosave (MOCK-03, MOCK-04) ───────────────────────────────────────────
+
+const saveSchema = z.object({
+  attemptId: z.uuid(),
+  questionId: z.uuid(),
+  value: z.union([z.string().max(MAX_ESSAY_CHARS), z.array(z.string().max(MAX_TEXT_ANSWER)).max(12)]),
+  seq: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+});
+
+function validValue(type: QuestionType, value: string | string[]): boolean {
+  if (type === "multiple_choice" || type === "matching") return Array.isArray(value);
+  if (Array.isArray(value)) return false;
+  return type === "essay" ? value.length <= MAX_ESSAY_CHARS : value.length <= MAX_TEXT_ANSWER;
+}
+
+/**
+ * Saves one answer. Rejected after the section deadline plus grace (409).
+ * A save with an older sequence number than the stored one is ignored, so a
+ * delayed request can't overwrite a newer answer (MOCK-04).
+ */
+export const saveAnswerDefinition = {
+  name: "mock.save-answer",
+  access: { kind: "authenticated" },
+  input: saveSchema,
+  rateLimit: { limit: 3000, windowMs: HOUR_MS },
+  handler: async (input, ctx) => {
+    const user = ctx.user;
+    if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+    const now = ctx.deps.clock.now();
+    const attempt = await ownAttempt(user, input.attemptId);
+    if (attempt.status !== "in_progress") throw sectionClosed();
+    const section = attempt.sections[attempt.currentSection];
+    if (!section?.deadlineAt || !section.questionIds.includes(input.questionId)) throw new AppError("NOT_FOUND", "That question isn't in the current section.");
+    if (now.getTime() > section.deadlineAt.getTime() + SAVE_GRACE_MS) {
+      await settleDeadlines(attempt, now, ctx.deps);
+      throw sectionClosed();
+    }
+    const question = await QuestionModel.findById(input.questionId, { type: 1 }).lean();
+    if (!question || !validValue(question.type, input.value)) throw new AppError("VALIDATION_FAILED", "That answer isn't the right shape for this question.");
+
+    const value = Array.isArray(input.value) ? input.value.map((item) => item.trim()) : question.type === "essay" ? input.value : input.value.trim();
+    const open = { _id: attempt._id, status: "in_progress" as const, currentSection: attempt.currentSection };
+    const updated = await ExamAttemptModel.updateOne(
+      { ...open, answers: op({ $elemMatch: { questionId: input.questionId, seq: { $lt: input.seq } } }) },
+      { $set: { "answers.$.value": value, "answers.$.seq": input.seq, "answers.$.savedAt": now, updatedAt: now }, $addToSet: { sessionIds: user.sessionId } },
+    );
+    if (updated.modifiedCount === 0) {
+      await ExamAttemptModel.updateOne(
+        { ...open, answers: op({ $not: { $elemMatch: { questionId: input.questionId } } }) },
+        { $push: { answers: { questionId: input.questionId, value, seq: input.seq, firstSavedAt: now, savedAt: now } }, $addToSet: { sessionIds: user.sessionId }, $set: { updatedAt: now } },
+      );
+    }
+    const stored = await ExamAttemptModel.findById(attempt._id, { answers: 1, sessionIds: 1, integrity: 1 }).lean();
+    // MOCK-09: answers coming from a second session are flagged once.
+    if (stored && stored.sessionIds.length > 1 && !stored.integrity.some((entry) => entry.type === "multiple_sessions")) {
+      await ExamAttemptModel.updateOne({ _id: attempt._id }, { $push: { integrity: { type: "multiple_sessions", at: now, detail: `${stored.sessionIds.length} sessions` } } });
+    }
+    const saved = stored?.answers.find((answer) => answer.questionId === input.questionId);
+    return { seq: saved?.seq ?? input.seq, deadlineAt: section.deadlineAt.toISOString() };
+  },
+} satisfies GuardDefinition<typeof saveSchema, { seq: number; deadlineAt: string }>;
+
+const attemptIdSchema = z.object({ attemptId: z.uuid() });
+
+/** The student ends the current section early; it locks and can't be reopened (SRD 4.8 step 5). */
+export const finishSectionDefinition = {
+  name: "mock.finish-section",
+  access: { kind: "authenticated" },
+  input: attemptIdSchema,
+  handler: async (input, ctx) => {
+    const user = ctx.user;
+    if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+    const now = ctx.deps.clock.now();
+    const attempt = await settleDeadlines(await ownAttempt(user, input.attemptId), now, ctx.deps);
+    if (attempt.status !== "in_progress") return { status: attempt.status };
+    const next = await advanceSection(attempt, now, ctx.deps);
+    return { status: next.status };
+  },
+} satisfies GuardDefinition<typeof attemptIdSchema, { status: ExamAttemptRecord["status"] }>;
+
+const integritySchema = z.object({ attemptId: z.uuid(), type: z.enum(["tab_hidden", "paste"]), detail: z.string().trim().max(200) });
+
+/** MOCK-09: the browser reports tab switches and pastes; staff see them, nothing is blocked. */
+export const recordIntegrityDefinition = {
+  name: "mock.integrity",
+  access: { kind: "authenticated" },
+  input: integritySchema,
+  rateLimit: { limit: 600, windowMs: HOUR_MS },
+  handler: async (input, ctx) => {
+    const user = ctx.user;
+    if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+    const entry: { type: IntegrityType; at: Date; detail: string } = { type: input.type, at: ctx.deps.clock.now(), detail: input.detail };
+    await ExamAttemptModel.updateOne(
+      { _id: input.attemptId, userId: user.id, status: "in_progress", "integrity.199": op({ $exists: false }) },
+      { $push: { integrity: entry } },
+    );
+    return { ok: true as const };
+  },
+} satisfies GuardDefinition<typeof integritySchema, { ok: true }>;
+
+// ─── Listening audio (SRD 4.8 step 3) ──────────────────────────────────────
+
+const mediaSchema = z.object({ attemptId: z.uuid(), stimulusId: z.uuid() });
+
+/**
+ * GET /api/v1/mock/media: audio for the current section of the caller's open
+ * attempt only. In a full mock each track can be fetched once (play-once).
+ */
+export const mediaDefinition = {
+  name: "mock.media",
+  access: { kind: "authenticated" },
+  input: mediaSchema,
+  handler: async (input, ctx) => {
+    const user = ctx.user;
+    if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+    const attempt = await settleDeadlines(await ownAttempt(user, input.attemptId), ctx.deps.clock.now(), ctx.deps);
+    const section = attempt.sections[attempt.currentSection];
+    if (attempt.status !== "in_progress" || !section) throw new AppError("NOT_FOUND", "Not available.");
+    const used = await QuestionModel.exists({ _id: op({ $in: section.questionIds }), stimulusId: input.stimulusId });
+    const stimulus = used ? await StimulusModel.findById(input.stimulusId).lean() : null;
+    if (!stimulus?.audioFileId) throw new AppError("NOT_FOUND", "Not available.");
+    if (attempt.mode === "full") {
+      const claimed = await ExamAttemptModel.updateOne({ _id: attempt._id, mediaServed: op({ $ne: input.stimulusId }) }, { $push: { mediaServed: input.stimulusId } });
+      if (claimed.modifiedCount === 0) throw new AppError("FORBIDDEN", "In the full test, each recording plays once.");
+    }
+    const file = await readFile(stimulus.audioFileId);
+    if (!file) throw new AppError("NOT_FOUND", "Not available.");
+    return { bytes: file.bytes, contentType: file.contentType };
+  },
+} satisfies GuardDefinition<typeof mediaSchema, { bytes: Uint8Array; contentType: string }>;

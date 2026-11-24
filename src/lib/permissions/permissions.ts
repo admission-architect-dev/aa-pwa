@@ -31,6 +31,12 @@ export const PERMISSIONS = [
   "mentor:self",
   "booking:confirm",
   "booking:manage",
+  // MOCK: write and send questions for review; publish questions, forms and score tables;
+  // grade essays the AI couldn't; see integrity flags.
+  "mock:author",
+  "mock:publish",
+  "mock:grade",
+  "mock:monitor",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
