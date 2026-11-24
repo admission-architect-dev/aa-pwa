@@ -9,6 +9,7 @@ export const FEATURE_KEYS = {
   speaking_premium: "Speaking AI premium",
   internship_access: "Internship programme",
   service_request: "Paid service",
+  psy_full_report: "Full career test report",
 } as const;
 export type FeatureKey = keyof typeof FEATURE_KEYS;
 export const FEATURE_KEY_LIST = Object.keys(FEATURE_KEYS) as [FeatureKey, ...FeatureKey[]];

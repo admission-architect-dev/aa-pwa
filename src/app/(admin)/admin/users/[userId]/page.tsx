@@ -71,6 +71,7 @@ async function User({ params }: { params: Promise<{ userId: string }> }) {
         {viewer.permissions.has("document:manage") ? <Link href={`/admin/documents/${user.id}`}>Documents</Link> : null}
         {viewer.permissions.has("shortlist:manage") && user.role === "student" ? <Link href={`/admin/shortlists/${user.id}`}>University shortlist</Link> : null}
         {viewer.permissions.has("application:manage") && user.role === "student" ? <Link href={`/admin/applications/student/${user.id}`}>Applications</Link> : null}
+        {viewer.permissions.has("psy:unlock") && user.role === "student" ? <Link href={`/admin/career-test/${user.id}`}>Career test</Link> : null}
         {viewer.permissions.has("audit:read") ? <Link href={`/admin/audit?targetId=${user.id}`}>Audit history</Link> : null}
       </p>
       {viewer.permissions.has("account:manage") ? (

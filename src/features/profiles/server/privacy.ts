@@ -10,6 +10,7 @@ import { DocumentModel, DocumentVersionModel, StorageUsageModel } from "@/featur
 import { SpeakingAttemptModel, SpeakingQuotaModel } from "@/features/speaking-ai/server/speaking.model";
 import { ApplicationModel, CalendarFeedModel } from "@/features/applications/server/application.model";
 import { CertificateModel, EnrolmentModel, InternApplicationModel, InternMessageModel, ProgrammeRatingModel, SubmissionModel } from "@/features/internships/server/internship.model";
+import { PsyResultModel } from "@/features/psychometric/server/psy.model";
 import { ServiceRequestModel } from "@/features/service-requests/server/service.model";
 import { FavouriteModel, ShortlistModel } from "@/features/university-finder/server/university.model";
 import { ACTIVE_BOOKING_STATUSES } from "@/features/bookings/constants/booking.constants";
@@ -105,6 +106,7 @@ async function collectExport(userId: string): Promise<ZipEntry[]> {
     json("service-requests.json", services),
     json("applications.json", applications),
     json("internships.json", internships),
+    json("career-test.json", await PsyResultModel.find({ userId }, { _id: 0, userId: 0 }).lean()),
     json("university-favourites.json", favourites),
     json("university-shortlist.json", shortlist ?? { items: [] }),
   ];
@@ -377,6 +379,7 @@ export async function eraseUser(userId: string): Promise<void> {
     ServiceRequestModel.deleteMany({ studentId: userId }),
     FavouriteModel.deleteMany({ userId }),
     ApplicationModel.deleteMany({ studentId: userId }),
+    PsyResultModel.deleteMany({ userId }),
     InternApplicationModel.deleteMany({ studentId: userId }),
     SubmissionModel.deleteMany({ studentId: userId }),
     ProgrammeRatingModel.deleteMany({ studentId: userId }),

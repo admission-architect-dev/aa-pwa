@@ -50,6 +50,8 @@ export const PERMISSIONS = [
   // VINT: programme manager (partners, programmes, interns, reports); revoke or override certificates (Super Admin).
   "internship:manage",
   "certificate:revoke",
+  // PSY-03: unlock a student's full career test report (an assigned mentor can for their own students).
+  "psy:unlock",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
