@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getSetting, getSettings } from "@/features/settings/server/settings";
 import type { GuardDefinition } from "@/lib/access/guard";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
+import { assertGuardianConsent } from "@/lib/auth/guardian-consent";
 import { GuardianLinkModel } from "@/lib/auth/guardian.model";
 import { op, withTransaction } from "@/lib/db/connect";
 import { AppError } from "@/lib/errors/app-error";
@@ -67,7 +68,7 @@ export async function fulfilOrder(order: OrderRecord, now: Date, session: Client
   );
   const scope = order.context?.kind === "internship" ? order.context.applicationId : order.context?.kind === "service_request" ? order.context.requestId : null;
   await grantFromProduct(order.beneficiaryId, grants, order._id, now, session, { scope, extendExisting: product.type === "subscription" });
-  await contextHandlerFor(order)?.onPaid?.({ ...order, status: "paid", paidAt: now }, now, session);
+  await (await contextHandlerFor(order))?.onPaid?.({ ...order, status: "paid", paidAt: now }, now, session);
   await issueInvoice({ ...order, status: "paid", paidAt: now }, now, session);
 }
 
@@ -76,7 +77,7 @@ export async function cancelUnpaidOrder(order: OrderRecord, status: "failed" | "
   const updated = await OrderModel.updateOne({ _id: order._id, status: "pending" }, { $set: { status, updatedAt: now } }, { session });
   if (updated.modifiedCount === 0) return false;
   if (order.couponId) await CouponModel.updateOne({ _id: order.couponId, holds: op({ $gt: 0 }) }, { $inc: { holds: -1 } }, { session });
-  await contextHandlerFor(order)?.onCancelled?.(order, now, session);
+  await (await contextHandlerFor(order))?.onCancelled?.(order, now, session);
   return true;
 }
 
@@ -221,7 +222,7 @@ export const startCheckoutDefinition = {
   handler: async (input, ctx) => {
     const user = ctx.user;
     if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
-    if (user.status !== "active") throw new AppError("CONSENT_REQUIRED", "A parent or guardian needs to approve your account before you can pay.");
+    await assertGuardianConsent(user, ctx.deps);
     const beneficiaryId = input.beneficiaryId ?? user.id;
     await assertCanPayFor(user.id, beneficiaryId);
     const product = await ProductModel.findById(input.productId, { type: 1 }).lean();
