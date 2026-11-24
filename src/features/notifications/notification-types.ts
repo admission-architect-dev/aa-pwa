@@ -115,6 +115,26 @@ export const NOTIFICATION_TYPES = {
       href: `/payments/${d.orderId}`,
     }),
   }),
+  "payment.renewal_due": type({
+    channels: ["in_app", "email"],
+    category: "reminders",
+    fields: ["productName", "endsOn"],
+    render: (d) => ({
+      title: "Subscription ending soon",
+      body: `Your ${d.productName} ends on ${d.endsOn}. Renew to keep your access.`,
+      href: "/payments",
+    }),
+  }),
+  "payment.flagged": type({
+    channels: ["in_app", "email"],
+    category: null,
+    fields: ["orderId"],
+    render: (d) => ({
+      title: "A payment needs checking",
+      body: "A payment didn't match its order and was put on hold. No access was granted.",
+      href: `/admin/payments/${d.orderId}`,
+    }),
+  }),
   "document.reviewed": type({
     channels: ["in_app", "email"],
     category: null,

@@ -9,6 +9,7 @@ import { clearSessionCookies } from "@/features/auth/server/set-cookies";
 import { LeadActivityModel, LeadModel } from "@/features/leads/server/lead.model";
 import { MockAttemptModel } from "@/features/mock-tests/server/mock.model";
 import { DeliveryModel, NotificationModel, NotificationPreferenceModel } from "@/features/notifications/server/notification.model";
+import { EntitlementModel, InvoiceModel, OrderModel } from "@/features/payments/server/payment.model";
 import type { GuardDefinition } from "@/lib/access/guard";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import { GuardianInviteModel, GuardianLinkModel } from "@/lib/auth/guardian.model";
@@ -46,6 +47,11 @@ const hashToken = (token: string) => createHash("sha256").update(token).digest("
 async function collectExport(userId: string): Promise<ZipEntry[]> {
   const user = await UserModel.findById(userId, { name: 1, email: 1, role: 1, status: 1, dateOfBirth: 1, countryCode: 1, termsVersion: 1, termsAcceptedAt: 1, createdAt: 1 }).lean();
   if (!user) return [];
+  const [orders, invoices, entitlements] = await Promise.all([
+    OrderModel.find({ $or: [{ payerId: userId }, { beneficiaryId: userId }] }, { _id: 0, productName: 1, status: 1, currency: 1, totalMinor: 1, refundedMinor: 1, couponCode: 1, paidAt: 1, createdAt: 1 }).lean(),
+    InvoiceModel.find({ buyerId: userId }, { _id: 0, number: 1, kind: 1, currency: 1, lines: 1, totalMinor: 1, issuedAt: 1 }).lean(),
+    EntitlementModel.find({ userId }, { _id: 0, featureKey: 1, quantity: 1, used: 1, startsAt: 1, expiresAt: 1, revokedAt: 1 }).lean(),
+  ]);
   const [profile, scores, notifications, leads, attempts, guardianLinks, files] = await Promise.all([
     ProfileModel.findById(userId).lean(),
     TestScoreModel.find({ userId }, { _id: 0, exam: 1, component: 1, score: 1, takenOn: 1, source: 1 }).lean(),
@@ -64,11 +70,14 @@ async function collectExport(userId: string): Promise<ZipEntry[]> {
     json("enquiries.json", leads),
     json("mock-test-attempts.json", attempts),
     json("guardian-links.json", guardianLinks),
+    json("orders.json", orders),
+    json("invoices.json", invoices),
+    json("access.json", entitlements),
   ];
   const extension: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
   let index = 0;
   for (const file of files) {
-    if (file.kind === "data-export") continue;
+    if (file.kind === "data-export" || file.kind === "invoice") continue;
     const stored = await readFile(file.id);
     if (!stored || stored.ownerId !== userId) continue;
     index += 1;
@@ -310,6 +319,9 @@ export async function listPendingDeletions(): Promise<{ userId: string; email: s
 export async function eraseUser(userId: string): Promise<void> {
   const user = await UserModel.findById(userId, { email: 1 }).lean();
   const db = mongoose.connection;
+  // Invoices stay for tax law, pseudonymised (AUTH-10). Their PDFs show the old name, so they
+  // are deleted and regenerated from the pseudonymised record on the next download.
+  await InvoiceModel.updateMany({ buyerId: userId }, { $set: { buyerName: "Deleted user", buyerEmail: null, pdfFileId: null } });
   await deleteFilesOwnedBy(userId);
   await Promise.all([
     ProfileModel.deleteOne({ _id: userId }),
@@ -319,6 +331,7 @@ export async function eraseUser(userId: string): Promise<void> {
     NotificationPreferenceModel.deleteOne({ _id: userId }),
     DataExportModel.deleteOne({ _id: userId }),
     MockAttemptModel.deleteMany({ userId }),
+    EntitlementModel.deleteMany({ userId }),
     GuardianLinkModel.deleteMany({ $or: [{ studentId: userId }, { guardianId: userId }] }),
     GuardianInviteModel.deleteMany({ studentId: userId }),
     db.collection<{ userId: string }>("sessions").deleteMany({ userId }),

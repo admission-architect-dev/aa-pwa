@@ -21,7 +21,7 @@ export type RouteDefinition<TSchema extends z.ZodType, TResult> = GuardDefinitio
    * into `body`, plus the query string, and needs `maxUploadBytes`; the request
    * must come from our own origin. The handler checks the file's real type.
    */
-  source: "query" | "json" | "none" | "upload";
+  source: "query" | "json" | "none" | "upload" | "raw";
   maxUploadBytes?: number;
   successStatus?: number;
   /** For non-JSON answers (e.g. a CSV download). Must include the given headers. */
@@ -80,7 +80,10 @@ export function defineRoute<TSchema extends z.ZodType, TResult>(
       rawInput =
         definition.source === "upload"
           ? await readUpload(request, definition.maxUploadBytes ?? 0, deps.env.appUrl)
-          : await readInput(request, definition.source);
+          : definition.source === "raw"
+            ? // Webhooks: the exact bytes, so the signature can be checked before parsing (CLAUDE.md rule 8).
+              { rawBody: await readBodyWithLimit(request, MAX_JSON_BODY_BYTES) }
+            : await readInput(request, definition.source);
     } catch (error) {
       const { status, body } = toErrorBody(error, meta.requestId);
       if (redirectPath) return failureRedirect(status);
@@ -128,7 +131,7 @@ export function defineRoute<TSchema extends z.ZodType, TResult>(
   return markGuarded(handler, definition.name);
 }
 
-async function readInput(request: Request, source: "query" | "json" | "none"): Promise<unknown> {
+async function readInput(request: Request, source: "query" | "json" | "none" | "upload" | "raw"): Promise<unknown> {
   if (source === "none") return {};
   if (source === "query") return Object.fromEntries(new URL(request.url).searchParams);
 

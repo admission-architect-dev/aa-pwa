@@ -20,6 +20,12 @@ export const PERMISSIONS = [
   "profile:verify-scores",
   // AUTH-10: see deletion requests and restore an account inside the grace period.
   "account:manage",
+  // PAY: see orders and invoices; refund up to the Admin limit; refund above it (Super Admin).
+  "payment:read",
+  "payment:refund",
+  "payment:refund-unlimited",
+  // PAY-01/04: products, prices and coupons (Super Admin: pricing is a business decision).
+  "catalog:manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
