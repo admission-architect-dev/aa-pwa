@@ -1,0 +1,745 @@
+import "server-only";
+
+import { z } from "zod";
+
+import { csvCell } from "@/features/admin/server/reports";
+import { isAssignedMentor } from "@/features/document-vault/server/documents";
+import { notify, sendQueuedEmails } from "@/features/notifications/server/notify";
+import { BUDGET_CURRENCIES, GRADING_SYSTEMS, type GradingSystem } from "@/features/profiles/constants/profile.constants";
+import { ProfileModel, TestScoreModel } from "@/features/profiles/server/profile.model";
+import { getSettings } from "@/features/settings/server/settings";
+import type { GuardDefinition } from "@/lib/access/guard";
+import { aiGatewayFor } from "@/lib/ai/gateway";
+import { actorOf, recordAudit } from "@/lib/audit/record-audit";
+import type { SessionUser } from "@/lib/auth/session";
+import { op } from "@/lib/db/connect";
+import { AppError } from "@/lib/errors/app-error";
+import { createTextPdf, type PdfLine } from "@/lib/files/pdf";
+import type { ServerDeps } from "@/lib/server-deps";
+import { HOUR_MS } from "@/lib/time/clock";
+
+import { COUNTRY_NAMES, FEE_CURRENCIES, FEE_STALE_MONTHS, FIT_LABELS, LEVEL_LABELS, LEVELS, type Level, MAX_FAVOURITES, MAX_RESULTS, MAX_SHORTLIST, MONTHS } from "../constants/university.constants";
+import { isGrounded } from "../grounding";
+import { type Fit, type MatchCourse, matchCourses, type Rates, SUBJECT_KEYS, type SubjectKey, subjectsFor, toPercent } from "../matching";
+import { CourseModel, type CourseRecord, FavouriteModel, ShortlistModel, type ShortlistRecord, UniversityModel, type UniversityRecord } from "./university.model";
+
+type UniDeps = Pick<ServerDeps, "env" | "clock" | "email"> & { ai?: ServerDeps["ai"] };
+
+function signedIn(user: SessionUser | null): SessionUser {
+  if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+  return user;
+}
+
+const STUDENT_ROLES = new Set(["student", "parent"]);
+
+// ─── Response shapes (UNI-03) ──────────────────────────────────────────────
+// The student shape is built field by field (a whitelist). Internal notes,
+// pathway providers, commission and partner status exist only in StaffCourse.
+
+export type StudentCourse = {
+  courseId: string;
+  universityName: string;
+  country: string;
+  city: string;
+  courseName: string;
+  level: Level;
+  subject: SubjectKey;
+  durationMonths: number;
+  intakes: number[];
+  tuition: { amountMinor: number; currency: (typeof FEE_CURRENCIES)[number]; academicYear: string; sourceUrl: string; verifiedOn: string };
+  /** UNI-02: the fee hasn't been checked for 12 months. */
+  checkCurrentFee: boolean;
+  englishIelts: number | null;
+  englishNote: string;
+  academicMinPercent: number | null;
+  academicNote: string;
+  deadline: string | null;
+  courseUrl: string;
+  ranking: { source: string; year: number; rank: number } | null;
+};
+
+export type SearchResult = StudentCourse & { fit: Fit; reasons: string[]; score: number };
+
+export type StaffCourse = StudentCourse & {
+  active: boolean;
+  internalNotes: string;
+  universityId: string;
+  universityInternal: UniversityRecord["internal"];
+  updatedAt: string;
+};
+
+export function feeIsStale(verifiedOn: Date, now: Date): boolean {
+  const cutoff = new Date(now);
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - FEE_STALE_MONTHS);
+  return verifiedOn.getTime() < cutoff.getTime();
+}
+
+function bestRanking(university: Pick<UniversityRecord, "rankings"> | undefined): StudentCourse["ranking"] {
+  const sorted = [...(university?.rankings ?? [])].sort((a, b) => a.rank - b.rank || b.year - a.year);
+  const best = sorted[0];
+  return best ? { source: best.source, year: best.year, rank: best.rank } : null;
+}
+
+export function toStudentCourse(course: CourseRecord, university: UniversityRecord | undefined, now: Date): StudentCourse {
+  return {
+    courseId: course._id,
+    universityName: course.universityName,
+    country: course.country,
+    city: course.city,
+    courseName: course.name,
+    level: course.level,
+    subject: course.subject,
+    durationMonths: course.durationMonths,
+    intakes: [...course.intakes],
+    tuition: {
+      amountMinor: course.tuition.amountMinor,
+      currency: course.tuition.currency,
+      academicYear: course.tuition.academicYear,
+      sourceUrl: course.tuition.sourceUrl,
+      verifiedOn: course.tuition.verifiedOn.toISOString().slice(0, 10),
+    },
+    checkCurrentFee: feeIsStale(course.tuition.verifiedOn, now),
+    englishIelts: course.english?.ielts ?? null,
+    englishNote: course.english?.note ?? "",
+    academicMinPercent: course.academic?.minPercent ?? null,
+    academicNote: course.academic?.note ?? "",
+    deadline: course.deadline,
+    courseUrl: course.courseUrl,
+    ranking: bestRanking(university),
+  };
+}
+
+export function toStaffCourse(course: CourseRecord, university: UniversityRecord | undefined, now: Date): StaffCourse {
+  return {
+    ...toStudentCourse(course, university, now),
+    active: course.active,
+    internalNotes: course.internalNotes,
+    universityId: course.universityId,
+    universityInternal: {
+      notes: university?.internal?.notes ?? "",
+      pathwayProvider: university?.internal?.pathwayProvider ?? null,
+      commissionPercent: university?.internal?.commissionPercent ?? null,
+      partner: university?.internal?.partner ?? false,
+    },
+    updatedAt: course.updatedAt.toISOString(),
+  };
+}
+
+async function universitiesById(ids: readonly string[]): Promise<Map<string, UniversityRecord>> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return new Map();
+  const records = await UniversityModel.find({ _id: op({ $in: unique }) }).lean<UniversityRecord[]>();
+  return new Map(records.map((record) => [record._id, record]));
+}
+
+async function coursesById(ids: readonly string[]): Promise<Map<string, CourseRecord>> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return new Map();
+  const records = await CourseModel.find({ _id: op({ $in: unique }) }).lean<CourseRecord[]>();
+  return new Map(records.map((record) => [record._id, record]));
+}
+
+// ─── Catalogue (SRD 4.6 step 1, UNI-02) ────────────────────────────────────
+
+const httpsUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .url("Enter a full web address")
+  .refine((value) => value.startsWith("https://"), "Use an https:// address");
+const countryCode = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "Use a two-letter country code");
+const isoDate = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-12-31");
+
+export const universityInput = z.object({
+  universityId: z.uuid().optional(),
+  name: z.string().trim().min(2).max(200),
+  country: countryCode,
+  city: z.string().trim().max(100).default(""),
+  website: httpsUrl.nullable().default(null),
+  rankings: z.array(z.object({ source: z.string().trim().min(2).max(60), year: z.number().int().min(2000).max(2100), rank: z.number().int().min(1).max(5000) })).max(5).default([]),
+  internal: z
+    .object({
+      notes: z.string().trim().max(2000).default(""),
+      pathwayProvider: z.string().trim().max(120).nullable().default(null),
+      commissionPercent: z.number().min(0).max(100).nullable().default(null),
+      partner: z.boolean().default(false),
+    })
+    .default({ notes: "", pathwayProvider: null, commissionPercent: null, partner: false }),
+  active: z.boolean().default(true),
+});
+
+async function assertConfiguredCountry(country: string): Promise<void> {
+  const countries = (await getSettings())["uni.countries"];
+  if (!countries.includes(country)) throw new AppError("VALIDATION_FAILED", "That country isn't in the finder's list.", [{ field: "country", code: "invalid_value", message: "Add the country in Settings first." }]);
+}
+
+export const saveUniversityDefinition = {
+  name: "universities.save-university",
+  access: { kind: "permission", permission: "university:manage" },
+  input: universityInput,
+  handler: async (input, ctx) => {
+    const user = signedIn(ctx.user);
+    await assertConfiguredCountry(input.country);
+    const now = ctx.deps.clock.now();
+    const { universityId, ...fields } = input;
+    let id = universityId;
+    if (id) {
+      const before = await UniversityModel.findOneAndUpdate({ _id: id }, { $set: { ...fields, updatedAt: now, updatedBy: user.id } }).lean<UniversityRecord>();
+      if (!before) throw new AppError("NOT_FOUND", "University not found.");
+      // Courses carry a copy of the name and place so search needs one query.
+      await CourseModel.updateMany({ universityId: id }, { $set: { universityName: fields.name, country: fields.country, city: fields.city } });
+      await recordAudit({ actor: actorOf(user), action: "universities.updated", targetType: "university", targetId: id, meta: ctx.meta, before: { name: before.name, internal: before.internal }, after: fields });
+    } else {
+      const [created] = await UniversityModel.create([{ ...fields, createdAt: now, updatedAt: now, updatedBy: user.id }]);
+      if (!created) throw new Error("University not created");
+      id = created._id;
+      await recordAudit({ actor: actorOf(user), action: "universities.created", targetType: "university", targetId: id, meta: ctx.meta, after: fields });
+    }
+    return { universityId: id };
+  },
+} satisfies GuardDefinition<typeof universityInput, { universityId: string }>;
+
+export const courseInput = z.object({
+  courseId: z.uuid().optional(),
+  universityId: z.uuid(),
+  name: z.string().trim().min(2).max(200),
+  level: z.enum(LEVELS),
+  subject: z.enum(SUBJECT_KEYS),
+  durationMonths: z.number().int().min(1).max(96),
+  intakes: z
+    .array(z.number().int().min(1).max(12))
+    .max(12)
+    .refine((months) => new Set(months).size === months.length, "Each month once"),
+  tuition: z.object({
+    amountMinor: z.number().int().min(0).max(1_000_000_000_00),
+    currency: z.enum(FEE_CURRENCIES),
+    academicYear: z.string().trim().regex(/^\d{4}(\/\d{2}|\/\d{4})?$/, "Use a year like 2026/27"),
+    sourceUrl: httpsUrl,
+    verifiedOn: isoDate,
+  }),
+  english: z.object({ ielts: z.number().min(0).max(9).multipleOf(0.5).nullable().default(null), note: z.string().trim().max(300).default("") }).default({ ielts: null, note: "" }),
+  academic: z.object({ minPercent: z.number().min(0).max(100).nullable().default(null), note: z.string().trim().max(300).default("") }).default({ minPercent: null, note: "" }),
+  deadline: isoDate.nullable().default(null),
+  courseUrl: httpsUrl,
+  internalNotes: z.string().trim().max(2000).default(""),
+  active: z.boolean().default(true),
+});
+
+function hostOf(url: string): string {
+  return new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+}
+
+/** UNI-02: the fee source should be the university's own site, when we know it. */
+export function isUniversitySource(sourceUrl: string, website: string | null): boolean {
+  if (!website) return true;
+  const source = hostOf(sourceUrl);
+  const own = hostOf(website);
+  return source === own || source.endsWith(`.${own}`);
+}
+
+export const saveCourseDefinition = {
+  name: "universities.save-course",
+  access: { kind: "permission", permission: "university:manage" },
+  input: courseInput,
+  handler: async (input, ctx) => {
+    const user = signedIn(ctx.user);
+    const university = await UniversityModel.findById(input.universityId).lean<UniversityRecord>();
+    if (!university) throw new AppError("NOT_FOUND", "University not found.");
+    const now = ctx.deps.clock.now();
+    const verifiedOn = new Date(`${input.tuition.verifiedOn}T00:00:00Z`);
+    if (Number.isNaN(verifiedOn.getTime()) || verifiedOn.getTime() > now.getTime()) {
+      throw new AppError("VALIDATION_FAILED", "The verified date can't be in the future.", [{ field: "tuition.verifiedOn", code: "invalid_value", message: "Use the day you checked the fee." }]);
+    }
+    if (!isUniversitySource(input.tuition.sourceUrl, university.website)) {
+      throw new AppError("VALIDATION_FAILED", "The fee source must be the university's own website.", [{ field: "tuition.sourceUrl", code: "invalid_value", message: `Use a page on ${hostOf(university.website ?? "https://example.com")}.` }]);
+    }
+    const { courseId, ...rest } = input;
+    const fields = {
+      ...rest,
+      intakes: [...rest.intakes].sort((a, b) => a - b),
+      tuition: { ...rest.tuition, verifiedOn },
+      universityName: university.name,
+      country: university.country,
+      city: university.city,
+      updatedAt: now,
+      updatedBy: user.id,
+    };
+    let id = courseId;
+    if (id) {
+      const before = await CourseModel.findOneAndUpdate({ _id: id, universityId: input.universityId }, { $set: fields }).lean<CourseRecord>();
+      if (!before) throw new AppError("NOT_FOUND", "Course not found.");
+      await recordAudit({ actor: actorOf(user), action: "universities.course_updated", targetType: "course", targetId: id, meta: ctx.meta, before: { tuition: before.tuition, active: before.active }, after: { tuition: fields.tuition, active: fields.active } });
+    } else {
+      const [created] = await CourseModel.create([{ ...fields, createdAt: now }]);
+      if (!created) throw new Error("Course not created");
+      id = created._id;
+      await recordAudit({ actor: actorOf(user), action: "universities.course_created", targetType: "course", targetId: id, meta: ctx.meta, after: { name: fields.name, tuition: fields.tuition } });
+    }
+    return { courseId: id };
+  },
+} satisfies GuardDefinition<typeof courseInput, { courseId: string }>;
+
+export type UniversityListItem = { id: string; name: string; country: string; city: string; active: boolean; courses: number; staleFees: number; partner: boolean };
+
+export async function listUniversitiesForStaff(now: Date, q = ""): Promise<UniversityListItem[]> {
+  const text = q.trim().slice(0, 100);
+  const filter: Record<string, unknown> = {};
+  if (text) filter.name = { $regex: text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
+  const universities = await UniversityModel.find(filter).sort({ name: 1 }).limit(500).lean<UniversityRecord[]>();
+  const courses = await CourseModel.find({ universityId: op({ $in: universities.map((university) => university._id) }) }, { universityId: 1, "tuition.verifiedOn": 1 }).lean<Pick<CourseRecord, "universityId" | "tuition">[]>();
+  return universities.map((university) => {
+    const own = courses.filter((course) => course.universityId === university._id);
+    return {
+      id: university._id,
+      name: university.name,
+      country: university.country,
+      city: university.city,
+      active: university.active,
+      courses: own.length,
+      staleFees: own.filter((course) => feeIsStale(course.tuition.verifiedOn, now)).length,
+      partner: university.internal?.partner ?? false,
+    };
+  });
+}
+
+export async function getUniversityForStaff(universityId: string, now: Date): Promise<{ university: UniversityRecord; courses: StaffCourse[] } | null> {
+  const university = await UniversityModel.findById(universityId).lean<UniversityRecord>();
+  if (!university) return null;
+  const courses = await CourseModel.find({ universityId }).sort({ name: 1 }).lean<CourseRecord[]>();
+  return { university, courses: courses.map((course) => toStaffCourse(course, university, now)) };
+}
+
+export async function getCourseForStaff(courseId: string): Promise<CourseRecord | null> {
+  return CourseModel.findById(courseId).lean<CourseRecord>();
+}
+
+export type StaleFeeRow = { courseId: string; universityId: string; universityName: string; courseName: string; verifiedOn: string; sourceUrl: string; active: boolean };
+
+/** UNI-02: fees not verified in the last 12 months. */
+export async function staleFeeReport(now: Date): Promise<StaleFeeRow[]> {
+  const cutoff = new Date(now);
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - FEE_STALE_MONTHS);
+  const courses = await CourseModel.find({ "tuition.verifiedOn": op({ $lt: cutoff }) }).sort({ "tuition.verifiedOn": 1 }).limit(1000).lean<CourseRecord[]>();
+  return courses.map((course) => ({
+    courseId: course._id,
+    universityId: course.universityId,
+    universityName: course.universityName,
+    courseName: course.name,
+    verifiedOn: course.tuition.verifiedOn.toISOString().slice(0, 10),
+    sourceUrl: course.tuition.sourceUrl,
+    active: course.active,
+  }));
+}
+
+// ─── Search (UNI-01) ───────────────────────────────────────────────────────
+
+const GRADING_KEYS = Object.keys(GRADING_SYSTEMS) as [GradingSystem, ...GradingSystem[]];
+const INTAKE_MONTH = { spring: 1, summer: 5, fall: 9 } as const;
+
+export const searchInput = z.object({
+  /** Fill anything left empty from the student's academic profile (SRD 4.6 step 2). */
+  useProfile: z.boolean().default(false),
+  countries: z.array(countryCode).max(20).default([]),
+  level: z.enum(LEVELS).nullable().default(null),
+  major: z.string().trim().max(120).default(""),
+  subjects: z.array(z.enum(SUBJECT_KEYS)).max(5).default([]),
+  grade: z
+    .object({ system: z.enum(GRADING_KEYS), score: z.number() })
+    .refine((grade) => grade.score >= GRADING_SYSTEMS[grade.system].min && grade.score <= GRADING_SYSTEMS[grade.system].max, { message: "That score is outside the grading scale", path: ["score"] })
+    .nullable()
+    .default(null),
+  budget: z
+    .object({ minMinor: z.number().int().min(0).max(1_000_000_000_00), maxMinor: z.number().int().min(0).max(1_000_000_000_00), currency: z.enum(BUDGET_CURRENCIES) })
+    .refine((budget) => budget.minMinor <= budget.maxMinor, { message: "The minimum can't be more than the maximum", path: ["minMinor"] })
+    .nullable()
+    .default(null),
+  ielts: z.number().min(0).max(9).multipleOf(0.5).nullable().default(null),
+  intakeMonth: z.number().int().min(1).max(12).nullable().default(null),
+});
+export type SearchInput = z.output<typeof searchInput>;
+
+export type AppliedCriteria = {
+  countries: string[];
+  level: Level;
+  subjects: SubjectKey[];
+  percent: number | null;
+  budget: SearchInput["budget"];
+  ielts: number | null;
+  intakeMonth: number | null;
+  fromProfile: string[];
+};
+
+async function criteriaFor(input: SearchInput, userId: string): Promise<AppliedCriteria> {
+  const fromProfile: string[] = [];
+  let { countries, level, budget, ielts, intakeMonth } = input;
+  let subjects = [...new Set([...input.subjects, ...subjectsFor(input.major)])];
+  let percent = input.grade ? toPercent(input.grade.score, input.grade.system) : null;
+  if (input.useProfile) {
+    const profile = await ProfileModel.findById(userId).lean();
+    const academic = profile?.academic;
+    if (academic) {
+      if (countries.length === 0 && academic.targetCountries.length > 0) {
+        countries = academic.targetCountries.map((country) => country.toUpperCase());
+        fromProfile.push("countries");
+      }
+      if (!level && academic.targetLevel) {
+        level = academic.targetLevel;
+        fromProfile.push("level");
+      }
+      if (subjects.length === 0 && !input.major && academic.majors.length > 0) {
+        subjects = [...new Set(academic.majors.flatMap(subjectsFor))];
+        fromProfile.push("subjects");
+      }
+      if (percent === null && academic.grade) {
+        percent = toPercent(academic.grade.score, academic.grade.system);
+        fromProfile.push("grade");
+      }
+      if (!budget && academic.budget) {
+        budget = { ...academic.budget };
+        fromProfile.push("budget");
+      }
+      if (intakeMonth === null && academic.intake) {
+        intakeMonth = INTAKE_MONTH[academic.intake.term];
+        fromProfile.push("intake");
+      }
+    }
+    if (ielts === null) {
+      const score = await TestScoreModel.findOne({ userId, exam: "IELTS", component: "overall" }).sort({ takenOn: -1, createdAt: -1 }).lean();
+      if (score) {
+        ielts = score.score;
+        fromProfile.push("ielts");
+      }
+    }
+  }
+  if (!level) throw new AppError("VALIDATION_FAILED", "Choose a study level.", [{ field: "level", code: "invalid_value", message: "Choose a study level." }]);
+  if (input.major && subjects.length === 0) {
+    throw new AppError("VALIDATION_FAILED", "We couldn't match that subject.", [{ field: "major", code: "invalid_value", message: "Try a broader word, like business, computing or engineering, or pick a subject." }]);
+  }
+  const allowed = (await getSettings())["uni.countries"];
+  const unknown = countries.filter((country) => !allowed.includes(country));
+  if (input.countries.some((country) => !allowed.includes(country))) {
+    throw new AppError("VALIDATION_FAILED", "Pick countries from the list.", [{ field: "countries", code: "invalid_value", message: "Pick countries from the list." }]);
+  }
+  // Profile countries outside the configured list are simply ignored.
+  countries = countries.filter((country) => !unknown.includes(country));
+  return { countries, level, subjects, percent, budget, ielts, intakeMonth, fromProfile };
+}
+
+async function ratesAndWeights(): Promise<{ rates: Rates; weights: { academic: number; budget: number; ranking: number; intake: number } }> {
+  const settings = await getSettings();
+  return {
+    rates: { PKR: 1, USD: settings["fx.pkrPerUsd"], GBP: settings["fx.pkrPerGbp"], EUR: settings["fx.pkrPerEur"], CAD: settings["fx.pkrPerCad"], AUD: settings["fx.pkrPerAud"] },
+    weights: { academic: settings["uni.weightAcademic"], budget: settings["uni.weightBudget"], ranking: settings["uni.weightRanking"], intake: settings["uni.weightIntake"] },
+  };
+}
+
+export async function runSearch(criteria: AppliedCriteria, now: Date): Promise<SearchResult[]> {
+  const filter: Record<string, unknown> = { active: true, level: criteria.level };
+  if (criteria.countries.length > 0) filter.country = op({ $in: criteria.countries });
+  if (criteria.subjects.length > 0) filter.subject = op({ $in: criteria.subjects });
+  const courses = await CourseModel.find(filter).limit(5000).lean<CourseRecord[]>();
+  const universities = await universitiesById(courses.map((course) => course.universityId));
+  const live = courses.filter((course) => universities.get(course.universityId)?.active);
+  const byId = new Map(live.map((course) => [course._id, course]));
+  const candidates: MatchCourse[] = live.map((course) => ({
+    id: course._id,
+    universityName: course.universityName,
+    country: course.country,
+    level: course.level,
+    subject: course.subject,
+    tuitionMinor: course.tuition.amountMinor,
+    currency: course.tuition.currency,
+    intakes: course.intakes,
+    minIelts: course.english?.ielts ?? null,
+    minPercent: course.academic?.minPercent ?? null,
+    bestRank: bestRanking(universities.get(course.universityId))?.rank ?? null,
+  }));
+  const { rates, weights } = await ratesAndWeights();
+  const matches = matchCourses(candidates, criteria, weights, rates, MAX_RESULTS);
+  return matches.flatMap((match) => {
+    const course = byId.get(match.id);
+    if (!course) return [];
+    const result: SearchResult = { ...toStudentCourse(course, universities.get(course.universityId), now), fit: match.fit, reasons: match.reasons, score: match.score };
+    return [result];
+  });
+}
+
+export const searchDefinition = {
+  name: "universities.search",
+  access: { kind: "authenticated" },
+  input: searchInput,
+  rateLimit: { limit: 120, windowMs: HOUR_MS },
+  handler: async (input, ctx) => {
+    const user = signedIn(ctx.user);
+    const criteria = await criteriaFor(input, user.id);
+    return { criteria, results: await runSearch(criteria, ctx.deps.clock.now()) };
+  },
+} satisfies GuardDefinition<typeof searchInput, { criteria: AppliedCriteria; results: SearchResult[] }>;
+
+// ─── AI explanation (UNI-05) ───────────────────────────────────────────────
+
+const explanationSchema = z.object({ summary: z.string().max(4000), universitiesMentioned: z.array(z.string().max(200)).max(60) });
+const explanationJsonSchema = {
+  type: "object",
+  properties: { summary: { type: "string" }, universitiesMentioned: { type: "array", items: { type: "string" } } },
+  required: ["summary", "universitiesMentioned"],
+  additionalProperties: false,
+};
+const EXPLAIN_TRIES = 3;
+export const EXPLANATION_FALLBACK = "We couldn't write a summary for these results just now. The labels and reasons next to each course explain each match.";
+
+/** The AI sees only these fields of the returned records: no student free text. */
+function explanationPayload(results: readonly SearchResult[]): string {
+  return JSON.stringify(
+    results.slice(0, 20).map((result) => ({
+      university: result.universityName,
+      course: result.courseName,
+      country: COUNTRY_NAMES[result.country] ?? result.country,
+      fit: FIT_LABELS[result.fit],
+      reasons: result.reasons,
+      yearlyTuition: `${(result.tuition.amountMinor / 100).toFixed(0)} ${result.tuition.currency}`,
+      feeCheckedOn: result.tuition.verifiedOn,
+      englishIelts: result.englishIelts,
+      intakes: result.intakes.map((month) => MONTHS[month - 1]),
+    })),
+  );
+}
+
+export const explainDefinition = {
+  name: "universities.explain",
+  access: { kind: "authenticated" },
+  input: searchInput,
+  rateLimit: { limit: 10, windowMs: HOUR_MS },
+  handler: async (input, ctx) => {
+    const user = signedIn(ctx.user);
+    const criteria = await criteriaFor(input, user.id);
+    const results = await runSearch(criteria, ctx.deps.clock.now());
+    if (results.length === 0) return { summary: "No courses matched these choices, so there's nothing to explain yet. Try widening the budget or adding countries.", grounded: true };
+    const allowed = [...new Set(results.slice(0, 20).map((result) => result.universityName))];
+    const ai = aiGatewayFor(ctx.deps);
+    for (let attempt = 1; attempt <= EXPLAIN_TRIES; attempt += 1) {
+      let reply: z.output<typeof explanationSchema>;
+      try {
+        reply = await ai.completeJson({
+          system: [
+            "You explain a shortlist of university courses to a student from Pakistan on a study-abroad platform.",
+            "Use ONLY the JSON records you are given. Never mention, suggest or compare any university, college or institution that is not in the records, even if asked.",
+            "Explain in plain English, in 120–220 words: which courses are Reach, Target or Safe and why, how the fees compare, and anything to check (fee dates, English scores, intakes).",
+            "Don't promise admission. Don't invent fees, rankings or requirements.",
+            "List in universitiesMentioned every university you name in the summary, spelled exactly as in the records.",
+          ].join("\n"),
+          user: explanationPayload(results),
+          schema: explanationSchema,
+          jsonSchema: explanationJsonSchema,
+          maxTokens: 700,
+          requestId: `uni-explain-${user.id}-${attempt}`,
+        });
+      } catch {
+        throw new AppError("DEPENDENCY_UNAVAILABLE", "The summary isn't available right now. Please try again later.");
+      }
+      if (isGrounded(reply.summary, reply.universitiesMentioned, allowed)) return { summary: reply.summary.trim(), grounded: true };
+      console.warn(JSON.stringify({ level: "warn", event: "uni.explanation_rejected", attempt }));
+    }
+    return { summary: EXPLANATION_FALLBACK, grounded: false };
+  },
+} satisfies GuardDefinition<typeof searchInput, { summary: string; grounded: boolean }>;
+
+// ─── Favourites (UNI-04) ───────────────────────────────────────────────────
+
+const courseIdInput = z.object({ courseId: z.uuid() });
+
+export const addFavouriteDefinition = {
+  name: "universities.favourite-add",
+  access: { kind: "authenticated" },
+  input: courseIdInput,
+  rateLimit: { limit: 200, windowMs: HOUR_MS },
+  handler: async (input, ctx) => {
+    const user = signedIn(ctx.user);
+    if (!STUDENT_ROLES.has(user.role)) throw new AppError("FORBIDDEN", "Only students save favourites.");
+    if (await FavouriteModel.exists({ userId: user.id, courseId: input.courseId })) return { ok: true as const };
+    if (!(await CourseModel.exists({ _id: input.courseId, active: true }))) throw new AppError("NOT_FOUND", "Course not found.");
+    if ((await FavouriteModel.countDocuments({ userId: user.id })) >= MAX_FAVOURITES) {
+      throw new AppError("BUSINESS_RULE_VIOLATION", `You can save up to ${MAX_FAVOURITES} courses. Remove one to add another.`);
+    }
+    try {
+      await FavouriteModel.create([{ userId: user.id, courseId: input.courseId, createdAt: ctx.deps.clock.now() }]);
+    } catch (error) {
+      // A double click saved it already (unique index).
+      if (!(error instanceof Error && "code" in error && error.code === 11000)) throw error;
+    }
+    return { ok: true as const };
+  },
+} satisfies GuardDefinition<typeof courseIdInput, { ok: true }>;
+
+export const removeFavouriteDefinition = {
+  name: "universities.favourite-remove",
+  access: { kind: "authenticated" },
+  input: courseIdInput,
+  handler: async (input, ctx) => {
+    const user = signedIn(ctx.user);
+    await FavouriteModel.deleteOne({ userId: user.id, courseId: input.courseId });
+    return { ok: true as const };
+  },
+} satisfies GuardDefinition<typeof courseIdInput, { ok: true }>;
+
+export async function favouriteIds(userId: string): Promise<string[]> {
+  return (await FavouriteModel.find({ userId }, { courseId: 1 }).sort({ createdAt: -1 }).lean()).map((favourite) => favourite.courseId);
+}
+
+/** A student's favourites; inactive courses are left out. */
+export async function listFavourites(userId: string, now: Date): Promise<StudentCourse[]> {
+  const ids = await favouriteIds(userId);
+  const courses = await coursesById(ids);
+  const universities = await universitiesById([...courses.values()].map((course) => course.universityId));
+  return ids.flatMap((id) => {
+    const course = courses.get(id);
+    return course?.active ? [toStudentCourse(course, universities.get(course.universityId), now)] : [];
+  });
+}
+
+// ─── Shortlists (UNI-04) ───────────────────────────────────────────────────
+
+/** Who may build a student's shortlist: staff with the permission, or a mentor assigned to them. */
+export async function canManageShortlist(user: SessionUser, studentId: string): Promise<boolean> {
+  if (user.permissions.has("shortlist:manage")) return true;
+  return user.role === "mentor" && (await isAssignedMentor(user.id, studentId));
+}
+
+export type ShortlistEntry<T> = { course: T; comment: string; addedAt: string };
+
+async function shortlistEntries<T>(studentId: string, shape: (course: CourseRecord, university: UniversityRecord | undefined) => T): Promise<ShortlistEntry<T>[]> {
+  const shortlist = await ShortlistModel.findById(studentId).lean<ShortlistRecord>();
+  if (!shortlist) return [];
+  const courses = await coursesById(shortlist.items.map((item) => item.courseId));
+  const universities = await universitiesById([...courses.values()].map((course) => course.universityId));
+  return shortlist.items.flatMap((item) => {
+    const course = courses.get(item.courseId);
+    return course ? [{ course: shape(course, universities.get(course.universityId)), comment: item.comment, addedAt: item.addedAt.toISOString() }] : [];
+  });
+}
+
+/** The student's own view (whitelisted fields only). */
+export function studentShortlist(studentId: string, now: Date): Promise<ShortlistEntry<StudentCourse>[]> {
+  return shortlistEntries(studentId, (course, university) => toStudentCourse(course, university, now));
+}
+
+/** A counsellor's view; the caller must have checked canManageShortlist. */
+export function staffShortlist(studentId: string, now: Date): Promise<ShortlistEntry<StaffCourse>[]> {
+  return shortlistEntries(studentId, (course, university) => toStaffCourse(course, university, now));
+}
+
+const shortlistItemInput = z.object({ studentId: z.string().trim().min(1).max(64), courseId: z.uuid(), comment: z.string().trim().max(1000).default("") });
+
+async function tellStudentAboutShortlist(studentId: string, deps: UniDeps): Promise<void> {
+  const count = (await ShortlistModel.findById(studentId, { items: 1 }).lean<Pick<ShortlistRecord, "items">>())?.items.length ?? 0;
+  const result = await notify(studentId, "uni.shortlist_updated", { count: String(count) }, deps);
+  await sendQueuedEmails(result.deliveryIds, deps);
+}
+
+export const saveShortlistItemDefinition = {
+  name: "universities.shortlist-save",
+  access: { kind: "authenticated" },
+  input: shortlistItemInput,
+  rateLimit: { limit: 300, windowMs: HOUR_MS },
+  handler: async (input, ctx) => {
+    const user = signedIn(ctx.user);
+    if (!(await canManageShortlist(user, input.studentId))) throw new AppError("FORBIDDEN", "You can't edit this student's shortlist.");
+    if (!(await CourseModel.exists({ _id: input.courseId }))) throw new AppError("NOT_FOUND", "Course not found.");
+    const now = ctx.deps.clock.now();
+    const updated = await ShortlistModel.updateOne(
+      { _id: input.studentId, "items.courseId": input.courseId },
+      { $set: { "items.$.comment": input.comment, updatedAt: now, updatedBy: user.id } },
+    );
+    if (updated.matchedCount === 0) {
+      const added = await ShortlistModel.updateOne(
+        { _id: input.studentId, [`items.${MAX_SHORTLIST - 1}`]: op({ $exists: false }), "items.courseId": op({ $ne: input.courseId }) },
+        { $push: { items: { courseId: input.courseId, comment: input.comment, addedBy: user.id, addedAt: now } }, $set: { updatedAt: now, updatedBy: user.id }, $setOnInsert: { createdAt: now } },
+        { upsert: true },
+      ).catch((error: unknown) => {
+        // Upsert hit an existing, full shortlist (duplicate _id).
+        if (error instanceof Error && "code" in error && error.code === 11000) return null;
+        throw error;
+      });
+      if (!added) throw new AppError("BUSINESS_RULE_VIOLATION", `A shortlist can hold up to ${MAX_SHORTLIST} courses.`);
+    }
+    await recordAudit({ actor: actorOf(user), action: "universities.shortlist_saved", targetType: "user", targetId: input.studentId, meta: ctx.meta, after: { courseId: input.courseId, comment: input.comment } });
+    const deps = ctx.deps;
+    ctx.defer(() => tellStudentAboutShortlist(input.studentId, deps));
+    return { ok: true as const };
+  },
+} satisfies GuardDefinition<typeof shortlistItemInput, { ok: true }>;
+
+const shortlistRemoveInput = z.object({ studentId: z.string().trim().min(1).max(64), courseId: z.uuid() });
+
+export const removeShortlistItemDefinition = {
+  name: "universities.shortlist-remove",
+  access: { kind: "authenticated" },
+  input: shortlistRemoveInput,
+  handler: async (input, ctx) => {
+    const user = signedIn(ctx.user);
+    if (!(await canManageShortlist(user, input.studentId))) throw new AppError("FORBIDDEN", "You can't edit this student's shortlist.");
+    await ShortlistModel.updateOne({ _id: input.studentId }, { $pull: { items: { courseId: input.courseId } }, $set: { updatedAt: ctx.deps.clock.now(), updatedBy: user.id } });
+    await recordAudit({ actor: actorOf(user), action: "universities.shortlist_removed", targetType: "user", targetId: input.studentId, meta: ctx.meta, before: { courseId: input.courseId } });
+    return { ok: true as const };
+  },
+} satisfies GuardDefinition<typeof shortlistRemoveInput, { ok: true }>;
+
+// ─── Export (UNI-04: generated on the server) ──────────────────────────────
+
+const exportInput = z.object({ studentId: z.string().trim().min(1).max(64).optional(), format: z.enum(["csv", "pdf"]).default("csv") });
+export type ShortlistFile = { filename: string; contentType: string; body: string | Uint8Array };
+
+function money(minor: number, currency: string): string {
+  return `${(minor / 100).toLocaleString("en-GB", { maximumFractionDigits: 2 })} ${currency}`;
+}
+
+export const exportShortlistDefinition = {
+  name: "universities.shortlist-export",
+  access: { kind: "authenticated" },
+  input: exportInput,
+  rateLimit: { limit: 30, windowMs: HOUR_MS },
+  handler: async (input, ctx) => {
+    const user = signedIn(ctx.user);
+    const studentId = input.studentId ?? user.id;
+    if (studentId !== user.id && !(await canManageShortlist(user, studentId))) throw new AppError("FORBIDDEN", "You can't export this shortlist.");
+    const now = ctx.deps.clock.now();
+    const entries = await studentShortlist(studentId, now);
+    await recordAudit({ actor: actorOf(user), action: "data.exported", targetType: "shortlist", targetId: studentId, meta: ctx.meta, after: { format: input.format, rows: entries.length } });
+    const day = now.toISOString().slice(0, 10);
+    if (input.format === "csv") {
+      const header = ["University", "Course", "Country", "Level", "Yearly tuition", "Currency", "Academic year", "Fee source", "Fee checked on", "Check current fee", "IELTS", "Intakes", "Deadline", "Course page", "Counsellor comment"];
+      const rows = entries.map(({ course, comment }) => [
+        course.universityName,
+        course.courseName,
+        COUNTRY_NAMES[course.country] ?? course.country,
+        LEVEL_LABELS[course.level],
+        (course.tuition.amountMinor / 100).toFixed(2),
+        course.tuition.currency,
+        course.tuition.academicYear,
+        course.tuition.sourceUrl,
+        course.tuition.verifiedOn,
+        course.checkCurrentFee ? "yes" : "no",
+        course.englishIelts ?? "",
+        course.intakes.map((month) => MONTHS[month - 1]).join(" "),
+        course.deadline ?? "",
+        course.courseUrl,
+        comment,
+      ]);
+      const csv = [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+      // A byte-order mark so Excel reads the file as UTF-8.
+      return { filename: `shortlist-${day}.csv`, contentType: "text/csv; charset=utf-8", body: `﻿${csv}` };
+    }
+    const lines: PdfLine[] = [{ text: "University shortlist", size: 18, bold: true }, { text: `Admission Architect · ${day}`, size: 10 }];
+    if (entries.length === 0) lines.push({ text: "No courses on the shortlist yet.", gapBefore: 12 });
+    for (const { course, comment } of entries) {
+      lines.push({ text: `${course.universityName}: ${course.courseName}`, bold: true, gapBefore: 14 });
+      lines.push({ text: `${COUNTRY_NAMES[course.country] ?? course.country} · ${LEVEL_LABELS[course.level]} · ${course.durationMonths} months` });
+      lines.push({ text: `Tuition ${money(course.tuition.amountMinor, course.tuition.currency)} a year (${course.tuition.academicYear}), checked ${course.tuition.verifiedOn}${course.checkCurrentFee ? " · check current fee" : ""}` });
+      lines.push({ text: `Fee source: ${course.tuition.sourceUrl}`, size: 9 });
+      if (course.englishIelts !== null) lines.push({ text: `IELTS ${course.englishIelts}` });
+      if (comment) lines.push({ text: `Counsellor: ${comment}` });
+    }
+    return { filename: `shortlist-${day}.pdf`, contentType: "application/pdf", body: createTextPdf(lines, "University shortlist") };
+  },
+} satisfies GuardDefinition<typeof exportInput, ShortlistFile>;
+

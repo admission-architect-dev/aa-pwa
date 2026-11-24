@@ -20,6 +20,7 @@ import "@/features/profiles/server/privacy.model";
 import "@/features/profiles/server/profile.model";
 import "@/features/service-requests/server/service.model";
 import "@/features/settings/server/setting.model";
+import "@/features/university-finder/server/university.model";
 import "@/features/speaking-ai/server/speaking.model";
 import "@/lib/audit/audit-entry.model";
 import "@/lib/auth/auth-indexes";

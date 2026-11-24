@@ -7,6 +7,7 @@ import { z } from "zod";
  * Adding a key: give it a group, a label, plain-language help and a schema.
  */
 export const SETTING_GROUPS = {
+  universities: "University finder",
   bookings: "Mentor sessions",
   payments: "Payments and refunds",
   limits: "Free and premium limits",
@@ -129,6 +130,16 @@ export const SETTINGS = {
     schema: z.string().trim().max(30).regex(/^[A-Za-z0-9-]*$/, "Use letters, numbers and dashes only"),
     default: "",
   }),
+  "uni.weightAcademic": define({ group: "universities", label: "Ranking weight: academic fit", help: "How much a student's grades decide the order of results.", unit: "%", schema: wholeNumber(0, 100), default: 40 }),
+  "uni.weightBudget": define({ group: "universities", label: "Ranking weight: budget fit", help: "How much staying within budget decides the order.", unit: "%", schema: wholeNumber(0, 100), default: 30 }),
+  "uni.weightRanking": define({ group: "universities", label: "Ranking weight: university ranking", help: "How much published rankings decide the order.", unit: "%", schema: wholeNumber(0, 100), default: 20 }),
+  "uni.weightIntake": define({ group: "universities", label: "Ranking weight: intake", help: "How much a matching intake decides the order.", unit: "%", schema: wholeNumber(0, 100), default: 10 }),
+  "fx.pkrPerUsd": define({ group: "universities", label: "Exchange rate: PKR per US dollar", help: "Used to compare budgets and fees in different currencies. Update it regularly.", unit: "PKR", schema: wholeNumber(1, 100_000), default: 280 }),
+  "fx.pkrPerGbp": define({ group: "universities", label: "Exchange rate: PKR per pound", help: "Used to compare budgets and fees in different currencies. Update it regularly.", unit: "PKR", schema: wholeNumber(1, 100_000), default: 355 }),
+  "fx.pkrPerEur": define({ group: "universities", label: "Exchange rate: PKR per euro", help: "Used to compare budgets and fees in different currencies. Update it regularly.", unit: "PKR", schema: wholeNumber(1, 100_000), default: 300 }),
+  "fx.pkrPerCad": define({ group: "universities", label: "Exchange rate: PKR per Canadian dollar", help: "Used to compare budgets and fees in different currencies. Update it regularly.", unit: "PKR", schema: wholeNumber(1, 100_000), default: 205 }),
+  "fx.pkrPerAud": define({ group: "universities", label: "Exchange rate: PKR per Australian dollar", help: "Used to compare budgets and fees in different currencies. Update it regularly.", unit: "PKR", schema: wholeNumber(1, 100_000), default: 185 }),
+  "uni.countries": define({ group: "universities", label: "Countries in the university finder", help: "Two-letter country codes students can pick, e.g. GB, US, CA.", schema: z.array(z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "Use two-letter codes")).min(1).max(60), default: ["GB", "US", "CA", "AU", "IE", "DE", "NZ", "MY", "TR", "AE"] }),
   "limits.speakingFreePerDay": define({
     group: "limits",
     label: "Free Speaking practice per day",

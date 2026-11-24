@@ -145,6 +145,16 @@ export const NOTIFICATION_TYPES = {
       href: "/documents",
     }),
   }),
+  "uni.shortlist_updated": type({
+    channels: ["in_app", "email"],
+    category: null,
+    fields: ["count"],
+    render: (d) => ({
+      title: "Your university shortlist was updated",
+      body: `Your counsellor updated your shortlist. It now has ${d.count} course${d.count === "1" ? "" : "s"}.`,
+      href: "/university-finder/shortlist",
+    }),
+  }),
   "service.updated": type({
     channels: ["in_app", "email"],
     category: null,

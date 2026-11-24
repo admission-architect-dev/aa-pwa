@@ -1,20 +1,34 @@
 import type { Metadata } from "next";
-import { EmptyState } from "@/components/feedback/empty-state";
-import { PageHeader } from "@/components/layout/page-header";
+import Link from "next/link";
+import { Suspense } from "react";
 
-export const metadata: Metadata = {
-  title: "University finder",
-  description: "Search, filter and shortlist universities that fit you.",
-};
+import { PageHeader } from "@/components/layout/page-header";
+import { getSetting } from "@/features/settings/server/settings";
+import { FinderSearch } from "@/features/university-finder/components/finder-search";
+import { favouriteIds } from "@/features/university-finder/server/universities";
+import { requireUser } from "@/lib/auth/require";
+
+export const metadata: Metadata = { title: "University finder", description: "Search courses that fit your grades, budget and plans." };
+
+async function Finder() {
+  const user = await requireUser();
+  const [countries, saved] = await Promise.all([getSetting("uni.countries"), favouriteIds(user.id)]);
+  return <FinderSearch countries={countries} savedIds={saved} />;
+}
 
 export default function UniversityFinderPage() {
   return (
     <>
-      <PageHeader
-        title="University finder"
-        description="Search, filter and shortlist universities that fit you."
-      />
-      <EmptyState title="Coming soon" description="This page is planned but not built yet." />
+      <PageHeader title="University finder" description="Matches come from our checked course list. Each one says why it's a Reach, Target or Safe choice." />
+      <nav aria-label="Finder" className="mt-4 flex gap-4 text-sm">
+        <Link href="/university-finder/saved" className="font-semibold text-brand-strong underline">Saved courses</Link>
+        <Link href="/university-finder/shortlist" className="font-semibold text-brand-strong underline">My shortlist</Link>
+      </nav>
+      <div className="mt-6">
+        <Suspense fallback={<p className="text-ink-muted">Loading…</p>}>
+          <Finder />
+        </Suspense>
+      </div>
     </>
   );
 }

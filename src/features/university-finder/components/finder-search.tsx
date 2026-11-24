@@ -1,0 +1,257 @@
+"use client";
+
+import { type FormEvent, useState, useTransition } from "react";
+
+import { FormAlert } from "@/components/feedback/form-alert";
+import { ERROR_CLASS, inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
+import { Button } from "@/components/ui/button";
+import { fieldErrors } from "@/features/auth/components/field-errors";
+import { toMinor } from "@/features/payments/money";
+import { GRADING_SYSTEMS } from "@/features/profiles/constants/profile.constants";
+
+import { COUNTRY_NAMES, LEVEL_LABELS, LEVELS, MONTHS } from "../constants/university.constants";
+import { SUBJECT_KEYS, SUBJECTS } from "../matching";
+import { addFavourite, explainUniversityResults, removeFavourite, searchUniversities } from "../server/actions";
+import type { SearchResult } from "../server/universities";
+import { CourseCard } from "./course-card";
+
+type Criteria = Parameters<typeof searchUniversities>[0];
+
+function readCriteria(form: FormData): { criteria: Criteria; errors: Record<string, string> } {
+  const errors: Record<string, string> = {};
+  const text = (name: string) => String(form.get(name) ?? "").trim();
+  const level = text("level");
+  const gradeScore = text("gradeScore");
+  const budgetMin = text("budgetMin");
+  const budgetMax = text("budgetMax");
+  let budget: Criteria["budget"] = null;
+  if (budgetMin || budgetMax) {
+    const minMinor = budgetMin ? toMinor(budgetMin) : 0;
+    const maxMinor = toMinor(budgetMax);
+    if (minMinor === null) errors["budget.minMinor"] = "Enter an amount";
+    if (maxMinor === null) errors["budget.maxMinor"] = "Enter the most you can spend a year";
+    if (minMinor !== null && maxMinor !== null) budget = { minMinor, maxMinor, currency: text("budgetCurrency") as "PKR" };
+  }
+  const subject = text("subject");
+  return {
+    errors,
+    criteria: {
+      useProfile: form.get("useProfile") === "on",
+      countries: form.getAll("countries").map(String),
+      level: level ? (level as (typeof LEVELS)[number]) : null,
+      major: text("major"),
+      subjects: subject ? [subject as (typeof SUBJECT_KEYS)[number]] : [],
+      grade: gradeScore ? { system: text("gradeSystem") as "cgpa_4", score: Number(gradeScore) } : null,
+      budget,
+      ielts: text("ielts") ? Number(text("ielts")) : null,
+      intakeMonth: text("intakeMonth") ? Number(text("intakeMonth")) : null,
+    },
+  };
+}
+
+/** UNI-01 search form and results; UNI-04 favourites; UNI-05 optional summary. */
+export function FinderSearch({ countries, savedIds }: { countries: string[]; savedIds: string[] }) {
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [alert, setAlert] = useState<{ tone: "error" | "success"; text: string } | null>(null);
+  const [results, setResults] = useState<SearchResult[] | null>(null);
+  const [criteria, setCriteria] = useState<Criteria | null>(null);
+  const [filled, setFilled] = useState<string[]>([]);
+  const [summary, setSummary] = useState<string | null>(null);
+  const [saved, setSaved] = useState<Set<string>>(() => new Set(savedIds));
+  const [pending, startTransition] = useTransition();
+  const [explaining, startExplaining] = useTransition();
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const read = readCriteria(new FormData(event.currentTarget));
+    setErrors(read.errors);
+    setAlert(null);
+    setSummary(null);
+    if (Object.keys(read.errors).length > 0) return;
+    startTransition(async () => {
+      const result = await searchUniversities(read.criteria);
+      if (!result.ok) {
+        setErrors(fieldErrors(result.error));
+        setAlert({ tone: "error", text: result.error.details[0]?.message ?? result.error.message });
+        return;
+      }
+      setCriteria(read.criteria);
+      setResults(result.data.results);
+      setFilled(result.data.criteria.fromProfile);
+    });
+  }
+
+  function onExplain() {
+    if (!criteria) return;
+    startExplaining(async () => {
+      const result = await explainUniversityResults(criteria);
+      setSummary(result.ok ? result.data.summary : result.error.message);
+    });
+  }
+
+  function toggle(courseId: string) {
+    const isSaved = saved.has(courseId);
+    startTransition(async () => {
+      const result = isSaved ? await removeFavourite({ courseId }) : await addFavourite({ courseId });
+      if (!result.ok) {
+        setAlert({ tone: "error", text: result.error.message });
+        return;
+      }
+      setSaved((current) => {
+        const next = new Set(current);
+        if (isSaved) next.delete(courseId);
+        else next.add(courseId);
+        return next;
+      });
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-8">
+      <form onSubmit={onSubmit} noValidate className="grid gap-4 rounded-card border border-line bg-surface p-4 sm:grid-cols-2">
+        {alert ? (
+          <div className="sm:col-span-2">
+            <FormAlert tone={alert.tone}>{alert.text}</FormAlert>
+          </div>
+        ) : null}
+        <label className="flex items-center gap-2 text-sm sm:col-span-2">
+          <input type="checkbox" name="useProfile" defaultChecked />
+          Fill anything I leave empty from my profile
+        </label>
+        <fieldset className="sm:col-span-2">
+          <legend className="mb-2 text-sm font-semibold">Countries</legend>
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            {countries.map((code) => (
+              <label key={code} className="flex min-h-11 items-center gap-2 text-sm">
+                <input type="checkbox" name="countries" value={code} />
+                {COUNTRY_NAMES[code] ?? code}
+              </label>
+            ))}
+          </div>
+          {errors.countries ? <span className={ERROR_CLASS}>{errors.countries}</span> : null}
+        </fieldset>
+        <label className={LABEL_CLASS}>
+          Level
+          <select name="level" defaultValue="" className={inputClassName(Boolean(errors.level))}>
+            <option value="">From my profile</option>
+            {LEVELS.map((level) => (
+              <option key={level} value={level}>
+                {LEVEL_LABELS[level]}
+              </option>
+            ))}
+          </select>
+          {errors.level ? <span className={ERROR_CLASS}>{errors.level}</span> : null}
+        </label>
+        <label className={LABEL_CLASS}>
+          What do you want to study?
+          <input name="major" maxLength={120} placeholder="e.g. Data science, MBA" className={inputClassName(Boolean(errors.major))} />
+          {errors.major ? <span className={ERROR_CLASS}>{errors.major}</span> : null}
+        </label>
+        <label className={LABEL_CLASS}>
+          Or pick a subject <span className="font-normal text-ink-muted">(optional)</span>
+          <select name="subject" defaultValue="" className={inputClassName()}>
+            <option value="">Any</option>
+            {SUBJECT_KEYS.map((key) => (
+              <option key={key} value={key}>
+                {SUBJECTS[key].label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className={LABEL_CLASS}>
+            Grades
+            <select name="gradeSystem" defaultValue="cgpa_4" className={inputClassName()}>
+              {Object.entries(GRADING_SYSTEMS).map(([key, system]) => (
+                <option key={key} value={key}>
+                  {system.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={LABEL_CLASS}>
+            Score
+            <input name="gradeScore" inputMode="decimal" placeholder="3.2" className={inputClassName(Boolean(errors["grade.score"]))} />
+            {errors["grade.score"] ? <span className={ERROR_CLASS}>{errors["grade.score"]}</span> : null}
+          </label>
+        </div>
+        <div className="grid grid-cols-3 gap-2 sm:col-span-2">
+          <label className={LABEL_CLASS}>
+            Budget from
+            <input name="budgetMin" inputMode="decimal" placeholder="0" className={inputClassName(Boolean(errors["budget.minMinor"]))} />
+            {errors["budget.minMinor"] ? <span className={ERROR_CLASS}>{errors["budget.minMinor"]}</span> : null}
+          </label>
+          <label className={LABEL_CLASS}>
+            to (a year)
+            <input name="budgetMax" inputMode="decimal" placeholder="6,000,000" className={inputClassName(Boolean(errors["budget.maxMinor"]))} />
+            {errors["budget.maxMinor"] ? <span className={ERROR_CLASS}>{errors["budget.maxMinor"]}</span> : null}
+          </label>
+          <label className={LABEL_CLASS}>
+            Currency
+            <select name="budgetCurrency" defaultValue="PKR" className={inputClassName()}>
+              <option>PKR</option>
+              <option>USD</option>
+              <option>GBP</option>
+            </select>
+          </label>
+        </div>
+        <label className={LABEL_CLASS}>
+          IELTS overall <span className="font-normal text-ink-muted">(optional)</span>
+          <input name="ielts" inputMode="decimal" placeholder="6.5" className={inputClassName(Boolean(errors.ielts))} />
+          {errors.ielts ? <span className={ERROR_CLASS}>{errors.ielts}</span> : null}
+        </label>
+        <label className={LABEL_CLASS}>
+          Start month <span className="font-normal text-ink-muted">(optional)</span>
+          <select name="intakeMonth" defaultValue="" className={inputClassName()}>
+            <option value="">Any</option>
+            {MONTHS.map((month, index) => (
+              <option key={month} value={index + 1}>
+                {month}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="sm:col-span-2">
+          <Button type="submit" disabled={pending}>
+            {pending ? "Searching…" : "Find courses"}
+          </Button>
+        </div>
+      </form>
+
+      {results ? (
+        <section aria-labelledby="results-heading" className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="results-heading" className="text-lg font-semibold">
+              {results.length === 0 ? "No courses matched" : `${results.length} course${results.length === 1 ? "" : "s"} found`}
+            </h2>
+            {results.length > 0 ? (
+              <Button type="button" variant="secondary" onClick={onExplain} disabled={explaining}>
+                {explaining ? "Writing summary…" : "Explain these results"}
+              </Button>
+            ) : null}
+          </div>
+          {filled.length > 0 ? <p className="text-sm text-ink-muted">Filled from your profile: {filled.join(", ")}.</p> : null}
+          {summary ? (
+            <div aria-live="polite" className="rounded-card border border-line bg-brand-soft p-4 text-sm">
+              <p className="mb-1 font-semibold">Summary (AI, based only on these results)</p>
+              <p className="whitespace-pre-line">{summary}</p>
+            </div>
+          ) : null}
+          {results.length === 0 ? <p className="text-ink-muted">Try a bigger budget, more countries or a broader subject.</p> : null}
+          <ul className="flex flex-col gap-3">
+            {results.map((result) => (
+              <li key={result.courseId}>
+                <CourseCard course={result} fit={result.fit} reasons={result.reasons}>
+                  <Button type="button" variant="ghost" onClick={() => toggle(result.courseId)} disabled={pending} aria-pressed={saved.has(result.courseId)}>
+                    {saved.has(result.courseId) ? "Saved ✓" : "Save"}
+                  </Button>
+                </CourseCard>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-ink-muted">Fees come from each university&apos;s own website on the date shown. Always check the current fee before you apply.</p>
+        </section>
+      ) : null}
+    </div>
+  );
+}

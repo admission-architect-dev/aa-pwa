@@ -87,7 +87,7 @@ export const saveDocumentTypeDefinition = {
 // ─── Access (DOC-03, DOC-08) ───────────────────────────────────────────────
 
 /** A mentor counts as assigned when they've had a confirmed session with the student. */
-async function isAssignedMentor(mentorId: string, studentId: string): Promise<boolean> {
+export async function isAssignedMentor(mentorId: string, studentId: string): Promise<boolean> {
   return Boolean(await BookingModel.exists({ mentorId, studentId, status: op({ $in: ASSIGNED_STATUSES }) }));
 }
 
