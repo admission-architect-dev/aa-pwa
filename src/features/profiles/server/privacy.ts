@@ -6,6 +6,7 @@ import mongoose from "mongoose";
 import { z } from "zod";
 
 import { clearSessionCookies } from "@/features/auth/server/set-cookies";
+import { DocumentModel, DocumentVersionModel, StorageUsageModel } from "@/features/document-vault/server/document.model";
 import { ACTIVE_BOOKING_STATUSES } from "@/features/bookings/constants/booking.constants";
 import { BookingLockModel, BookingModel, BookingNoteModel, MentorProfileModel } from "@/features/bookings/server/booking.model";
 import { LeadActivityModel, LeadModel } from "@/features/leads/server/lead.model";
@@ -346,6 +347,9 @@ export async function eraseUser(userId: string): Promise<void> {
     ExamAttemptModel.deleteMany({ userId }),
     EssayGradeModel.deleteMany({ userId }),
     ExposureModel.deleteMany({ userId }),
+    DocumentModel.deleteMany({ ownerId: userId }),
+    DocumentVersionModel.deleteMany({ ownerId: userId }),
+    StorageUsageModel.deleteOne({ _id: userId }),
     GuardianLinkModel.deleteMany({ $or: [{ studentId: userId }, { guardianId: userId }] }),
     GuardianInviteModel.deleteMany({ studentId: userId }),
     db.collection<{ userId: string }>("sessions").deleteMany({ userId }),

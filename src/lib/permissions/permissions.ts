@@ -37,6 +37,8 @@ export const PERMISSIONS = [
   "mock:publish",
   "mock:grade",
   "mock:monitor",
+  // DOC: see and review every student document; edit the document catalogue.
+  "document:manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

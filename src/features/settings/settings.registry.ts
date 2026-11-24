@@ -129,6 +129,14 @@ export const SETTINGS = {
     schema: z.string().trim().max(30).regex(/^[A-Za-z0-9-]*$/, "Use letters, numbers and dashes only"),
     default: "",
   }),
+  "documents.quotaMb": define({
+    group: "limits",
+    label: "Document storage per student",
+    help: "Uploads beyond this are refused until older files are removed.",
+    unit: "MB",
+    schema: wholeNumber(10, 10_000),
+    default: 500,
+  }),
   "limits.speakingPerDay": define({
     group: "limits",
     label: "Speaking AI tests per day (premium)",
