@@ -5,6 +5,7 @@ import "server-only";
  * tests/integration/sync-indexes.test.ts fails if a new model isn't listed here.
  */
 import "@/features/auth/server/email-verification";
+import "@/features/bookings/server/booking.model";
 import "@/features/content/server/article.model";
 import "@/features/cost/server/cost-rate-table.model";
 import "@/features/knowledge-base/server/kb-chunk.model";

@@ -26,6 +26,11 @@ export const PERMISSIONS = [
   "payment:refund-unlimited",
   // PAY-01/04: products, prices and coupons (Super Admin: pricing is a business decision).
   "catalog:manage",
+  // BOOK: a mentor's own profile and availability; confirm/complete/notes on their sessions;
+  // staff manage session types, listed mentors and every booking.
+  "mentor:self",
+  "booking:confirm",
+  "booking:manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

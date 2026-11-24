@@ -6,6 +6,8 @@ import mongoose from "mongoose";
 import { z } from "zod";
 
 import { clearSessionCookies } from "@/features/auth/server/set-cookies";
+import { ACTIVE_BOOKING_STATUSES } from "@/features/bookings/constants/booking.constants";
+import { BookingLockModel, BookingModel, BookingNoteModel, MentorProfileModel } from "@/features/bookings/server/booking.model";
 import { LeadActivityModel, LeadModel } from "@/features/leads/server/lead.model";
 import { MockAttemptModel } from "@/features/mock-tests/server/mock.model";
 import { DeliveryModel, NotificationModel, NotificationPreferenceModel } from "@/features/notifications/server/notification.model";
@@ -47,6 +49,8 @@ const hashToken = (token: string) => createHash("sha256").update(token).digest("
 async function collectExport(userId: string): Promise<ZipEntry[]> {
   const user = await UserModel.findById(userId, { name: 1, email: 1, role: 1, status: 1, dateOfBirth: 1, countryCode: 1, termsVersion: 1, termsAcceptedAt: 1, createdAt: 1 }).lean();
   if (!user) return [];
+  const bookings = await BookingModel.find({ $or: [{ studentId: userId }, { bookedBy: userId }] }, { sessionName: 1, startAt: 1, endAt: 1, status: 1, rating: 1, ratingComment: 1 }).lean();
+  const sharedNotes = await BookingNoteModel.find({ bookingId: op({ $in: bookings.map((booking) => booking._id) }), private: false }, { _id: 0, bookingId: 1, version: 1, body: 1, actionItems: 1, updatedAt: 1 }).lean();
   const [orders, invoices, entitlements] = await Promise.all([
     OrderModel.find({ $or: [{ payerId: userId }, { beneficiaryId: userId }] }, { _id: 0, productName: 1, status: 1, currency: 1, totalMinor: 1, refundedMinor: 1, couponCode: 1, paidAt: 1, createdAt: 1 }).lean(),
     InvoiceModel.find({ buyerId: userId }, { _id: 0, number: 1, kind: 1, currency: 1, lines: 1, totalMinor: 1, issuedAt: 1 }).lean(),
@@ -73,6 +77,8 @@ async function collectExport(userId: string): Promise<ZipEntry[]> {
     json("orders.json", orders),
     json("invoices.json", invoices),
     json("access.json", entitlements),
+    json("bookings.json", bookings.map((booking) => ({ ...booking, _id: undefined }))),
+    json("session-notes.json", sharedNotes),
   ];
   const extension: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
   let index = 0;
@@ -338,6 +344,18 @@ export async function eraseUser(userId: string): Promise<void> {
     db.collection<{ userId: string }>("accounts").deleteMany({ userId }),
     db.collection<{ _id: string }>("mfaFactors").deleteOne({ _id: userId }),
   ]);
+  // Bookings stay as anonymous history for the mentor's records; future ones are cancelled and
+  // their time freed; notes about the person, ratings and their mentor profile are removed.
+  const bookings = await BookingModel.find({ $or: [{ studentId: userId }, { mentorId: userId }] }, { _id: 1 }).lean();
+  const bookingIds = bookings.map((booking) => booking._id);
+  await BookingModel.updateMany(
+    { _id: op({ $in: bookingIds }), status: op({ $in: [...ACTIVE_BOOKING_STATUSES] }) },
+    { $set: { status: "cancelled", cancelledBy: "system", cancelledAt: new Date(), meetingUrl: null } },
+  );
+  await BookingLockModel.deleteMany({ bookingId: op({ $in: bookingIds }) });
+  await BookingNoteModel.deleteMany({ bookingId: op({ $in: bookingIds }) });
+  await BookingModel.updateMany({ studentId: userId }, { $set: { ratingComment: null } });
+  await MentorProfileModel.deleteOne({ _id: userId });
   if (user) {
     const leads = await LeadModel.find({ $or: [{ userId }, { email: user.email }] }, { _id: 1 }).lean();
     const leadIds = leads.map((lead) => lead._id);

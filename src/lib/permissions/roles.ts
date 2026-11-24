@@ -22,7 +22,7 @@ export const MFA_REQUIRED_ROLES: ReadonlySet<Role> = new Set<Role>(["admin", "su
 const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   student: [],
   parent: [],
-  mentor: ["lead:read", "lead:update"],
+  mentor: ["lead:read", "lead:update", "mentor:self", "booking:confirm"],
   partner: [],
   content_editor: ["content:manage"],
   admin: [
@@ -36,6 +36,8 @@ const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     "account:manage",
     "payment:read",
     "payment:refund",
+    "booking:confirm",
+    "booking:manage",
   ],
   super_admin: [
     "lead:read",
@@ -53,6 +55,8 @@ const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     "payment:refund",
     "payment:refund-unlimited",
     "catalog:manage",
+    "booking:confirm",
+    "booking:manage",
   ],
 };
 
