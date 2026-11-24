@@ -17,8 +17,12 @@ type Turn = { id: number; question: string; reply: AssistantReply };
 const subscribeNever = () => () => undefined;
 const COUNTER_FROM = MAX_MESSAGE_CHARS - 200;
 
-/** The conversation lives only in this component: nothing is saved (decision 6). */
-export function AssistantChat({ signedIn, topic }: { signedIn: boolean; topic?: string | null }) {
+/**
+ * Public page: the conversation lives only in this component and nothing is
+ * saved (decision 6). Signed-in assistant page (`saveHistory`): each turn is
+ * saved to the student's history (KB-06) and they can hand it to a counsellor (KB-07).
+ */
+export function AssistantChat({ signedIn, topic, saveHistory = false, retentionMonths = 12 }: { signedIn: boolean; topic?: string | null; saveHistory?: boolean; retentionMonths?: number }) {
   const interactive = useSyncExternalStore(subscribeNever, () => true, () => false);
   const [draft, setDraft] = useState(topic ? `Tell me about ${topic}` : "");
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -28,6 +32,7 @@ export function AssistantChat({ signedIn, topic }: { signedIn: boolean; topic?: 
   const [needsCheck, setNeedsCheck] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [checkRound, setCheckRound] = useState(0);
+  const [conversationId, setConversationId] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const end = useRef<HTMLDivElement>(null);
   const onToken = useCallback((value: string | null) => setToken(value), []);
@@ -46,10 +51,11 @@ export function AssistantChat({ signedIn, topic }: { signedIn: boolean; topic?: 
     setDraft("");
     startTransition(async () => {
       try {
-        const result = await askAssistant({ message: question, earlierQuestions, ...(token ? { turnstileToken: token } : {}) });
+        const result = await askAssistant({ message: question, earlierQuestions, ...(token ? { turnstileToken: token } : {}), ...(saveHistory ? { save: true, ...(conversationId ? { conversationId } : {}) } : {}) });
         if (result.ok) {
           const reply: AssistantReply = { status: result.data.status, answer: result.data.answer, citations: result.data.citations };
           setTurns((current) => [...current, { id: current.length, question, reply }]);
+          if (result.data.conversationId) setConversationId(result.data.conversationId);
           setNeedsCheck(false);
           setToken(null);
           return;
@@ -120,6 +126,14 @@ export function AssistantChat({ signedIn, topic }: { signedIn: boolean; topic?: 
         <div ref={end} />
       </div>
 
+      {saveHistory && conversationId ? (
+        <p className="text-sm">
+          Need a person?{" "}
+          <Link href={`/ai-assistant/tickets/new?conversation=${conversationId}`} className="font-semibold text-brand-strong underline">
+            Ask a counsellor about this chat
+          </Link>
+        </p>
+      ) : null}
       {limit ? <AssistantLimitNotice message={limit} signedIn={signedIn} /> : null}
       {error ? <FormAlert tone="error">{error}</FormAlert> : null}
 
@@ -151,7 +165,19 @@ export function AssistantChat({ signedIn, topic }: { signedIn: boolean; topic?: 
           </div>
         </form>
       )}
-      <p className="text-sm text-ink-muted">Answers come from our published guides and can be wrong, so check important details with a counsellor. Your question is sent to our AI provider, so please don&apos;t include personal details. We don&apos;t save chats, and leaving this page clears them.</p>
+      <p className="text-sm text-ink-muted">Answers come from our published guides and can be wrong, so check important details with a counsellor. Your question is sent to our AI provider, so please don&apos;t include personal details.{" "}
+        {saveHistory ? (
+          <>
+            Your chats are saved, encrypted, to your{" "}
+            <Link href="/ai-assistant/history" className="underline">
+              history
+            </Link>{" "}
+            and deleted after {retentionMonths} months. You can delete them sooner, and nobody else sees them unless you share one.
+          </>
+        ) : (
+          "We don't save chats, and leaving this page clears them."
+        )}
+      </p>
     </div>
   );
 }

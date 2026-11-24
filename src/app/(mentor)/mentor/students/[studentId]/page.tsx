@@ -26,6 +26,10 @@ async function Content({ params }: { params: Promise<{ studentId: string }> }) {
         <Link href={`/mentor/students/${studentId}/career-test`} className="font-semibold text-brand-strong underline">
           Career test
         </Link>
+        {" · "}
+        <Link href={`/mentor/students/${studentId}/chats`} className="font-semibold text-brand-strong underline">
+          Shared chats
+        </Link>
       </p>
       <StaffDocuments user={user} studentId={studentId} />
     </>
