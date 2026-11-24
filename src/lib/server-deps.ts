@@ -2,6 +2,7 @@ import "server-only";
 
 import { type AppEnvConfig, getEnv } from "@/config/env";
 import type { AiGateway } from "@/lib/ai/gateway";
+import type { SpeechService } from "@/lib/ai/speech";
 import { connectDb } from "@/lib/db/connect";
 import { type EmailSender, emailSenderFor } from "@/lib/email/send-email";
 import { type Clock, systemClock } from "@/lib/time/clock";
@@ -17,6 +18,8 @@ export type ServerDeps = {
   email: EmailSender;
   /** Only tests set this. Features call aiGatewayFor(deps). */
   ai?: AiGateway;
+  /** Only tests set this. Features call speechFor(deps). */
+  speech?: SpeechService;
 };
 
 let cached: ServerDeps | null = null;

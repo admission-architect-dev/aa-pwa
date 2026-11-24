@@ -68,6 +68,7 @@ export const STUDIO_NAV: readonly NavItem[] = [
   { href: "/studio/new", label: "New article" },
   { href: "/studio/questions", label: "Questions" },
   { href: "/studio/passages", label: "Passages and audio" },
+  { href: "/studio/speaking-prompts", label: "Speaking prompts" },
   { href: "/studio/settings", label: "Settings" },
 ];
 
