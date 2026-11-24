@@ -13,6 +13,13 @@ export const PUBLIC_NAV: readonly NavItem[] = [
   { href: "/contact", label: "Contact" },
 ];
 
+/** Footer-only links (SRD 5.4: the policies must be easy to find from every public page). */
+export const LEGAL_NAV: readonly NavItem[] = [
+  { href: "/terms", label: "Terms of Use" },
+  { href: "/privacy", label: "Privacy Policy" },
+  { href: "/privacy#cookies", label: "Cookies" },
+];
+
 export const PORTAL_NAV: readonly NavItem[] = [
   { href: "/dashboard", label: "Dashboard" },
   { href: "/command-center", label: "Command center" },

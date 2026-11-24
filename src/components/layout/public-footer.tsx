@@ -1,7 +1,8 @@
 import Link from "next/link";
 
+import { LEGAL_LOCATION, LEGAL_NAME } from "@/config/legal";
 import { SITE_CONFIG } from "@/config/site";
-import { PUBLIC_NAV } from "@/constants/navigation";
+import { LEGAL_NAV, PUBLIC_NAV } from "@/constants/navigation";
 
 export function PublicFooter() {
   return (
@@ -22,6 +23,24 @@ export function PublicFooter() {
             ))}
           </ul>
         </nav>
+      </div>
+      <div className="border-t border-line">
+        <div className="mx-auto flex max-w-content flex-col gap-3 px-4 py-5 text-sm text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p>
+            {LEGAL_NAME}, {LEGAL_LOCATION}
+          </p>
+          <nav aria-label="Legal">
+            <ul className="flex flex-wrap gap-x-5 gap-y-2">
+              {LEGAL_NAV.map((item) => (
+                <li key={item.href}>
+                  <Link href={item.href} className="text-ink-muted hover:text-ink">
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </div>
       </div>
     </footer>
   );
