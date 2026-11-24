@@ -11,6 +11,8 @@ import "@/features/knowledge-base/server/kb-chunk.model";
 import "@/features/leads/server/lead-assignment";
 import "@/features/leads/server/lead.model";
 import "@/features/mock-tests/server/mock.model";
+import "@/features/notifications/server/notification.model";
+import "@/features/settings/server/setting.model";
 import "@/lib/audit/audit-entry.model";
 import "@/lib/auth/auth-indexes";
 import "@/lib/auth/guardian.model";

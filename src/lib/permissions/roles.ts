@@ -25,8 +25,18 @@ const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   mentor: ["lead:read", "lead:update"],
   partner: [],
   content_editor: ["content:manage"],
-  admin: ["lead:read", "lead:update", "content:manage", "user:read", "audit:read"],
-  super_admin: ["lead:read", "lead:update", "content:manage", "cost-rates:manage", "user:read", "audit:read", "role:assign"],
+  admin: ["lead:read", "lead:update", "content:manage", "user:read", "audit:read", "notification:monitor"],
+  super_admin: [
+    "lead:read",
+    "lead:update",
+    "content:manage",
+    "cost-rates:manage",
+    "user:read",
+    "audit:read",
+    "role:assign",
+    "settings:manage",
+    "notification:monitor",
+  ],
 };
 
 export function permissionsFor(role: Role): ReadonlySet<Permission> {
