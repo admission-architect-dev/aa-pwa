@@ -1,0 +1,185 @@
+import { z } from "zod";
+
+/**
+ * SRD section 7 business rules as configuration (golden rule: [TBC] values are
+ * settings, never hard-coded). Defaults are the SRD's proposals; a Super Admin
+ * can change them in Admin → Settings. Features read them with getSetting().
+ * Adding a key: give it a group, a label, plain-language help and a schema.
+ */
+export const SETTING_GROUPS = {
+  bookings: "Mentor sessions",
+  payments: "Payments and refunds",
+  limits: "Free and premium limits",
+  internships: "Internships",
+  privacy: "Data retention",
+  lab: "Live lab",
+} as const;
+
+export type SettingGroup = keyof typeof SETTING_GROUPS;
+
+const wholeNumber = (min: number, max: number) => z.coerce.number().int().min(min).max(max);
+
+export const BILLING_CURRENCIES = ["PKR", "USD", "GBP"] as const;
+
+type Definition<TSchema extends z.ZodType> = {
+  group: SettingGroup;
+  label: string;
+  help: string;
+  /** Shown after the value, e.g. "hours". */
+  unit?: string;
+  schema: TSchema;
+  default: z.output<TSchema>;
+};
+
+function define<TSchema extends z.ZodType>(definition: Definition<TSchema>): Definition<TSchema> {
+  return definition;
+}
+
+export const SETTINGS = {
+  "booking.freeCancelHours": define({
+    group: "bookings",
+    label: "Free cancel or reschedule window",
+    help: "Students can cancel or move a session for free up to this long before it starts.",
+    unit: "hours",
+    schema: wholeNumber(0, 168),
+    default: 24,
+  }),
+  "booking.maxReschedules": define({
+    group: "bookings",
+    label: "Reschedules per booking",
+    help: "How many times one booking can be moved.",
+    schema: wholeNumber(0, 10),
+    default: 2,
+  }),
+  "booking.noShowMinutes": define({
+    group: "bookings",
+    label: "Student no-show after",
+    help: "A student this late counts as a no-show and the session is used.",
+    unit: "minutes",
+    schema: wholeNumber(5, 60),
+    default: 15,
+  }),
+  "booking.holdMinutes": define({
+    group: "bookings",
+    label: "Slot hold during payment",
+    help: "How long a slot stays reserved while the student pays.",
+    unit: "minutes",
+    schema: wholeNumber(5, 60),
+    default: 10,
+  }),
+  "booking.creditValidityMonths": define({
+    group: "bookings",
+    label: "Package session credits expire after",
+    help: "Session credits from a package can be used for this long after purchase.",
+    unit: "months",
+    schema: wholeNumber(1, 36),
+    default: 6,
+  }),
+  "payments.currencies": define({
+    group: "payments",
+    label: "Billing currencies",
+    help: "Currencies students can pay in.",
+    schema: z.array(z.enum(BILLING_CURRENCIES)).min(1).max(BILLING_CURRENCIES.length),
+    default: ["PKR", "USD"],
+  }),
+  "payments.digitalRefundDays": define({
+    group: "payments",
+    label: "Refund window for mock tests and AI premium",
+    help: "Digital purchases can be refunded within this many days if less than one full mock was used.",
+    unit: "days",
+    schema: wholeNumber(0, 60),
+    default: 7,
+  }),
+  "payments.adminRefundLimitPkr": define({
+    group: "payments",
+    label: "Admin refund limit",
+    help: "Refunds above this amount (or its equivalent) need a Super Admin to approve.",
+    unit: "PKR",
+    schema: wholeNumber(0, 10_000_000),
+    default: 25_000,
+  }),
+  "limits.speakingPerDay": define({
+    group: "limits",
+    label: "Speaking AI tests per day (premium)",
+    help: "How many Speaking AI tests a premium student can take each day.",
+    schema: wholeNumber(0, 50),
+    default: 3,
+  }),
+  "internships.offerHours": define({
+    group: "internships",
+    label: "Offer acceptance window",
+    help: "Students must accept an internship offer within this time.",
+    unit: "hours",
+    schema: wholeNumber(1, 720),
+    default: 72,
+  }),
+  "internships.attendancePercent": define({
+    group: "internships",
+    label: "Attendance needed to complete",
+    help: "Minimum attendance for a certificate (all required tasks must also be accepted).",
+    unit: "%",
+    schema: wholeNumber(0, 100),
+    default: 80,
+  }),
+  "internships.maxRevisions": define({
+    group: "internships",
+    label: "Revisions per task",
+    help: "How many times a student can resubmit a task after changes are requested.",
+    schema: wholeNumber(0, 10),
+    default: 2,
+  }),
+  "privacy.speakingAudioDays": define({
+    group: "privacy",
+    label: "Keep speaking recordings for",
+    help: "Recordings are deleted after this; transcripts and scores stay.",
+    unit: "days",
+    schema: wholeNumber(1, 365),
+    default: 90,
+  }),
+  "privacy.guestChatDays": define({
+    group: "privacy",
+    label: "Keep guest assistant chats for",
+    help: "Chats from people who aren't signed in.",
+    unit: "days",
+    schema: wholeNumber(1, 365),
+    default: 30,
+  }),
+  "privacy.userChatMonths": define({
+    group: "privacy",
+    label: "Keep signed-in assistant chats for",
+    unit: "months",
+    help: "Students can also delete their own history at any time.",
+    schema: wholeNumber(1, 36),
+    default: 12,
+  }),
+  "lab.attendancePercent": define({
+    group: "lab",
+    label: "Live session attendance threshold",
+    help: "Share of a live session a student must be present for it to count.",
+    unit: "%",
+    schema: wholeNumber(0, 100),
+    default: 70,
+  }),
+  "lab.runIntervalSeconds": define({
+    group: "lab",
+    label: "Seconds between code runs",
+    help: "Each student can run code at most once in this many seconds.",
+    unit: "seconds",
+    schema: wholeNumber(1, 60),
+    default: 3,
+  }),
+} as const;
+
+export type SettingKey = keyof typeof SETTINGS;
+export type SettingValue<K extends SettingKey> = z.output<(typeof SETTINGS)[K]["schema"]>;
+export type SettingValues = { [K in SettingKey]: SettingValue<K> };
+
+export const SETTING_KEYS = Object.keys(SETTINGS) as SettingKey[];
+
+export function isSettingKey(value: string): value is SettingKey {
+  return Object.hasOwn(SETTINGS, value);
+}
+
+export function defaultSettings(): SettingValues {
+  return Object.fromEntries(SETTING_KEYS.map((key) => [key, SETTINGS[key].default])) as SettingValues;
+}

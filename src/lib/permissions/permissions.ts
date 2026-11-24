@@ -12,6 +12,10 @@ export const PERMISSIONS = [
   "user:read",
   "audit:read",
   "role:assign",
+  // SRD 7: business rules (Super Admin).
+  "settings:manage",
+  // NOTIF-03: see and retry failed deliveries.
+  "notification:monitor",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
