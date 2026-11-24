@@ -27,6 +27,8 @@ export type RevokeReason =
   | "idle"
   | "country_change"
   | "role_change"
+  // AUTH-10: the person asked for their account to be deleted.
+  | "account_deleted"
   // RBAC-04: a password-only Admin session not verified in time, or after too many wrong codes.
   | "mfa_timeout"
   | "mfa_failed";
