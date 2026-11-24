@@ -87,7 +87,7 @@ export function SettingForm({ settingKey, value, isDefault }: Props) {
         <div className="flex items-center gap-2">
           <input
             id={id}
-            inputMode="numeric"
+            inputMode={typeof definition.default === "string" ? "text" : "numeric"}
             value={text}
             onChange={(event) => setText(event.target.value)}
             aria-describedby={`${id}-help`}

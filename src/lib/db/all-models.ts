@@ -12,6 +12,7 @@ import "@/features/leads/server/lead-assignment";
 import "@/features/leads/server/lead.model";
 import "@/features/mock-tests/server/mock.model";
 import "@/features/notifications/server/notification.model";
+import "@/features/payments/server/payment.model";
 import "@/features/profiles/server/privacy.model";
 import "@/features/profiles/server/profile.model";
 import "@/features/settings/server/setting.model";
