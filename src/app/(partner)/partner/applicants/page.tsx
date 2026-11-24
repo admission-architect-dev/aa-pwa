@@ -1,20 +1,6 @@
-import type { Metadata } from "next";
-import { EmptyState } from "@/components/feedback/empty-state";
-import { PageHeader } from "@/components/layout/page-header";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Applicants",
-  description: "Students who applied to your programmes.",
-};
-
+/** Applicants are managed inside each programme. */
 export default function PartnerApplicantsPage() {
-  return (
-    <>
-      <PageHeader
-        title="Applicants"
-        description="Students who applied to your programmes."
-      />
-      <EmptyState title="Coming soon" description="This page is planned but not built yet." />
-    </>
-  );
+  redirect("/partner/programmes");
 }

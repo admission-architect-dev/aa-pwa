@@ -47,6 +47,7 @@ const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     "university:manage",
     "shortlist:manage",
     "application:manage",
+    "internship:manage",
   ],
   super_admin: [
     "lead:read",
@@ -75,6 +76,8 @@ const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     "university:manage",
     "shortlist:manage",
     "application:manage",
+    "internship:manage",
+    "certificate:revoke",
   ],
 };
 
