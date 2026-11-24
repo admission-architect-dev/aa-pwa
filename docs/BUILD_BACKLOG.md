@@ -6,16 +6,16 @@ Rules that still apply: the shared access check on every action and route, zod a
 
 | # | Module | SRD | Status |
 |---|---|---|---|
-| 1 | Business settings and in-app notifications | 7, NOTIF | todo |
-| 2 | Profiles, academic profile, test scores, data export, account deletion | PROF, AUTH-10 | todo |
-| 3 | Payments, orders, coupons, refunds, invoices and entitlements (sandbox gateway) | PAY | todo |
-| 4 | Mentor availability and bookings | BOOK | todo |
-| 5 | Full mock test engine (Reading, Listening, Writing AI grading) | MOCK | todo |
-| 6 | Document vault (GridFS storage, scan status) | DOC | todo |
-| 7 | IELTS Speaking AI | SPEAK | todo |
-| 8 | Service requests and quotes | SVC | todo |
-| 9 | Admin console, users, reports, audit viewer | ADM, AUD | todo |
-| 10 | University finder and shortlists | UNI | todo |
+| 1 | Business settings and in-app notifications | 7, NOTIF | done (PR #21) |
+| 2 | Profiles, academic profile, test scores, data export, account deletion | PROF, AUTH-10 | done (PR #22) |
+| 3 | Payments, orders, coupons, refunds, invoices and entitlements (sandbox gateway) | PAY | done (PR #23) |
+| 4 | Mentor availability and bookings | BOOK | done (PR #24) |
+| 5 | Full mock test engine (Reading, Listening, Writing AI grading) | MOCK | done (PR #25) |
+| 6 | Document vault (GridFS storage, scan status) | DOC | done (PR #26) |
+| 7 | IELTS Speaking AI | SPEAK | done (PR #27) |
+| 8 | Service requests and quotes | SVC | done (PR #28) |
+| 9 | Admin console, users, reports, audit viewer | ADM, AUD | done (PR #29) |
+| 10 | University finder and shortlists | UNI | done (this PR) |
 | 11 | Application tracker | APP | todo |
 | 12 | Virtual internships and certificates | VINT | todo |
 | 13 | Psychometric career test | PSY | todo |

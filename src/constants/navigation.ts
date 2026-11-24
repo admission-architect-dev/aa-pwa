@@ -42,7 +42,7 @@ export const ADMIN_NAV: readonly NavItem[] = [
   { href: "/admin/users", label: "Users" },
   { href: "/admin/leads", label: "Leads" },
   { href: "/admin/universities", label: "Universities" },
-  { href: "/admin/courses", label: "Courses" },
+  { href: "/admin/courses", label: "Fees to re-check" },
   { href: "/admin/question-bank", label: "Question bank" },
   { href: "/admin/knowledge-base", label: "Knowledge base" },
   { href: "/admin/content", label: "Content" },
@@ -70,6 +70,7 @@ export const STUDIO_NAV: readonly NavItem[] = [
   { href: "/studio/questions", label: "Questions" },
   { href: "/studio/passages", label: "Passages and audio" },
   { href: "/studio/speaking-prompts", label: "Speaking prompts" },
+  { href: "/studio/universities", label: "Universities" },
   { href: "/studio/settings", label: "Settings" },
 ];
 

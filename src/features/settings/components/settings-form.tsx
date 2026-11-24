@@ -15,12 +15,13 @@ type Props = {
   isDefault: boolean;
 };
 
-/** One business setting: a number, or the list of billing currencies. */
+/** One business setting: a number, a text value, a comma-separated list, or the billing currencies. */
 export function SettingForm({ settingKey, value, isDefault }: Props) {
   const router = useRouter();
   const definition = SETTINGS[settingKey];
   const isCurrencyList = settingKey === "payments.currencies";
-  const [text, setText] = useState(isCurrencyList ? "" : String(value));
+  const isTextList = !isCurrencyList && Array.isArray(definition.default);
+  const [text, setText] = useState(isCurrencyList ? "" : Array.isArray(value) ? value.join(", ") : String(value));
   const [currencies, setCurrencies] = useState<string[]>(Array.isArray(value) ? value.map(String) : []);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -30,7 +31,7 @@ export function SettingForm({ settingKey, value, isDefault }: Props) {
     event.preventDefault();
     setMessage(null);
     startTransition(async () => {
-      const result = await updateSetting({ key: settingKey, value: isCurrencyList ? currencies : text });
+      const result = await updateSetting({ key: settingKey, value: isCurrencyList ? currencies : isTextList ? text.split(",").map((item) => item.trim()).filter(Boolean) : text });
       if (!result.ok) {
         setMessage({ tone: "error", text: result.error.details[0]?.message ?? result.error.message });
         return;
@@ -49,7 +50,8 @@ export function SettingForm({ settingKey, value, isDefault }: Props) {
         return;
       }
       const fallback = SETTINGS[settingKey].default;
-      if (Array.isArray(fallback)) setCurrencies([...fallback]);
+      if (isCurrencyList && Array.isArray(fallback)) setCurrencies([...fallback]);
+      else if (Array.isArray(fallback)) setText(fallback.join(", "));
       else setText(String(fallback));
       setMessage({ tone: "success", text: "Back to the default." });
       router.refresh();
@@ -87,11 +89,11 @@ export function SettingForm({ settingKey, value, isDefault }: Props) {
         <div className="flex items-center gap-2">
           <input
             id={id}
-            inputMode={typeof definition.default === "string" ? "text" : "numeric"}
+            inputMode={typeof definition.default === "number" ? "numeric" : "text"}
             value={text}
             onChange={(event) => setText(event.target.value)}
             aria-describedby={`${id}-help`}
-            className="min-h-11 w-32 rounded-lg border border-line-strong bg-surface px-3 text-base"
+            className={`min-h-11 ${isTextList ? "w-full" : "w-32"} rounded-lg border border-line-strong bg-surface px-3 text-base`}
           />
           {"unit" in definition && definition.unit ? <span className="text-sm text-ink-muted">{definition.unit}</span> : null}
         </div>

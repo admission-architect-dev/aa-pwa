@@ -41,6 +41,10 @@ export const PERMISSIONS = [
   "document:manage",
   // SVC: quote and run service requests; edit service types.
   "service:manage",
+  // UNI: edit universities, courses and fees (and see the stale-fee report); build any student's
+  // shortlist (an assigned mentor can build their own students' without this).
+  "university:manage",
+  "shortlist:manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+
+import { type MatchCourse, matchCourses, subjectsFor, toPercent } from "./matching";
+
+const rates = { PKR: 1, USD: 280, GBP: 355, EUR: 300, CAD: 205, AUD: 185 };
+const weights = { academic: 40, budget: 30, ranking: 20, intake: 10 };
+const course = (id: string, extra: Partial<MatchCourse> = {}): MatchCourse => ({
+  id,
+  universityName: `Uni ${id}`,
+  country: "GB",
+  level: "masters",
+  subject: "computer-science",
+  tuitionMinor: 20_000_00,
+  currency: "GBP",
+  intakes: [9],
+  minIelts: 6.5,
+  minPercent: 60,
+  bestRank: 150,
+  ...extra,
+});
+
+describe("UNI-01 matching", () => {
+  it("maps free-text majors to subjects", () => {
+    expect(subjectsFor("MS in Data Science")).toEqual(["computer-science"]);
+    expect(subjectsFor("BSc Computer Science and Physics")).toEqual(["computer-science", "science"]);
+    expect(subjectsFor("MBA")).toEqual(["business"]);
+    expect(subjectsFor("underwater basket weaving")).toEqual([]);
+  });
+
+  it("scales grades to a percentage", () => {
+    expect(toPercent(3.2, "cgpa_4")).toBe(80);
+    expect(toPercent(72, "percentage")).toBe(72);
+  });
+
+  it("filters on hard rules and labels Reach / Target / Safe with reasons", () => {
+    const courses = [
+      course("a", { minPercent: 85 }),
+      course("b", { minPercent: 70 }),
+      course("c", { minPercent: 60 }),
+      course("d", { country: "US" }),
+      course("e", { tuitionMinor: 60_000_00 }),
+      course("f", { minIelts: 7.5 }),
+      course("g", { level: "bachelors" }),
+      course("h", { subject: "law" }),
+    ];
+    const input = { countries: ["GB"], level: "masters" as const, subjects: ["computer-science" as const], percent: 75, budget: { minMinor: 0, maxMinor: 10_000_000_00, currency: "PKR" as const }, ielts: 7, intakeMonth: 9 };
+    const results = matchCourses(courses, input, weights, rates);
+    expect(results.map((result) => result.id).sort()).toEqual(["a", "b", "c"]);
+    expect(Object.fromEntries(results.map((result) => [result.id, result.fit]))).toEqual({ a: "reach", b: "target", c: "safe" });
+    expect(results.every((result) => result.reasons.length > 0)).toBe(true);
+  });
+
+  it("acceptance: the same data and input give the same order every run", () => {
+    const courses = Array.from({ length: 80 }, (_, index) => course(`c${String(index).padStart(3, "0")}`, { bestRank: (index % 7) * 50 + 10, minPercent: 50 + (index % 5) * 5 }));
+    const input = { countries: [], level: "masters" as const, subjects: [], percent: 70, budget: null, ielts: null, intakeMonth: null };
+    const first = matchCourses(courses, input, weights, rates).map((result) => result.id);
+    for (let run = 0; run < 5; run += 1) expect(matchCourses([...courses].reverse(), input, weights, rates).map((result) => result.id)).toEqual(first);
+    expect(first).toHaveLength(50);
+  });
+});
