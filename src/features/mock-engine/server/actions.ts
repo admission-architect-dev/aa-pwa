@@ -2,13 +2,14 @@
 
 import { defineAction } from "@/lib/access/define-action";
 
-import { finishSectionDefinition, recordIntegrityDefinition, saveAnswerDefinition, startAttemptDefinition } from "./attempts";
+import { finishSectionDefinition, recordIntegrityDefinition, saveAnswerDefinition, saveAnswersBatchDefinition, startAttemptDefinition } from "./attempts";
 import { createFormDefinition, createStimulusDefinition, saveQuestionDefinition, setFormStatusDefinition, setScaleDefinition, transitionQuestionDefinition } from "./authoring";
 import { reviewEssayDefinition } from "./grading";
 
 /** MOCK-01 to MOCK-14. Every action goes through the shared access check (RBAC-01). */
 export const startMockAttempt = defineAction(startAttemptDefinition);
 export const saveMockAnswer = defineAction(saveAnswerDefinition);
+export const saveMockAnswers = defineAction(saveAnswersBatchDefinition);
 export const finishMockSection = defineAction(finishSectionDefinition);
 export const recordMockIntegrity = defineAction(recordIntegrityDefinition);
 export const saveQuestion = defineAction(saveQuestionDefinition);

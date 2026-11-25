@@ -8,7 +8,7 @@ import { inputClassName } from "@/components/forms/field-styles";
 import { Button } from "@/components/ui/button";
 
 import type { CandidateView } from "../server/attempts";
-import { finishMockSection, recordMockIntegrity, saveMockAnswer, startMockAttempt } from "../server/actions";
+import { finishMockSection, recordMockIntegrity, saveMockAnswers, startMockAttempt } from "../server/actions";
 
 type Value = string | string[];
 type Current = NonNullable<CandidateView["current"]>;
@@ -43,6 +43,9 @@ function AudioOnce({ attemptId, stimulusId, title }: { attemptId: string; stimul
   return <audio src={url} controls autoPlay className="w-full" />;
 }
 
+/** MOCK-04: sequence numbers grow with time, so a later edit always wins (also across reloads). Only called from input events. */
+const nextSeq = () => Date.now();
+
 /**
  * The timed test (SRD 4.8). The server owns the deadline; this timer only
  * displays it. Answers save on change and every 15 seconds; failed saves are
@@ -52,7 +55,16 @@ export function TestRunner({ view }: { view: CandidateView & { current: Current 
   const router = useRouter();
   const current = view.current;
   const [answers, setAnswers] = useState<Record<string, Value>>(() => Object.fromEntries(Object.entries(current.answers).map(([id, answer]) => [id, answer.value])));
-  const pending = useRef(new Map<string, Value>());
+  const storageKey = `mock-pending:${view.attemptId}`;
+  const pending = useRef(new Map<string, { value: Value; seq: number }>());
+  const persist = useCallback(() => {
+    try {
+      if (pending.current.size === 0) window.localStorage.removeItem(storageKey);
+      else window.localStorage.setItem(storageKey, JSON.stringify([...pending.current.entries()]));
+    } catch {
+      // Private windows or full storage: the in-memory queue still retries.
+    }
+  }, [storageKey]);
   const [status, setStatus] = useState<"saved" | "saving" | "offline">("saved");
   const [error, setError] = useState<string | null>(null);
   const [finishing, startFinish] = useTransition();
@@ -63,24 +75,42 @@ export function TestRunner({ view }: { view: CandidateView & { current: Current 
   const flush = useCallback(async () => {
     if (pending.current.size === 0) return;
     setStatus("saving");
-    for (const [questionId, value] of [...pending.current.entries()]) {
-      try {
-        const result = await saveMockAnswer({ attemptId: view.attemptId, questionId, value, seq: Date.now() });
-        if (!result.ok) {
-          if (result.error.code === "SECTION_CLOSED") {
-            router.refresh();
-            return;
-          }
-          setError(result.error.message);
+    const batch = [...pending.current.entries()].slice(0, 100);
+    try {
+      const result = await saveMockAnswers({ attemptId: view.attemptId, answers: batch.map(([questionId, entry]) => ({ questionId, value: entry.value, seq: entry.seq })) });
+      if (!result.ok) {
+        if (result.error.code === "SECTION_CLOSED") {
+          pending.current.clear();
+          persist();
+          router.refresh();
+          return;
         }
-        if (pending.current.get(questionId) === value) pending.current.delete(questionId);
-      } catch {
-        setStatus("offline");
-        return;
+        setError(result.error.message);
       }
+      // Only drop what was sent and hasn't changed since.
+      for (const [questionId, entry] of batch) if (pending.current.get(questionId)?.seq === entry.seq) pending.current.delete(questionId);
+      persist();
+    } catch {
+      setStatus("offline");
+      return;
     }
     setStatus(pending.current.size === 0 ? "saved" : "saving");
-  }, [router, view.attemptId]);
+  }, [persist, router, view.attemptId]);
+
+  // Answers left from a closed tab or a lost connection are sent once on load.
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(storageKey);
+      if (!stored) return;
+      for (const [questionId, entry] of JSON.parse(stored) as [string, { value: Value; seq: number }][]) {
+        if (!pending.current.has(questionId)) pending.current.set(questionId, entry);
+      }
+    } catch {
+      return;
+    }
+    const timer = setTimeout(() => void flush(), 0);
+    return () => clearTimeout(timer);
+  }, [flush, storageKey]);
 
   // Timer (display only) and the 15-second autosave.
   useEffect(() => {
@@ -118,7 +148,8 @@ export function TestRunner({ view }: { view: CandidateView & { current: Current 
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   function change(questionId: string, value: Value) {
     setAnswers((previous) => ({ ...previous, [questionId]: value }));
-    pending.current.set(questionId, value);
+    pending.current.set(questionId, { value, seq: nextSeq() });
+    persist();
     setStatus("saving");
     if (debounce.current) clearTimeout(debounce.current);
     debounce.current = setTimeout(() => void flush(), 800);
