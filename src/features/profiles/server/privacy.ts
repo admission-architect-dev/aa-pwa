@@ -12,6 +12,7 @@ import { ApplicationModel, CalendarFeedModel } from "@/features/applications/ser
 import { CertificateModel, EnrolmentModel, InternApplicationModel, InternMessageModel, ProgrammeRatingModel, SubmissionModel } from "@/features/internships/server/internship.model";
 import { PsyResultModel } from "@/features/psychometric/server/psy.model";
 import { ConversationModel, SupportTicketModel } from "@/features/support/server/support.model";
+import { LabPracticeModel, LabPresenceModel } from "@/features/lab/server/lab.model";
 import { ServiceRequestModel } from "@/features/service-requests/server/service.model";
 import { FavouriteModel, ShortlistModel } from "@/features/university-finder/server/university.model";
 import { ACTIVE_BOOKING_STATUSES } from "@/features/bookings/constants/booking.constants";
@@ -381,6 +382,8 @@ export async function eraseUser(userId: string): Promise<void> {
     FavouriteModel.deleteMany({ userId }),
     ApplicationModel.deleteMany({ studentId: userId }),
     PsyResultModel.deleteMany({ userId }),
+    LabPracticeModel.deleteMany({ userId }),
+    LabPresenceModel.deleteMany({ userId }),
     ConversationModel.deleteMany({ userId }),
     SupportTicketModel.deleteMany({ userId }),
     InternApplicationModel.deleteMany({ studentId: userId }),

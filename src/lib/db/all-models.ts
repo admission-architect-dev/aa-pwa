@@ -10,6 +10,7 @@ import "@/features/bookings/server/booking.model";
 import "@/features/document-vault/server/document.model";
 import "@/features/help/server/help.model";
 import "@/features/internships/server/internship.model";
+import "@/features/lab/server/lab.model";
 import "@/features/content/server/article.model";
 import "@/features/cost/server/cost-rate-table.model";
 import "@/features/knowledge-base/server/kb-chunk.model";

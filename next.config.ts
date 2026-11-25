@@ -33,6 +33,18 @@ const contentSecurityPolicy = [
   ...(isDev ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
 
+/**
+ * LAB-05: code runners. Workers can't touch the page, its DOM or cookies, and
+ * this policy lets them load only Pyodide from jsDelivr; connect-src keeps
+ * student code from calling our API or anywhere else.
+ */
+const PYODIDE_ORIGIN = "https://cdn.jsdelivr.net";
+const workerHeaders = [
+  { key: "Content-Security-Policy", value: `default-src 'none'; script-src ${PYODIDE_ORIGIN} 'wasm-unsafe-eval' 'unsafe-eval'; connect-src ${PYODIDE_ORIGIN}` },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+];
+
 const securityHeaders = [
   { key: "Content-Security-Policy", value: contentSecurityPolicy },
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -61,7 +73,10 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    return [{ source: "/:path*", headers: [...securityHeaders, ...searchVisibilityHeaders(process.env.APP_ENV)] }];
+    return [
+      { source: "/((?!workers/).*)", headers: [...securityHeaders, ...searchVisibilityHeaders(process.env.APP_ENV)] },
+      { source: "/workers/:path*", headers: workerHeaders },
+    ];
   },
 };
 
