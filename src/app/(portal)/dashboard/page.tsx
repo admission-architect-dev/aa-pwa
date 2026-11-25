@@ -1,26 +1,24 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { EmptyState } from "@/components/feedback/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
-import { SampleDashboardLink } from "@/features/mock-tests/components/sample-dashboard-link";
+import { ParentHome, StudentHome } from "@/features/dashboards/components/dashboard-views";
+import { requireUser } from "@/lib/auth/require";
 
-export const metadata: Metadata = {
-  title: "Dashboard",
-  description: "Your admission progress at a glance.",
-};
+export const metadata: Metadata = { title: "Dashboard", description: "Your next steps, deadlines and progress." };
 
-export default function DashboardPage() {
+async function Content() {
+  const user = await requireUser();
+  return user.role === "parent" ? <ParentHome user={user} /> : <StudentHome user={user} />;
+}
+
+export default function Page() {
   return (
     <>
-      <PageHeader
-        title="Dashboard"
-        description="Your admission progress at a glance."
-      />
-      <Suspense fallback={null}>
-        <SampleDashboardLink />
+      <PageHeader title="Dashboard" description="Your next steps, deadlines and progress." />
+      <Suspense fallback={<p className="mt-6 text-ink-muted">Loading…</p>}>
+        <Content />
       </Suspense>
-      <EmptyState title="Coming soon" description="This page is planned but not built yet." />
     </>
   );
 }

@@ -36,6 +36,7 @@ export const PORTAL_NAV: readonly NavItem[] = [
   { href: "/notifications", label: "Notifications" },
   { href: "/profile", label: "Profile" },
   { href: "/settings", label: "Settings" },
+  { href: "/help", label: "Help" },
 ];
 
 export const ADMIN_NAV: readonly NavItem[] = [
@@ -56,6 +57,7 @@ export const ADMIN_NAV: readonly NavItem[] = [
   { href: "/admin/spend", label: "Spending" },
   { href: "/admin/audit", label: "Audit log" },
   { href: "/admin/settings", label: "Settings" },
+  { href: "/admin/help", label: "Help" },
 ];
 
 export const MENTOR_NAV: readonly NavItem[] = [
@@ -65,6 +67,7 @@ export const MENTOR_NAV: readonly NavItem[] = [
   { href: "/mentor/bookings", label: "Bookings" },
   { href: "/mentor/sessions", label: "Sessions" },
   { href: "/mentor/students", label: "Students" },
+  { href: "/mentor/help", label: "Help" },
 ];
 
 export const STUDIO_NAV: readonly NavItem[] = [
@@ -75,6 +78,7 @@ export const STUDIO_NAV: readonly NavItem[] = [
   { href: "/studio/speaking-prompts", label: "Speaking prompts" },
   { href: "/studio/universities", label: "Universities" },
   { href: "/studio/career-test", label: "Career test" },
+  { href: "/studio/help", label: "Help guides" },
   { href: "/studio/settings", label: "Settings" },
 ];
 
@@ -83,4 +87,5 @@ export const PARTNER_NAV: readonly NavItem[] = [
   { href: "/partner/programmes", label: "Programmes" },
   { href: "/partner/applicants", label: "Applicants" },
   { href: "/partner/submissions", label: "Submissions" },
+  { href: "/partner/help", label: "Help" },
 ];
