@@ -18,6 +18,7 @@ import {
   renderNotification,
 } from "../notification-types";
 import { DeliveryModel, NotificationModel, NotificationPreferenceModel } from "./notification.model";
+import { queuePush, sendDuePushes } from "./push";
 
 /** NOTIF-03: three retries after the first try, with growing gaps; then dead letter. */
 export const RETRY_DELAYS_MS = [1 * MINUTE_MS, 5 * MINUTE_MS, 25 * MINUTE_MS] as const;
@@ -60,6 +61,10 @@ export async function notify<T extends NotificationType>(
     );
     notificationId = created?._id ?? null;
   }
+
+  // NOTIF-02/05: time-sensitive types also go to subscribed phones and browsers (respecting the category opt-out).
+  const pushOptOut = definition.category ? Boolean(await NotificationPreferenceModel.exists({ _id: userId, emailOff: definition.category }).session(session ?? null)) : false;
+  if (!pushOptOut) await queuePush(userId, kind, content, now, session);
 
   const deliveryIds: string[] = [];
   if (channels.includes("email")) {
@@ -177,5 +182,9 @@ export const notificationJobDefinition = {
   name: "jobs.notifications",
   access: { kind: "job" },
   input: noInput,
-  handler: async (_input, ctx) => sendDueEmails(ctx.deps),
+  handler: async (_input, ctx) => {
+    const emails = await sendDueEmails(ctx.deps);
+    const pushes = await sendDuePushes(ctx.deps);
+    return { processed: emails.processed + pushes.pushed };
+  },
 } satisfies GuardDefinition<typeof noInput, { processed: number }>;

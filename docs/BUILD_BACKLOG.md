@@ -23,4 +23,4 @@ Rules that still apply: the shared access check on every action and route, zod a
 | 15 | Cost and abuse controls (budgets, kill switches) | GUARD | done (PR #35) |
 | 16 | Role dashboards and in-app help | DASH, HELP | done (PR #36) |
 | 17 | Live interactive lab | LAB | done (PR #37) |
-| 18 | Installable app and offline support | 5.6 | todo |
+| 18 | Installable app and offline support | 5.6 | done (PR #38) |

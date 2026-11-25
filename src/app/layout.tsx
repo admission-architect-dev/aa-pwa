@@ -3,6 +3,7 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 
 import { SITE_CONFIG } from "@/config/site";
+import { ServiceWorkerRegistration } from "@/features/notifications/components/app-install";
 
 import "./globals.css";
 
@@ -43,6 +44,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
           Skip to main content
         </a>
         {children}
+        <ServiceWorkerRegistration />
       </body>
     </html>
   );

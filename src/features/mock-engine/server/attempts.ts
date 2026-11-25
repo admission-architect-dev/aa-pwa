@@ -406,6 +406,31 @@ export const saveAnswerDefinition = {
   },
 } satisfies GuardDefinition<typeof saveSchema, { seq: number; deadlineAt: string }>;
 
+const batchSchema = z.object({
+  attemptId: z.uuid(),
+  answers: z.array(z.object({ questionId: z.uuid(), value: saveSchema.shape.value, seq: saveSchema.shape.seq })).min(1).max(100),
+});
+
+/**
+ * MOCK-04 / SRD 5.6: answers saved while offline arrive together. Each one goes
+ * through the single-save rules (deadline, shape, older sequence numbers
+ * ignored), so replaying the same batch is harmless (idempotent).
+ */
+export const saveAnswersBatchDefinition = {
+  name: "mock.save-answers",
+  access: { kind: "authenticated" },
+  input: batchSchema,
+  rateLimit: { limit: 600, windowMs: HOUR_MS },
+  handler: async (input, ctx) => {
+    const saved: { questionId: string; seq: number }[] = [];
+    for (const answer of input.answers) {
+      const result = await saveAnswerDefinition.handler({ attemptId: input.attemptId, ...answer }, ctx);
+      saved.push({ questionId: answer.questionId, seq: result.seq });
+    }
+    return { saved };
+  },
+} satisfies GuardDefinition<typeof batchSchema, { saved: { questionId: string; seq: number }[] }>;
+
 const attemptIdSchema = z.object({ attemptId: z.uuid() });
 
 /** The student ends the current section early; it locks and can't be reopened (SRD 4.8 step 5). */

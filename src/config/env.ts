@@ -47,6 +47,11 @@ const envSchema = z
     AI_DAILY_MESSAGE_CAP: z.preprocess((value) => (typeof value === "string" && !value.trim() ? undefined : value), z.coerce.number().int().min(0).max(1_000_000).optional()),
     /** GUARD-14: "1" stops every paid AI and speech call at once, without a deploy or the admin setting. */
     PAID_CALLS_OFF: z.enum(["0", "1"]).optional(),
+    /** NOTIF-02 Web Push (VAPID). Make a pair with `node scripts/generate-vapid-keys.mjs`. The public key is sent to browsers; the private key never is. */
+    VAPID_PUBLIC_KEY: optionalValue,
+    VAPID_PRIVATE_KEY: optionalValue,
+    /** Contact for push services, e.g. "mailto:info@theadmissionarchitect.com". */
+    VAPID_SUBJECT: z.string().trim().max(200).optional(),
     /** Cloudflare Turnstile CAPTCHA: secret (server) and site key (public, shown in forms). */
     TURNSTILE_SECRET_KEY: optionalValue,
     NEXT_PUBLIC_TURNSTILE_SITE_KEY: optionalValue,
@@ -108,6 +113,10 @@ export type AppEnvConfig = {
   aiDailyMessageCap?: number | null;
   /** GUARD-14 environment override of the kill switch. */
   paidCallsOff?: boolean;
+  /** NOTIF-02: unset = push is off. */
+  vapidPublicKey?: string | null;
+  vapidPrivateKey?: string | null;
+  vapidSubject?: string | null;
   turnstileSecretKey: string | null;
   turnstileSiteKey: string | null;
   resendApiKey: string | null;
@@ -174,6 +183,9 @@ export function loadEnv(source: Record<string, string | undefined>): AppEnvConfi
     aiModel: env.AI_MODEL ?? null,
     aiDailyMessageCap: env.AI_DAILY_MESSAGE_CAP ?? null,
     paidCallsOff: env.PAID_CALLS_OFF === "1",
+    vapidPublicKey: env.VAPID_PUBLIC_KEY ?? null,
+    vapidPrivateKey: env.VAPID_PRIVATE_KEY ?? null,
+    vapidSubject: env.VAPID_SUBJECT ?? null,
     turnstileSecretKey: env.TURNSTILE_SECRET_KEY ?? null,
     turnstileSiteKey: env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null,
     resendApiKey: env.RESEND_API_KEY ?? null,
