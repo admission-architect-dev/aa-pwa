@@ -14,6 +14,8 @@ import { todayIn } from "./access";
 import { progressFor, tellAtRisk } from "./delivery";
 import { expireOffers } from "./intern-applications";
 import { type EnrolmentRecord, EnrolmentModel, type ProgrammeRecord, ProgrammeModel } from "./internship.model";
+import { closeFinishedSessions } from "@/features/lab/server/lab";
+
 import { deleteExpiredMessages } from "./messages";
 
 type Deps = Pick<ServerDeps, "env" | "clock" | "email">;
@@ -56,6 +58,8 @@ export async function runInternshipsJob(deps: Deps): Promise<{ expired: number; 
     }
   }
   const messagesDeleted = await deleteExpiredMessages(now);
+  // LAB-06/07: live sessions left open close on their own and record attendance.
+  await closeFinishedSessions(now);
   return { expired, started, atRisk, messagesDeleted };
 }
 

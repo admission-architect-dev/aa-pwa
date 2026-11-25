@@ -22,5 +22,5 @@ Rules that still apply: the shared access check on every action and route, zod a
 | 14 | Assistant: human handoff and chat history | KB-06, KB-07 | done (PR #34) |
 | 15 | Cost and abuse controls (budgets, kill switches) | GUARD | done (PR #35) |
 | 16 | Role dashboards and in-app help | DASH, HELP | done (PR #36) |
-| 17 | Live interactive lab | LAB | todo |
+| 17 | Live interactive lab | LAB | done (PR #37) |
 | 18 | Installable app and offline support | 5.6 | todo |

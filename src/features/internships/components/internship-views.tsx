@@ -285,6 +285,11 @@ export async function StudentEnrolment({ user, enrolmentId }: { user: SessionUse
         <span>Status: {STATUS(view.enrolment.status)}</span>
         {progress.atRisk ? <span className="font-semibold text-danger sm:col-span-4">You&apos;re falling behind. Talk to your supervisor this week.</span> : null}
       </div>
+      <p>
+        <Link href={`/internships/lab/${view.programme._id}`} className="font-semibold text-brand-strong underline">
+          Learning space and live sessions
+        </Link>
+      </p>
       <Section id="tasks" title="Tasks">
         <ul className="flex flex-col gap-3">
           {view.tasks.map((task) => (
@@ -429,6 +434,11 @@ export async function ManagedProgramme({ user, programmeId, basePath }: { user: 
         <div className="mt-3">
           <ProgrammeStatusButtons programmeId={programme._id} status={programme.status} isManager={manager} />
         </div>
+        <p className="mt-3">
+          <Link href={`${basePath}/${programme._id}/lab`} className="font-semibold text-brand-strong underline">
+            Learning space and live sessions
+          </Link>
+        </p>
       </div>
       <Section id="applicants" title={`Applicants (${applicants.length})`}>
         {applicants.length === 0 ? <p className="text-sm text-ink-muted">No applications yet.</p> : null}
