@@ -55,6 +55,17 @@ describe("loadEnv (SRD 2.4: secrets server-only, validated with Zod)", () => {
     );
   });
 
+  it("SRD 2.4: while next build prerenders, hidden server secrets don't block it; at run time they are still required", () => {
+    // Netlify gives CLI builds masked values for secrets (R92).
+    const masked = { ...productionSecrets, APP_ENV: "staging", MONGODB_URI: "****", AUTH_SECRET: "****", JOB_SECRET: "****" };
+    const built = loadEnv({ ...masked, NEXT_PHASE: "phase-production-build" });
+    expect([built.mongodbUri, built.authSecret, built.jobSecret]).toEqual([null, null, null]);
+    expect(built.groqApiKey).toBe("gsk_test");
+    expect(() => loadEnv(masked)).toThrow(/MONGODB_URI[\s\S]*AUTH_SECRET|AUTH_SECRET[\s\S]*MONGODB_URI/);
+    // Only those three: the rest are still required during the build.
+    expect(() => loadEnv({ ...masked, EMAIL_FROM: undefined, NEXT_PHASE: "phase-production-build" })).toThrow(/EMAIL_FROM/);
+  });
+
   it("requires TRUST_PROXY_HOPS of at least 1 in staging and production (otherwise everyone shares one rate limit)", () => {
     expect(() => loadEnv({ ...productionSecrets, TRUST_PROXY_HOPS: undefined })).toThrow(/TRUST_PROXY_HOPS/);
     expect(() => loadEnv({ ...productionSecrets, TRUST_PROXY_HOPS: "0" })).toThrow(/TRUST_PROXY_HOPS/);

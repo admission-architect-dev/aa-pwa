@@ -145,10 +145,21 @@ function fail(problems: string[]): never {
 }
 
 /**
+ * Server-only secrets that no page needs while `next build` prerenders. Hosts
+ * that hide secret values from builds (Netlify masks them for CLI builds, R92)
+ * would otherwise fail the format checks below. At run time they are checked
+ * in full, and with them unset during the build any accidental build-time use
+ * fails loudly (no database link, job endpoints refuse every call).
+ */
+const NOT_NEEDED_TO_BUILD = ["MONGODB_URI", "AUTH_SECRET", "JOB_SECRET"] as const;
+
+/**
  * Parses and checks environment variables. Throws a readable list of problems
  * that names the variables but never echoes their values.
  */
-export function loadEnv(source: Record<string, string | undefined>): AppEnvConfig {
+export function loadEnv(input: Record<string, string | undefined>): AppEnvConfig {
+  const building = input.NEXT_PHASE === "phase-production-build";
+  const source = building ? { ...input, ...Object.fromEntries(NOT_NEEDED_TO_BUILD.map((name) => [name, undefined])) } : input;
   const leaked = Object.keys(source).filter(
     (name) => name.startsWith("NEXT_PUBLIC_") && SECRET_NAME.test(name) && !PUBLIC_ALLOWLIST.has(name),
   );
@@ -162,7 +173,8 @@ export function loadEnv(source: Record<string, string | undefined>): AppEnvConfi
 
   const isLocal = env.APP_ENV === "development" || env.APP_ENV === "test";
   if (!isLocal) {
-    const problems: string[] = REQUIRED_OUTSIDE_LOCAL.filter((key) => !env[key]).map(
+    const required = REQUIRED_OUTSIDE_LOCAL.filter((key) => !(building && (NOT_NEEDED_TO_BUILD as readonly string[]).includes(key)));
+    const problems: string[] = required.filter((key) => !env[key]).map(
       (key) => `${key}: required in staging and production`,
     );
     if (!env.APP_URL.startsWith("https://")) problems.push("APP_URL: must be https in staging and production");
