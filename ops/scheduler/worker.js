@@ -4,7 +4,7 @@
  * and decides which jobs are due from the minute of the hour.
  *
  * Set in the Worker's settings (never in this file):
- *   APP_URL     e.g. https://aa-pwa-staging.vercel.app   (variable)
+ *   APP_URL     e.g. https://aa-pwa-staging.netlify.app  (variable)
  *   JOB_SECRET  the same value as the app's JOB_SECRET    (secret)
  *
  * Every job is safe to call twice and takes a lock (GUARD-10), so a late or

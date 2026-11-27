@@ -1,0 +1,76 @@
+# Deploys staging to Netlify after CI passes on main (docs/STAGING_SETUP.md, risk R91).
+#
+# Netlify's free plan can't pull from a private organisation repository, so
+# GitHub builds the site and uploads it with the Netlify CLI and a deploy token.
+# The app's own settings (database link, keys) live in Netlify, never here:
+# the CLI fetches them from Netlify for the build only.
+#
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   NETLIFY_AUTH_TOKEN  a Netlify personal access token, with an expiry date
+#   NETLIFY_SITE_ID     the staging site's Project ID
+#
+# netlify-cli 27.20.1 passed the SkillSpector gate on 2026-11-27 ("use with
+# caution"). Keep the exact version, install it without install scripts, keep
+# telemetry off and never pass --upload-source-zip. Re-scan before changing it.
+name: Deploy staging
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Only after a green CI run for a push to main (or a manual run on main).
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+      NETLIFY_TELEMETRY_DISABLED: "1"
+      DO_NOT_TRACK: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Check the deploy secrets are set
+        run: |
+          if [ -z "$NETLIFY_AUTH_TOKEN" ] || [ -z "$NETLIFY_SITE_ID" ]; then
+            echo "::error::Add NETLIFY_AUTH_TOKEN and NETLIFY_SITE_ID as repository secrets (docs/STAGING_SETUP.md)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Deploy exactly the commit CI checked.
+          ref: ${{ env.DEPLOY_SHA }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the Netlify CLI (pinned, no install scripts)
+        run: npm install --global --ignore-scripts --no-audit --no-fund netlify-cli@27.20.1
+
+      - name: Build and deploy to Netlify
+        # --build runs `pnpm build` (netlify.toml) with the staging settings
+        # fetched from Netlify, adds Netlify's Next.js adapter, then uploads.
+        run: netlify deploy --build --prod --context production --message "main ${DEPLOY_SHA}"

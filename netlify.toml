@@ -1,0 +1,7 @@
+# Netlify build settings for staging (docs/STAGING_SETUP.md). The build runs in
+# GitHub Actions (.github/workflows/deploy-staging.yml), not on Netlify's
+# servers. Netlify's Next.js adapter is added automatically during the build.
+# The app sets its own security headers in next.config.ts.
+[build]
+  command = "pnpm build"
+  publish = ".next"
