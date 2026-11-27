@@ -24,11 +24,12 @@ You'll need about an hour. Steps 1–5 make the site run; step 6 makes the timed
 2. On your computer, make an empty folder called `aa-placeholder` with one file, `index.html`, containing the word `staging`.
 3. In Netlify choose **Add new project → Deploy manually** and drop the `aa-placeholder` folder. This only creates the project; the first real deploy replaces it.
 4. Under **Project configuration → General → Project details → Change project name**, name it **`aa-pwa-staging`**. The address becomes `https://aa-pwa-staging.netlify.app` (or the name you chose, if that one is taken).
+6. Under **Project configuration → General → Visitor access → Edit visibility**, choose **Public** for **Production and previews** and save. New Netlify projects start **Private** (only your Netlify team can open them), which also blocks the index command and the scheduler with `401`. Staging still sends `noindex`, and admin pages need their own sign-in.
 5. On the same page, copy the **Project ID**. You'll need it in step 4.
 
 ## 3. Settings to enter in Netlify
 
-Add these under **Project configuration → Environment variables → Add a variable**. Keep the default scopes (all) and the **same value for all deploy contexts**. Where Netlify offers **Contains secret values**, tick it for keys and the database link. The app refuses to start if a required setting is missing, and the error names it (never its value).
+Add these under **Project configuration → Environment variables → Add a variable**. Keep the default scopes (all) and the **same value for all deploy contexts**. Where Netlify offers **Contains secret values**, tick it for keys and the database link (secrets are hidden from the GitHub build; the app skips the three it doesn't need while building, R92). Save each value somewhere private too: Netlify never shows a secret again, and you'll need `JOB_SECRET` twice more. The app refuses to start if a required setting is missing, and the error names it (never its value).
 
 **Required**
 
@@ -37,14 +38,14 @@ Add these under **Project configuration → Environment variables → Add a vari
 | `APP_ENV` | `staging` |
 | `APP_URL` | The project's `https://….netlify.app` address, with no slash at the end |
 | `TRUST_PROXY_HOPS` | `1` |
-| `MONGODB_URI` | The `aa_staging` link from step 1 |
+| `MONGODB_URI` | The `aa_staging` link from step 1, with the real password in place of `<db_password>` (no `<` `>`). Use an Atlas-generated password (letters and numbers only), or symbols break the link |
 | `AUTH_SECRET` | A new random value (see below) |
 | `JOB_SECRET` | A different new random value. You'll also give it to the scheduler in step 6 |
 | `GROQ_API_KEY` | A key from console.groq.com (free tier is fine for staging) |
 | `TURNSTILE_SECRET_KEY` | From a Cloudflare Turnstile widget for the staging address. To start quickly, use Cloudflare's published test secret `1x0000000000000000000000000000000AA`, which always passes |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | The same widget's site key (public). Test value: `1x00000000000000000000AA` |
 | `RESEND_API_KEY` | From Resend |
-| `EMAIL_FROM` | The same verified sender used locally |
+| `EMAIL_FROM` | The same verified sender used locally, with a name: `Admission Architect <no-reply@theadmissionarchitect.com>` |
 
 **Optional**
 
@@ -96,7 +97,7 @@ After the first deploy:
    Invoke-RestMethod -Method Post -Uri "$env:STAGING_URL/api/v1/jobs/sync-indexes" -Headers @{ Authorization = "Bearer $env:STAGING_JOB_SECRET" }
    ```
 
-   Success shows `failed : 0`. Run it again after every deploy (it's safe to repeat).
+   Success shows `failed : 0`. Run it again after every deploy (it's safe to repeat). `401` means the secret doesn't match Netlify's; `503` means the app can't reach the database: check `https://<staging address>/api/v1/health` and the function log (**Logs → Functions** in Netlify), where `bad auth` means the password in `MONGODB_URI` is wrong.
 
 2. **Make yourself Super Admin.** Sign up on staging with email and password (set `STUDENT_SIGN_UP=open` and redeploy first if it's closed, then close it again). In Atlas → `aa_staging` → `users`, find your email and change `role` to `super_admin`. Sign out and in: you'll be asked to set up two-step sign-in with an authenticator app.
 3. **Google sign-in** (if used): add `https://<staging address>/api/auth/callback/google` to the Google client's redirect URIs.
@@ -111,7 +112,7 @@ Netlify's free plan has no way to call the jobs with the job secret every few mi
 3. Under **Settings → Variables and Secrets**, add:
    - `APP_URL` (type Text): the staging address, no slash at the end;
    - `JOB_SECRET` (type **Secret**): the same value as in Netlify.
-4. Under **Settings → Triggers → Cron Triggers**, add `* * * * *` (every minute). The Worker works out which jobs are due each minute.
+4. Under **Settings → Trigger events → Cron triggers → Add**, choose **Cron expression**, enter `* * * * *` (every minute) and click **Add**, then click **Save** in the **Unsaved changes** bar at the bottom of the page. Without that last click nothing is saved, although the page shows "Every minute". The Worker works out which jobs are due each minute. A new trigger can take up to 15 minutes to start.
 5. After a few minutes, open the Worker's **Logs**: you should see `jobs.ok`. `jobs.failed` with 401 means the two `JOB_SECRET` values differ.
 
 This stays inside Cloudflare's free plan (about 1,440 runs a day; the limit is 100,000). On Netlify these calls use free-plan credits: check **Usage** in Netlify after the first day (R91).
