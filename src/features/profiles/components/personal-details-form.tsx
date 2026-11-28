@@ -7,6 +7,7 @@ import { FormAlert } from "@/components/feedback/form-alert";
 import { ERROR_CLASS, inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
 import { Button } from "@/components/ui/button";
 import { fieldErrors, formValues } from "@/features/auth/components/field-errors";
+import { prepareUpload } from "@/lib/files/prepare-upload";
 
 import { LANGUAGES } from "../constants/profile.constants";
 import { removePhoto, updatePersonalDetails } from "../server/actions";
@@ -105,12 +106,14 @@ export function PhotoUploader({ hasPhoto }: { hasPhoto: boolean }) {
     event.target.value = "";
     if (!file) return;
     setError(null);
-    if (file.size > MAX_PHOTO_BYTES) {
-      setError("Photos can be up to 2 MB.");
-      return;
-    }
     startTransition(async () => {
-      const response = await fetch("/api/v1/me/photo", { method: "POST", body: file, headers: { "Content-Type": file.type || "application/octet-stream" } });
+      // QA bug #29: a camera photo is shrunk in the browser to fit; the server still checks it.
+      const prepared = await prepareUpload(file, MAX_PHOTO_BYTES);
+      if (!prepared.ok) {
+        setError(prepared.message);
+        return;
+      }
+      const response = await fetch("/api/v1/me/photo", { method: "POST", body: prepared.body, headers: { "Content-Type": prepared.body.type || "application/octet-stream" } });
       if (!response.ok) {
         const body: unknown = await response.json().catch(() => null);
         const text =
@@ -141,7 +144,7 @@ export function PhotoUploader({ hasPhoto }: { hasPhoto: boolean }) {
           <span className="sr-only">Choose a profile photo</span>
           <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onChange} disabled={pending} className="text-sm" />
         </label>
-        <p className="text-sm text-ink-muted">JPEG, PNG or WebP, up to 2 MB. We remove location and camera details from the file.</p>
+        <p className="text-sm text-ink-muted">JPEG, PNG or WebP, up to 2 MB (we shrink bigger photos for you). We remove location and camera details from the file.</p>
         {hasPhoto ? (
           <Button
             variant="ghost"
