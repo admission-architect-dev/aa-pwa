@@ -421,7 +421,7 @@ function formValues(programme: ProgrammeRecord) {
 export async function ManagedProgramme({ user, programmeId, basePath }: { user: SessionUser; programmeId: string; basePath: string }) {
   if (!/^[\w-]{1,64}$/.test(programmeId)) notFound();
   const programme = await ProgrammeModel.findById(programmeId).lean<ProgrammeRecord>();
-  const [applicants, interns] = await Promise.all([listApplicants(user, programmeId), listInterns(user, programmeId, now())]);
+  const [applicants, interns] = await Promise.all([listApplicants(user, programmeId, now()), listInterns(user, programmeId, now())]);
   if (!programme || !applicants || !interns) notFound();
   const manager = isManager(user);
   const editable = (manager ? ["draft", "in_review", "published"] : ["draft", "in_review"]).includes(programme.status);
@@ -448,8 +448,13 @@ export async function ManagedProgramme({ user, programmeId, basePath }: { user: 
             <li key={applicant.id} className={CARD}>
               <p className="font-semibold">
                 {applicant.studentName} <span className="font-normal text-ink-muted">· {STATUS(applicant.status)}</span>
+                {applicant.under18 ? <span className="ml-2 rounded bg-warning/15 px-2 py-0.5 text-xs font-semibold text-ink">Under 18</span> : null}
               </p>
-              {applicant.email ? (
+              {applicant.under18 ? (
+                <p className="text-sm text-ink-muted">
+                  Safeguarding: this applicant is under 18 (or their age isn&apos;t on file). Their personal email and phone stay private. Keep all contact in Admission Architect messages, where programme managers can see it, and never ask for or share personal numbers, emails or social media.
+                </p>
+              ) : applicant.email ? (
                 <p className="text-sm">
                   {applicant.email}
                   {applicant.phone ? ` · ${applicant.phone}` : ""}

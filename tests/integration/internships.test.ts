@@ -71,7 +71,7 @@ async function publishedProgramme(partner: SessionUser, extra: Record<string, un
   return programmeId;
 }
 
-async function student(extra: { dateOfBirth?: string } = {}) {
+async function student(extra: { dateOfBirth?: string; name?: string } = {}) {
   const user = await makeUser("student", extra);
   const now = new Date();
   await ProfileModel.create({ _id: user.id, phone: "+923001234567", language: "en", academic: { targetCountries: [], majors: [] }, createdAt: now, updatedAt: now });
@@ -165,10 +165,10 @@ describe("VINT virtual internships", () => {
     const intern = await student();
     const { applicationId } = expectOk(await runAs(applyDefinition, { programmeId, statement }, intern, deps));
     expect(await runAs(moveApplicationDefinition, { applicationId, action: "shortlist" }, a.partner, deps)).toMatchObject({ ok: false, status: 404 });
-    expect(await listApplicants(a.partner, programmeId)).toBeNull();
-    expect((await listApplicants(b.partner, programmeId))?.[0]).toMatchObject({ email: null, phone: null });
+    expect(await listApplicants(a.partner, programmeId, time.clock.now())).toBeNull();
+    expect((await listApplicants(b.partner, programmeId, time.clock.now()))?.[0]).toMatchObject({ email: null, phone: null });
     expectOk(await runAs(moveApplicationDefinition, { applicationId, action: "offer" }, b.partner, deps));
-    expect((await listApplicants(b.partner, programmeId))?.[0]?.email).toContain("@");
+    expect((await listApplicants(b.partner, programmeId, time.clock.now()))?.[0]?.email).toContain("@");
   });
 
   it("paid programme: the seat is confirmed only after the payment webhook", async () => {
@@ -333,6 +333,25 @@ ${text}
     expect(await runAs(postMessageDefinition, { ...message, text: "WhatsApp me on +92 300 1234567" }, partner, deps)).toMatchObject({ ok: false, status: 422 });
     expectOk(await runAs(postMessageDefinition, message, partner, deps));
     expect((await minorMessages()).map((row) => row.text)).toEqual(["Welcome! Your first task is ready."]);
+  });
+
+  it("VINT-11, QA bug #28: after an offer, an under-18 applicant's email and phone stay hidden and they're labelled", async () => {
+    const { partner } = await approvedPartner();
+    const programmeId = await publishedProgramme(partner);
+    const minor = { ...(await student({ dateOfBirth: "2010-03-01", name: "Young Intern" })), name: "Young Intern" };
+    const adult = { ...(await student({ dateOfBirth: "2000-03-01", name: "Adult Intern" })), name: "Adult Intern" };
+    for (const intern of [minor, adult]) {
+      const { applicationId } = expectOk(await runAs(applyDefinition, { programmeId, statement }, intern, deps));
+      expectOk(await runAs(moveApplicationDefinition, { applicationId, action: "offer" }, partner, deps));
+    }
+    const rows = (await listApplicants(partner, programmeId, time.clock.now()))!;
+    const row = (name: string) => rows.find((candidate) => candidate.studentName === name)!;
+    expect(row(minor.name)).toMatchObject({ email: null, phone: null, under18: true });
+    expect(row(adult.name)).toMatchObject({ phone: "+923001234567", under18: false });
+    expect(row(adult.name).email).toContain("@");
+    // The age is worked out on the app clock: on their 18th birthday the details appear.
+    time.set("2028-03-01T09:00:00Z");
+    expect((await listApplicants(partner, programmeId, time.clock.now()))!.find((candidate) => candidate.studentName === minor.name)).toMatchObject({ under18: false, phone: "+923001234567" });
   });
 
   it("VINT-12 acceptance: reporting a message creates a ticket with the message attached", async () => {
