@@ -1,77 +1,62 @@
-import Link from "next/link";
-import { BookOpen, Calculator, MessagesSquare, NotebookPen, type LucideIcon } from "lucide-react";
+import {
+  Briefcase,
+  Compass,
+  FolderLock,
+  GraduationCap,
+  ListChecks,
+  type LucideIcon,
+  Mic,
+  NotebookPen,
+  Sparkles,
+  Users,
+} from "lucide-react";
 
-import { WAITLIST_HREF } from "@/features/auth/sign-up-status";
-
-type Capability = {
+type Feature = {
   title: string;
   description: string;
-  href: string;
   icon: LucideIcon;
 };
 
-/** Phase 0 (SRD 11): only tools that work today get a card and a link. */
-const LIVE_TOOLS: readonly Capability[] = [
-  {
-    title: "Cost calculator",
-    description: "Estimate your monthly living costs before you apply.",
-    href: "/cost-calculator",
-    icon: Calculator,
-  },
-  {
-    title: "Free IELTS reading test",
-    description: "Try a timed reading test and see your score straight away.",
-    href: "/ielts-sample",
-    icon: NotebookPen,
-  },
-  {
-    title: "AI assistant",
-    description: "Ask about studying abroad and get answers drawn from our guides.",
-    href: "/assistant",
-    icon: MessagesSquare,
-  },
-  {
-    title: "Guides",
-    description: "Read our team's advice on planning your study abroad.",
-    href: "/guides",
-    icon: BookOpen,
-  },
+/**
+ * What a free account opens today (owner request 2026-11-28, R95). Only modules that are built
+ * and reachable from the student portal (the AI assistant has its own free card below); no links, because each one needs a sign-in.
+ */
+const FEATURES: readonly Feature[] = [
+  { title: "Career test", description: "Find the subjects and careers that suit your interests.", icon: Compass },
+  { title: "University finder", description: "Search universities and courses and save a shortlist.", icon: GraduationCap },
+  { title: "Mock tests", description: "Timed practice papers for IELTS, GRE, GMAT, SAT, LNAT and UCAT, with AI feedback on essays.", icon: NotebookPen },
+  { title: "AI tutor", description: "Practice questions with worked explanations, and answers to your test-prep questions.", icon: Sparkles },
+  { title: "IELTS Speaking practice", description: "Record your answers and get an estimated band with tips.", icon: Mic },
+  { title: "Mentorship", description: "Book one-to-one video sessions with our mentors.", icon: Users },
+  { title: "Documents and applications", description: "Keep your documents safe and track every application in one place.", icon: FolderLock },
+  { title: "Virtual internships", description: "Join internship programmes and earn a certificate anyone can check.", icon: Briefcase },
+  { title: "Services", description: "Ask our team for help with a step and get a quote first.", icon: ListChecks },
 ];
-
-/** Planned, not built: named without links so nobody lands on an empty page. */
-const COMING_NEXT = ["University finder", "Full mock tests and speaking practice", "Document vault", "One-to-one mentorship"] as const;
 
 export function HomeCapabilities() {
   return (
     <section aria-labelledby="home-capabilities-title" className="mx-auto max-w-content px-4 py-16 sm:px-6">
       <div className="max-w-2xl">
         <h2 id="home-capabilities-title" className="text-3xl font-bold tracking-tight">
-          Free to use today
+          Everything for your application, in one account
         </h2>
-        <p className="mt-3 text-lg text-ink-muted">No account needed. Start wherever you are in your plan.</p>
+        <p className="mt-3 text-lg text-ink-muted">
+          From choosing a course to sending your applications, each step has a tool and a person to help.
+        </p>
       </div>
-      <ul className="mt-10 grid gap-4 sm:grid-cols-2">
-        {LIVE_TOOLS.map(({ title, description, href, icon: Icon }) => (
-          <li key={href}>
-            <Link
-              href={href}
-              className="group flex h-full flex-col rounded-card border border-line bg-surface p-6 no-underline transition-colors hover:border-brand"
-            >
-              <span aria-hidden="true" className="grid size-11 place-items-center rounded-lg bg-brand-soft text-brand-strong">
-                <Icon className="size-5" />
-              </span>
-              <span className="mt-4 text-lg font-semibold group-hover:text-brand-strong">{title}</span>
-              <span className="mt-1 text-ink-muted">{description}</span>
-            </Link>
+      <ul className="mt-10 grid gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-3">
+        {FEATURES.map(({ title, description, icon: Icon }) => (
+          <li key={title} className="flex gap-4">
+            <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand-strong">
+              <Icon className="size-5" />
+            </span>
+            <span>
+              <span className="block font-semibold">{title}</span>
+              <span className="mt-1 block text-ink-muted">{description}</span>
+            </span>
           </li>
         ))}
       </ul>
-      <div className="mt-10 max-w-2xl">
-        <h3 className="text-lg font-semibold">Coming next</h3>
-        <p className="mt-1 text-ink-muted">
-          {COMING_NEXT.join(", ")}. <Link href={WAITLIST_HREF}>Join the waitlist</Link> to hear when they open.
-        </p>
-      </div>
     </section>
   );
 }
