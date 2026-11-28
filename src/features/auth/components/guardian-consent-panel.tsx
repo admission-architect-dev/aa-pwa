@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { useFormErrors } from "@/components/forms/use-form-errors";
 import { TextField } from "@/components/forms/text-field";
 import { Button } from "@/components/ui/button";
 import { approveGuardianConsent, declineGuardianConsent, guardianInviteInfo } from "@/features/auth/server/actions";
@@ -22,8 +23,7 @@ export function GuardianConsentPanel({ token }: { token: string }) {
   const [pending, startTransition] = useTransition();
   const [info, setInfo] = useState<Info | null>(null);
   const [done, setDone] = useState<"approved" | "declined" | null>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const { formRef, errors, formError, setFormError, showErrors, fieldEvents } = useFormErrors();
 
   useEffect(() => {
     startTransition(async () => {
@@ -31,7 +31,7 @@ export function GuardianConsentPanel({ token }: { token: string }) {
       if (result.ok) setInfo(result.data);
       else setFormError(result.error.message);
     });
-  }, [token]);
+  }, [token, setFormError]);
 
   function approve(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -54,8 +54,7 @@ export function GuardianConsentPanel({ token }: { token: string }) {
       }
       // Field names come back as "newAccount.name"; the form uses the short ones.
       const fields = Object.fromEntries(Object.entries(fieldErrors(result.error)).map(([key, value]) => [key.replace(/^newAccount\./, ""), value]));
-      setErrors(fields);
-      setFormError(result.error.details.length > 0 && !fields.token ? "Check the highlighted fields." : result.error.message);
+      showErrors(fields, result.error.details.length > 0 && !fields.token ? "Check the highlighted fields." : result.error.message);
     });
   }
 
@@ -79,7 +78,7 @@ export function GuardianConsentPanel({ token }: { token: string }) {
   if (!info) return formError ? <FormAlert tone="error">{formError}</FormAlert> : <p className="text-ink-muted">Loading…</p>;
 
   return (
-    <form onSubmit={approve} noValidate className="flex flex-col gap-5">
+    <form ref={formRef} {...fieldEvents} onSubmit={approve} noValidate className="flex flex-col gap-5">
       <p className="text-ink">
         <strong>{info.studentFirstName}</strong> is under 18 and asked you to approve their account. Once you approve, they can pay for services,
         upload documents, book sessions and join internships. You&apos;ll have a Parent account to follow their progress.

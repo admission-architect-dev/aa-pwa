@@ -22,6 +22,8 @@ const COUNTER_FROM = MAX_MESSAGE_CHARS - 200;
  * saved (decision 6). Signed-in assistant page (`saveHistory`): each turn is
  * saved to the student's history (KB-06) and they can hand it to a counsellor (KB-07).
  */
+const SECURITY_CHECK_PROMPT = "Complete the security check, then press Send.";
+
 export function AssistantChat({ signedIn, topic, saveHistory = false, retentionMonths = 12 }: { signedIn: boolean; topic?: string | null; saveHistory?: boolean; retentionMonths?: number }) {
   const interactive = useSyncExternalStore(subscribeNever, () => true, () => false);
   const [draft, setDraft] = useState(topic ? `Tell me about ${topic}` : "");
@@ -35,7 +37,11 @@ export function AssistantChat({ signedIn, topic, saveHistory = false, retentionM
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const end = useRef<HTMLDivElement>(null);
-  const onToken = useCallback((value: string | null) => setToken(value), []);
+  // Once the check passes, its "complete the security check" prompt is no longer true (QA pass 2).
+  const onToken = useCallback((value: string | null) => {
+    setToken(value);
+    if (value) setError((current) => (current === SECURITY_CHECK_PROMPT ? null : current));
+  }, []);
 
   useEffect(() => {
     if (turns.length > 0 || asking) end.current?.scrollIntoView({ block: "nearest" });
@@ -67,7 +73,7 @@ export function AssistantChat({ signedIn, topic, saveHistory = false, retentionM
           setNeedsCheck(true);
           setToken(null);
           setCheckRound((round) => round + 1);
-          setError("Complete the security check, then press Send.");
+          setError(SECURITY_CHECK_PROMPT);
         } else {
           setError(result.error.message);
         }

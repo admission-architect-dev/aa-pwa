@@ -9,9 +9,10 @@ type NavLinkProps = {
   label: string;
   className?: string;
   activeClassName?: string;
+  onClick?: () => void;
 };
 
-export function NavLink({ href, label, className, activeClassName }: NavLinkProps) {
+export function NavLink({ href, label, className, activeClassName, onClick }: NavLinkProps) {
   const pathname = usePathname();
   const isActive = pathname === href || pathname.startsWith(`${href}/`);
 
@@ -19,6 +20,7 @@ export function NavLink({ href, label, className, activeClassName }: NavLinkProp
     <Link
       href={href}
       aria-current={isActive ? "page" : undefined}
+      onClick={onClick}
       className={clsx(className, isActive && activeClassName)}
     >
       {label}

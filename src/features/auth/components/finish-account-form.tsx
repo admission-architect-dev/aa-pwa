@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState, useTransition } from "react";
+import { type FormEvent, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { useFormErrors } from "@/components/forms/use-form-errors";
 import { TextField } from "@/components/forms/text-field";
 import { Button } from "@/components/ui/button";
 import { finishAccount } from "@/features/auth/server/actions";
@@ -20,8 +21,7 @@ type FinishAccountFormProps = {
 export function FinishAccountForm({ defaultName }: FinishAccountFormProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const { formRef, errors, formError, showErrors, fieldEvents } = useFormErrors();
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -38,13 +38,12 @@ export function FinishAccountForm({ defaultName }: FinishAccountFormProps) {
         router.refresh();
         return;
       }
-      setErrors(fieldErrors(result.error));
-      setFormError(result.error.details.length > 0 ? "Check the highlighted fields." : result.error.message);
+      showErrors(fieldErrors(result.error), result.error.details.length > 0 ? "Check the highlighted fields." : result.error.message);
     });
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+    <form ref={formRef} {...fieldEvents} onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
       {formError ? <FormAlert tone="error">{formError}</FormAlert> : null}
       <TextField name="name" label="Full name" autoComplete="name" required maxLength={100} defaultValue={defaultName} error={errors.name} />
       <TextField name="dateOfBirth" label="Date of birth" type="date" autoComplete="bday" required error={errors.dateOfBirth} />

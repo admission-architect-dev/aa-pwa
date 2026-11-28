@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type FormEvent, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { useFormErrors } from "@/components/forms/use-form-errors";
 import { TextField } from "@/components/forms/text-field";
 import { Button } from "@/components/ui/button";
 import { signUp } from "@/features/auth/server/actions";
@@ -13,8 +14,7 @@ import { fieldErrors, formValues } from "./field-errors";
 /** AUTH-01 / SRD 3.3 sign-up form. The server re-validates everything. */
 export function SignUpForm() {
   const [pending, startTransition] = useTransition();
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const { formRef, errors, formError, showErrors, fieldEvents } = useFormErrors();
   const [sentTo, setSentTo] = useState<string | null>(null);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -33,8 +33,7 @@ export function SignUpForm() {
         setSentTo(values.email?.trim() ?? "");
         return;
       }
-      setErrors(fieldErrors(result.error));
-      setFormError(result.error.details.length > 0 ? "Check the highlighted fields." : result.error.message);
+      showErrors(fieldErrors(result.error), result.error.details.length > 0 ? "Check the highlighted fields." : result.error.message);
     });
   }
 
@@ -50,7 +49,7 @@ export function SignUpForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+    <form ref={formRef} {...fieldEvents} onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
       {formError ? <FormAlert tone="error">{formError}</FormAlert> : null}
       <TextField name="name" label="Full name" autoComplete="name" required maxLength={100} error={errors.name} />
       <TextField name="email" label="Email" type="email" autoComplete="email" required maxLength={254} error={errors.email} />

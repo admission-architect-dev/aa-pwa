@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { useFormErrors } from "@/components/forms/use-form-errors";
 import { TextField } from "@/components/forms/text-field";
 import { Button } from "@/components/ui/button";
 import { fieldErrors } from "@/features/auth/components/field-errors";
@@ -26,8 +27,7 @@ export function NewArticleForm() {
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const { formRef, errors, formError, showErrors, fieldEvents } = useFormErrors();
   const [pending, startTransition] = useTransition();
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -38,13 +38,12 @@ export function NewArticleForm() {
         router.push(`/studio/${result.data.id}`);
         return;
       }
-      setErrors(fieldErrors(result.error));
-      setFormError(result.error.details.length > 0 ? "Check the highlighted fields." : result.error.message);
+      showErrors(fieldErrors(result.error), result.error.details.length > 0 ? "Check the highlighted fields." : result.error.message);
     });
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="mt-6 flex max-w-xl flex-col gap-5">
+    <form ref={formRef} {...fieldEvents} onSubmit={onSubmit} noValidate className="mt-6 flex max-w-xl flex-col gap-5">
       {formError ? <FormAlert tone="error">{formError}</FormAlert> : null}
       <fieldset>
         <legend className="text-sm font-semibold text-ink">Type</legend>

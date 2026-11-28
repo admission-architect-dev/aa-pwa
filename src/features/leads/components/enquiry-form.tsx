@@ -3,6 +3,7 @@
 import { type FormEvent, useCallback, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { useFormErrors } from "@/components/forms/use-form-errors";
 import { SelectField } from "@/components/forms/select-field";
 import { TextField } from "@/components/forms/text-field";
 import { TextareaField } from "@/components/forms/textarea-field";
@@ -17,8 +18,7 @@ import { ConsentFields, currentUtm } from "./lead-form-parts";
 /** LEAD-01 enquiry form. The server re-validates everything. */
 export function EnquiryForm() {
   const [pending, startTransition] = useTransition();
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const { formRef, errors, formError, showErrors, fieldEvents } = useFormErrors();
   const [sent, setSent] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaRound, setCaptchaRound] = useState(0);
@@ -50,8 +50,7 @@ export function EnquiryForm() {
       }
       const fields = fieldErrors(result.error);
       delete fields.turnstileToken;
-      setErrors(fields);
-      setFormError(Object.keys(fields).length > 0 ? "Check the highlighted fields." : result.error.message);
+      showErrors(fields, Object.keys(fields).length > 0 ? "Check the highlighted fields." : result.error.message);
     });
   }
 
@@ -65,7 +64,7 @@ export function EnquiryForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+    <form ref={formRef} {...fieldEvents} onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
       {formError ? <FormAlert tone="error">{formError}</FormAlert> : null}
       <div className="grid gap-5 sm:grid-cols-2">
         <TextField name="name" label="Full name" autoComplete="name" required maxLength={100} error={errors.name} />
