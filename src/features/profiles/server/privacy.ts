@@ -8,6 +8,7 @@ import { z } from "zod";
 import { clearSessionCookies } from "@/features/auth/server/set-cookies";
 import { DocumentModel, DocumentVersionModel, StorageUsageModel } from "@/features/document-vault/server/document.model";
 import { SpeakingAttemptModel, SpeakingQuotaModel } from "@/features/speaking-ai/server/speaking.model";
+import { TutorQuotaModel } from "@/features/test-prep-tutor/server/tutor.model";
 import { ApplicationModel, CalendarFeedModel } from "@/features/applications/server/application.model";
 import { CertificateModel, EnrolmentModel, InternApplicationModel, InternMessageModel, ProgrammeRatingModel, SubmissionModel } from "@/features/internships/server/internship.model";
 import { PsyResultModel } from "@/features/psychometric/server/psy.model";
@@ -379,6 +380,7 @@ export async function eraseUser(userId: string): Promise<void> {
     StorageUsageModel.deleteOne({ _id: userId }),
     SpeakingAttemptModel.deleteMany({ userId }),
     SpeakingQuotaModel.deleteMany({ userId }),
+    TutorQuotaModel.deleteMany({ userId }),
     ServiceRequestModel.deleteMany({ studentId: userId }),
     FavouriteModel.deleteMany({ userId }),
     ApplicationModel.deleteMany({ studentId: userId }),

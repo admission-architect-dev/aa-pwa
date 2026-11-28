@@ -29,6 +29,7 @@ import "@/features/settings/server/setting.model";
 import "@/features/university-finder/server/university.model";
 import "@/features/speaking-ai/server/speaking.model";
 import "@/features/support/server/support.model";
+import "@/features/test-prep-tutor/server/tutor.model";
 import "@/lib/audit/audit-entry.model";
 import "@/lib/auth/auth-indexes";
 import "@/lib/auth/guardian.model";
