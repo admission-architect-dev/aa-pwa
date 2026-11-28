@@ -30,7 +30,7 @@ import { retrieveChunks } from "./kb-retrieve";
 
 const DEVICE_PURPOSE = "assistant-device:v1:";
 
-function deviceSignature(id: string, env: Pick<AppEnvConfig, "authSecret">): string {
+function deviceSignature(id: string, env: Pick<AppEnvConfig, "authSecret" | "appEnv">): string {
   return createHmac("sha256", appSecretFor(env)).update(`${DEVICE_PURPOSE}${id}`).digest("base64url");
 }
 

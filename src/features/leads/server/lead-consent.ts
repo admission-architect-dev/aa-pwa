@@ -18,26 +18,26 @@ const TOKEN_PURPOSE = "lead-unsubscribe:v1:";
 const EXPORT_ROLES: ReadonlySet<Role> = new Set<Role>(["admin", "super_admin"]);
 const INVALID_LINK = "This unsubscribe link isn't valid.";
 
-function signature(leadId: string, env: Pick<AppEnvConfig, "authSecret">): string {
+function signature(leadId: string, env: Pick<AppEnvConfig, "authSecret" | "appEnv">): string {
   return createHmac("sha256", appSecretFor(env)).update(`${TOKEN_PURPOSE}${leadId}`).digest("base64url");
 }
 
 /** LEAD-04: a signed link token, so unsubscribing needs no sign-in and can't be forged. */
-export function unsubscribeToken(leadId: string, env: Pick<AppEnvConfig, "authSecret">): string {
+export function unsubscribeToken(leadId: string, env: Pick<AppEnvConfig, "authSecret" | "appEnv">): string {
   return `${leadId}.${signature(leadId, env)}`;
 }
 
-export function unsubscribeUrl(leadId: string, env: Pick<AppEnvConfig, "authSecret" | "appUrl">): string {
+export function unsubscribeUrl(leadId: string, env: Pick<AppEnvConfig, "authSecret" | "appUrl" | "appEnv">): string {
   return `${env.appUrl}/unsubscribe?token=${encodeURIComponent(unsubscribeToken(leadId, env))}`;
 }
 
 /** RFC 8058 one-click headers that every marketing email must carry (LEAD-04). */
-export function marketingEmailHeaders(leadId: string, env: Pick<AppEnvConfig, "authSecret" | "appUrl">): Record<string, string> {
+export function marketingEmailHeaders(leadId: string, env: Pick<AppEnvConfig, "authSecret" | "appUrl" | "appEnv">): Record<string, string> {
   const url = `${env.appUrl}/api/v1/leads/unsubscribe?token=${encodeURIComponent(unsubscribeToken(leadId, env))}`;
   return { "List-Unsubscribe": `<${url}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
 }
 
-function leadIdFromToken(token: string, env: Pick<AppEnvConfig, "authSecret">): string | null {
+function leadIdFromToken(token: string, env: Pick<AppEnvConfig, "authSecret" | "appEnv">): string | null {
   const [leadId, given, extra] = token.split(".");
   if (!leadId || !given || extra !== undefined || !z.uuid().safeParse(leadId).success) return null;
   const expected = Buffer.from(signature(leadId, env));
