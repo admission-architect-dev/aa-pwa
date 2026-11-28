@@ -4,8 +4,34 @@ import type { AssistantReply } from "../server/assistant-answer";
 
 const COUNSELLOR_HREF = "/contact?utm_source=assistant";
 
+/** KB-03 mixed mode: a general answer is always labelled as not from our guides. */
+export function GeneralAnswerLabel() {
+  return <p className="mb-2 inline-block rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-ink">General answer, not from our guides</p>;
+}
+
+export function GeneralAnswerNote() {
+  return (
+    <p className="mt-3 text-sm text-ink-muted">
+      Fees, visa rules and deadlines change. Check them on the official university or government website, or{" "}
+      <Link href={COUNSELLOR_HREF} className="font-semibold text-brand-strong underline">
+        talk to a counsellor
+      </Link>
+      .
+    </p>
+  );
+}
+
 /** Plain text on purpose: model output is never rendered as HTML or Markdown. */
 export function AssistantBubble({ reply }: { reply: AssistantReply }) {
+  if (reply.status === "general") {
+    return (
+      <div className="max-w-prose">
+        <GeneralAnswerLabel />
+        <p className="leading-7 whitespace-pre-wrap">{reply.answer}</p>
+        <GeneralAnswerNote />
+      </div>
+    );
+  }
   return (
     <div className="max-w-prose">
       <p className="leading-7 whitespace-pre-wrap">{reply.answer}</p>

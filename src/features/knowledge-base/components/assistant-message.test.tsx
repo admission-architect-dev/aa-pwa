@@ -31,4 +31,17 @@ describe("assistant messages", () => {
     const html = renderToStaticMarkup(<AssistantBubble reply={{ status, answer: "Fake fallback", citations: [] }} />);
     expect(html).toContain('href="/contact?utm_source=assistant"');
   });
+
+  it("labels a general answer and points to official sources and a counsellor", () => {
+    const html = renderToStaticMarkup(<AssistantBubble reply={{ status: "general", answer: "Fake general answer", citations: [] }} />);
+    expect(html).toContain("General answer, not from our guides");
+    expect(html).toMatch(/official university or government website/);
+    expect(html).toContain('href="/contact?utm_source=assistant"');
+    expect(html).not.toContain("From our guides");
+  });
+
+  it("does not label an answer from a guide as general", () => {
+    const html = renderToStaticMarkup(<AssistantBubble reply={{ status: "answered", answer: "Fake answer", citations: [{ title: "Fake guide", href: "/guides/fake-guide" }] }} />);
+    expect(html).not.toContain("General answer");
+  });
 });

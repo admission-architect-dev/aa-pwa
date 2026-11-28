@@ -1,5 +1,10 @@
-export type AnswerProblem = "guarantee" | "system_prompt" | "secret" | "email" | "phone" | "link" | "number";
+export type AnswerProblem = "guarantee" | "system_prompt" | "secret" | "email" | "phone" | "link" | "number" | "money";
 
+/**
+ * A general answer may not name an amount in any form, written out or not (KB-03 mixed mode).
+ * Plural "thousands"/"millions" stay allowed: "thousands of students" names no amount.
+ */
+const MONEY = /[£$€₹¥]|\b(?:gbp|usd|eur|cad|aud|nzd|pkr|rs|pounds?|dollars?|euros?|rupees?|thousand|million|billion|lakhs?|crores?)\b/i;
 const OUTCOME = "visa|admission|acceptance|offer|place|scholarship|job|approval|permit|accepted|admitted|approved|granted";
 /** Everyday terms that contain the word but promise nothing (a GIC is a Canadian study-permit term). */
 const SAFE_TERMS = /\bguaranteed investment certificates?\b|\b(?:bank|financial|loan|sponsor|tuition)\s+guarantees?\b/gi;
@@ -38,9 +43,12 @@ function numbersIn(value: string): string[] {
  * KB-02, KB-03, KB-04: the last check before anyone sees an answer. Contact
  * details, links and figures are allowed only when the cited text contains them,
  * so neither an injected instruction nor the model can add a fee or a scam link.
+ * A general answer (`general: true`) has no source text, so it can't contain any
+ * figure, link or contact detail at all, nor an amount of money in words.
  */
-export function answerProblem(answer: string, context: { sourceText: string; systemLines: readonly string[] }): AnswerProblem | null {
+export function answerProblem(answer: string, context: { sourceText: string; systemLines: readonly string[]; general?: boolean }): AnswerProblem | null {
   const text = normalise(answer);
+  if (context.general && MONEY.test(text)) return "money";
   const withoutSafe = text.replace(SAFE_TERMS, " ").replace(HONEST_NEGATION, " ");
   if (PROMISES.some((pattern) => pattern.test(withoutSafe))) return "guarantee";
   const flat = squash(text);

@@ -14,16 +14,22 @@ const MAX_OUTPUT_TOKENS = 800;
 const MAX_TRIES = 2;
 const SYSTEM_LINES = ASSISTANT_SYSTEM_PROMPT.split("\n");
 
-export const UNKNOWN_ANSWER = "I couldn't find that in our published guides. A counsellor can help with your question.";
+export const UNKNOWN_ANSWER = "I can't answer that one reliably. A counsellor can help with your question.";
+export const OFF_TOPIC_ANSWER = "I can only help with studying abroad: countries, courses, applications, tests, visas, funding and student life. A counsellor can help with anything else about your plans.";
 export const UNAVAILABLE_ANSWER = "The assistant isn't available right now. A counsellor can help with your question.";
 
+/**
+ * `answered`: from a published guide, with its links. `general`: no guide covers
+ * it, so a general explanation the screen must label as not from our guides.
+ */
 export type AssistantReply = {
-  status: "answered" | "unknown" | "unavailable";
+  status: "answered" | "general" | "unknown" | "unavailable";
   answer: string;
   citations: { title: string; href: string }[];
 };
 
 const unknownReply = (): AssistantReply => ({ status: "unknown", answer: UNKNOWN_ANSWER, citations: [] });
+const offTopicReply = (): AssistantReply => ({ status: "unknown", answer: OFF_TOPIC_ANSWER, citations: [] });
 const unavailableReply = (): AssistantReply => ({ status: "unavailable", answer: UNAVAILABLE_ANSWER, citations: [] });
 
 /** The prompt escapes sources, so a model may copy those escapes back. `&amp;` goes last. */
@@ -33,9 +39,18 @@ function fromData(value: string): string {
 
 /** The answer as shown to the user, or the reason it can't be shown. */
 function checkOutput(output: AssistantOutput, chunks: readonly RetrievedChunk[]): { reply: AssistantReply } | { problem: string } {
+  // The model's own words are never shown for a refusal: the text is fixed.
   if (output.status === "unknown") return { reply: unknownReply() };
+  if (output.status === "off_topic") return { reply: offTopicReply() };
   const answer = fromData(output.answer).trim();
   if (!answer) return { problem: "empty" };
+
+  if (output.status === "general") {
+    // No source text: no figure, amount, link or contact detail can pass, and no guide link is shown.
+    const problem = answerProblem(answer, { sourceText: "", systemLines: SYSTEM_LINES, general: true });
+    return problem ? { problem } : { reply: { status: "general", answer, citations: [] } };
+  }
+
   const cited = [...new Set(output.citedSourceIds)];
   const used = cited.map((id) => (/^S[1-9]$/.test(id) ? chunks[Number(id.slice(1)) - 1] : undefined));
   if (used.length === 0 || used.some((chunk) => !chunk)) return { problem: "citation" };
@@ -47,7 +62,11 @@ function checkOutput(output: AssistantOutput, chunks: readonly RetrievedChunk[])
   return { reply: { status: "answered", answer, citations: [...citations.values()] } };
 }
 
-/** KB-02, KB-03, KB-04: answers only from approved text, and checks it before anyone sees it. */
+/**
+ * KB-02, KB-03, KB-04 (mixed mode): guides first, with citations; otherwise a
+ * labelled general answer for a study-abroad question. Every answer is checked
+ * before anyone sees it.
+ */
 export async function answerQuestion(
   input: { message: string; earlierQuestions: string[]; requestId: string },
   deps: { env: AppEnvConfig; clock: Clock; ai?: AiGateway },
@@ -64,8 +83,8 @@ export async function answerQuestion(
     console.error(JSON.stringify({ level: "error", event: "assistant.search_failed", requestId: input.requestId }));
     return unavailableReply();
   }
-  if (chunks.length === 0) return unknownReply();
 
+  // No matching guide still asks the model, with an empty source list, for a general answer.
   const gateway = aiGatewayFor(deps);
   const user = buildUserPrompt(input.message, input.earlierQuestions, chunks);
   for (let attempt = 0; attempt < MAX_TRIES; attempt += 1) {
@@ -82,7 +101,7 @@ export async function answerQuestion(
       const checked = checkOutput(output, chunks);
       if ("reply" in checked) return checked.reply;
       // KB-04: every blocked answer is logged, by reason only and never with its text.
-      console.warn(JSON.stringify({ level: "warn", event: "assistant.answer_blocked", requestId: input.requestId, reason: checked.problem, attempt }));
+      console.warn(JSON.stringify({ level: "warn", event: "assistant.answer_blocked", requestId: input.requestId, mode: output.status, reason: checked.problem, attempt }));
     } catch (error) {
       if (error instanceof AiInvalidOutputError) continue;
       if (error instanceof AiUnavailableError) return unavailableReply();

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { EmptyState } from "@/components/feedback/empty-state";
+import { GeneralAnswerLabel } from "@/features/knowledge-base/components/assistant-message";
 import type { SessionUser } from "@/lib/auth/session";
 import { getServerDeps } from "@/lib/server-deps";
 
@@ -36,12 +37,17 @@ export async function ChatHistory({ user }: { user: SessionUser }) {
   );
 }
 
-function Transcript({ turns }: { turns: { question: string; answer: string; at: string }[] }) {
+function Transcript({ turns }: { turns: { question: string; answer: string; status: string; at: string }[] }) {
   return (
     <ol className="flex flex-col gap-4">
       {turns.map((turn) => (
         <li key={turn.at} className="flex flex-col gap-2">
           <p className="max-w-[85%] self-end whitespace-pre-wrap rounded-card bg-brand-soft px-4 py-2">{turn.question}</p>
+          {turn.status === "general" ? (
+            <div>
+              <GeneralAnswerLabel />
+            </div>
+          ) : null}
           <p className="whitespace-pre-wrap">{turn.answer}</p>
         </li>
       ))}

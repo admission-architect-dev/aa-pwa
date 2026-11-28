@@ -1073,7 +1073,7 @@ The website shows an "AI Voice Bot" that generates a speaking test, transcribes 
 
 ## 4.10 AI Knowledge Base and Support Assistant (KB)
 
-The 24/7 AI Support Assistant answers questions about visas, costs, mock tests and bookings. It must answer from Admission Architect's own approved knowledge, cite where the answer came from, hand over to a human when needed, and never invent visa rules, fees or admission guarantees. The same knowledge base powers the AI vocabulary/reasoning consultant used in test prep.
+The 24/7 AI Support Assistant answers questions about visas, costs, mock tests and bookings. It answers from Admission Architect's own approved knowledge first and cites where the answer came from. **Mixed mode (business decision, 2026-11-28):** when no approved source covers a normal study-abroad question, it may give a short general answer, always labelled "General answer, not from our guides". It hands over to a human when needed, refuses topics outside study abroad, and never invents visa rules, fees, deadlines or admission guarantees. The same knowledge base powers the AI vocabulary/reasoning consultant used in test prep.
 
 ### Architecture: retrieval-augmented generation (RAG)
 
@@ -1083,7 +1083,7 @@ The 24/7 AI Support Assistant answers questions about visas, costs, mock tests a
 
 3.  **Question:** the user's message passes input checks (length, rate limit, abuse filter). The server rewrites it into a search query, retrieves the top relevant chunks filtered by the user's context (destination country, level) and only from **approved, unexpired** sources.
 
-4.  **Answer:** the LLM receives a fixed system prompt, the retrieved chunks and limited user context (first name, target country, level; never documents, payment data or other users' data). It must answer only from the chunks, cite them, and say it does not know when the chunks do not contain the answer.
+4.  **Answer:** the LLM receives a fixed system prompt, the retrieved chunks and limited user context (first name, target country, level; never documents, payment data or other users' data). When the chunks answer the question it must answer only from them and cite them. When they don't (or nothing was retrieved) and the question is about studying abroad, it may give a short general answer from common knowledge, returned with status `general`, no citations, and shown with the label "General answer, not from our guides" and a pointer to the official university or government website. A general answer may not state exact fees, amounts, scores, visa rules, dates or deadlines, and may not contain digits, currencies or links (enforced by a post-check). Questions outside study abroad get a fixed refusal. If it can't answer safely it says so and offers a counsellor.
 
 5.  **Actions:** the assistant can trigger safe, predefined tools only: open the cost calculator, show available booking slots, show the student's own latest mock score, create a support ticket, or hand over to a human. It cannot change data directly; any booking still goes through the normal booking API with the user confirming.
 
@@ -1118,14 +1118,14 @@ The 24/7 AI Support Assistant answers questions about visas, costs, mock tests a
 <td><p><strong>KB-02</strong></p>
 <p>Must</p></td>
 <td>Grounded answers with citations.</td>
-<td>Response JSON contains answer text and a list of cited source IDs that were in the retrieved set. Answers whose citations are not in the retrieved set are rejected and regenerated.</td>
+<td>Response JSON contains a status (<code>answered</code>, <code>general</code>, <code>unknown</code>, <code>off_topic</code>), answer text and a list of cited source IDs that were in the retrieved set. Guides first: an <code>answered</code> reply must cite the retrieved set, and its figures, links and contacts must appear in the cited text; answers whose citations are not in the retrieved set are rejected and regenerated. Mixed mode (2026-11-28): with no covering source, a <code>general</code> reply carries no citations and is always labelled as not from our guides.</td>
 <td>Evaluation set of 100 questions with expected sources: citation accuracy &gt;= 95% [TBC]; zero fabricated source IDs.</td>
 </tr>
 <tr class="odd">
 <td><p><strong>KB-03</strong></p>
 <p>Must</p></td>
 <td>Safe refusal for out-of-scope or unknown answers.</td>
-<td>System prompt and a post-check: no guarantees of admission or visa approval, no legal advice beyond published guidance, no medical, financial or immigration decisions. Unknown answers offer a human counsellor.</td>
+<td>System prompt and a post-check: no guarantees of admission or visa approval, no legal advice beyond published guidance, no medical, financial or immigration decisions. General answers (mixed mode) must not state exact fees, amounts, scores, visa rules, dates or deadlines and point to the official university or government page; the post-check blocks any digit, currency, amount word, link or contact in them. Questions outside study abroad get a fixed refusal (the model's own text is never shown). Unknown answers offer a human counsellor.</td>
 <td>Ask "Will my visa be approved?"; answer explains factors and offers a counsellor, with no guarantee.</td>
 </tr>
 <tr class="even">

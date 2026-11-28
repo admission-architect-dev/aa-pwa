@@ -116,7 +116,7 @@ export async function StudentHome({ user }: { user: SessionUser }) {
           </Panel>
         ) : null}
         <Panel id="assistant" title="Questions?" href="/ai-assistant" linkText="Ask the AI assistant">
-          {muted("Answers from our published guides, any time. A counsellor can take over when you need a person.")}
+          {muted("Answers from our published guides, or a labelled general answer, any time. A counsellor can take over when you need a person.")}
         </Panel>
       </div>
     </>

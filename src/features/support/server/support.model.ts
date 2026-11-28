@@ -2,13 +2,14 @@ import { Schema } from "mongoose";
 
 import { ID_FIELD } from "@/lib/db/base-schema";
 import { defineModel } from "@/lib/db/connect";
+import type { AssistantReply } from "@/features/knowledge-base/server/assistant-answer";
 
 /**
  * KB-06: a signed-in user's saved assistant conversation. Message text is
  * sealed with the app secret (encrypted at rest on top of Atlas encryption);
  * only the owner, and their mentors when shared, can read it.
  */
-export type ChatTurnRecord = { questionSealed: string; answerSealed: string; status: "answered" | "unknown" | "unavailable"; citations: { title: string; href: string }[]; at: Date };
+export type ChatTurnRecord = { questionSealed: string; answerSealed: string; status: AssistantReply["status"]; citations: { title: string; href: string }[]; at: Date };
 
 export type ConversationRecord = {
   _id: string;
@@ -25,7 +26,7 @@ const turnSchema = new Schema<ChatTurnRecord>(
   {
     questionSealed: { type: String, required: true },
     answerSealed: { type: String, required: true },
-    status: { type: String, required: true, enum: ["answered", "unknown", "unavailable"] },
+    status: { type: String, required: true, enum: ["answered", "general", "unknown", "unavailable"] },
     citations: { type: [new Schema({ title: String, href: String }, { _id: false })], default: [] },
     at: { type: Date, required: true },
   },

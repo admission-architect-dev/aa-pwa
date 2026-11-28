@@ -171,11 +171,22 @@ describe("assistant action (KB-05)", () => {
     expect(completeJson).toHaveBeenCalledTimes(2);
   });
 
-  it("a question with no matching content doesn't use the site allowance", async () => {
+  it("KB-05 a general answer (no matching guide) is labelled and still counts against every limit", async () => {
     deps = { ...deps, env: { ...deps.env, aiDailyMessageCap: 1 } };
-    await ask(createMemoryCookieJar(), { headers: student, message: "unmatchedword" });
-    const matched = await ask(createMemoryCookieJar(), { headers: student });
-    expect(matched.ok && matched.data.status).toBe("answered");
+    completeJson.mockImplementation(async () => ({ status: "general", answer: "Fake general answer.", citedSourceIds: [] }));
+    const general = await ask(createMemoryCookieJar(), { headers: student, message: "unmatchedword" });
+    expect(general.ok && general.data).toMatchObject({ status: "general", citations: [], remaining: 29 });
+    nextMinute();
+    const stopped = await ask(createMemoryCookieJar(), { headers: student, message: "unmatchedword" });
+    expect(stopped.ok && stopped.data.status).toBe("unavailable");
+    expect(completeJson).toHaveBeenCalledTimes(1);
+  });
+
+  it("KB-05 a guest's general question still needs the Turnstile check", async () => {
+    completeJson.mockImplementation(async () => ({ status: "general", answer: "Fake general answer.", citedSourceIds: [] }));
+    const refused = await ask(createMemoryCookieJar(), { message: "unmatchedword" });
+    expect(!refused.ok && refused.error.code).toBe("VALIDATION_FAILED");
+    expect(completeJson).not.toHaveBeenCalled();
   });
 
   it("I1 one device can't fire a burst into the model", async () => {
