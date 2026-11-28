@@ -22,6 +22,8 @@ export const metadata: Metadata = {
   },
   description: SITE_CONFIG.description,
   applicationName: SITE_CONFIG.name,
+  // iPhone "Add to Home Screen" opens full screen with this name. The icon is src/app/apple-icon.png (180 px PNG; iOS ignores SVG icons).
+  appleWebApp: { capable: true, title: SITE_CONFIG.shortName, statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
