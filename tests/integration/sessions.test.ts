@@ -206,6 +206,8 @@ describe("AUTH-05/06/07 sessions, devices and reset", () => {
       await register();
       await UserModel.updateOne({ email: person.email }, { $set: { role: "mentor" } });
       const cookie = await signIn();
+      // Mentors need two-step sign-in (R94); these sessions passed it.
+      await UserModel.db.collection("sessions").updateMany({}, { $set: { mfaVerifiedAt: now } });
       now = new Date(now.getTime() + 7 * HOUR_MS);
       expect(await whoIs(cookie)).toMatchObject({ role: "mentor" });
       now = new Date(now.getTime() + HOUR_MS + 1000);
@@ -326,6 +328,8 @@ describe("AUTH-05/06/07 sessions, devices and reset", () => {
       await signIn();
       now = new Date(now.getTime() + 7 * HOUR_MS);
       const later = await signIn();
+      // Mentors need two-step sign-in (R94); these sessions passed it.
+      await UserModel.db.collection("sessions").updateMany({}, { $set: { mfaVerifiedAt: now } });
       now = new Date(now.getTime() + HOUR_MS + 1000);
       const { outcome } = await call(listDevicesDefinition, {}, { cookie: later });
       expect(outcome.ok && outcome.data.map((d) => d.current)).toEqual([true]);
@@ -337,6 +341,8 @@ describe("AUTH-05/06/07 sessions, devices and reset", () => {
       await register();
       await UserModel.updateOne({ email: person.email }, { $set: { role: "mentor" } });
       const cookie = await signIn();
+      // Mentors need two-step sign-in (R94); these sessions passed it.
+      await UserModel.db.collection("sessions").updateMany({}, { $set: { mfaVerifiedAt: now } });
       now = new Date(now.getTime() + 7 * HOUR_MS);
       const { jar } = await call(changePasswordDefinition, { currentPassword: person.password, newPassword: "a brand new passphrase" }, { cookie });
       const fresh = cookieOf(jar);

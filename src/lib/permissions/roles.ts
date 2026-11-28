@@ -11,8 +11,10 @@ export type Role = (typeof ROLES)[number];
 /**
  * Roles that can't finish signing in without an authenticator code (RBAC-04).
  * Content Editors are included because they can change the public site (decision 2026-11-21).
+ * Mentors are included because they read leads and students' files (owner decision 2026-11-28, R94).
+ * These roles also can't sign in with Google, which can't ask for the code.
  */
-export const MFA_REQUIRED_ROLES: ReadonlySet<Role> = new Set<Role>(["admin", "super_admin", "content_editor"]);
+export const MFA_REQUIRED_ROLES: ReadonlySet<Role> = new Set<Role>(["admin", "super_admin", "content_editor", "mentor"]);
 
 /**
  * What each role may do. Permissions grow here as modules are built; the
