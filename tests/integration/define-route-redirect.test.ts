@@ -11,7 +11,7 @@ vi.mock("next/server", () => ({ connection: () => Promise.resolve(), after: () =
 vi.mock("@/lib/access/prepare-database", () => ({ prepareDatabase: () => Promise.resolve() }));
 vi.mock("@/lib/server-deps", () => ({
   getServerDeps: () => ({
-    env: { appEnv: "test", appUrl: "http://localhost:3000", trustProxyHops: 0, onVercel: false },
+    env: { appEnv: "test", appUrl: "http://localhost:3000", trustProxyHops: 0, geoHost: null },
     clock: { now: () => new Date("2026-11-20T09:00:00Z") },
     email: { send: async () => undefined },
   }),

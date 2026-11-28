@@ -104,7 +104,7 @@ describe("AUTH-05/06/07 sessions, devices and reset", () => {
         appEnv: "test",
         appUrl: "http://localhost:3000",
         trustProxyHops: 0,
-        onVercel: false,
+        geoHost: null,
         mongodbUri: db.uri,
         authSecret: null,
         groqApiKey: null,

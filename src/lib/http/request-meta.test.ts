@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveClientCountry, resolveClientIp, resolveRequestId } from "./request-meta";
+import { geoHostFrom, resolveClientCountry, resolveClientIp, resolveRequestId } from "./request-meta";
 
 describe("resolveClientIp (risk A9)", () => {
   const headers = (xff: string) => new Headers({ "x-forwarded-for": xff });
@@ -20,12 +20,36 @@ describe("resolveClientIp (risk A9)", () => {
   });
 });
 
-describe("resolveClientCountry (AUTH-05)", () => {
-  const headers = new Headers({ "x-vercel-ip-country": "pk" });
+describe("resolveClientCountry (AUTH-05, QA bug #3)", () => {
+  const vercel = new Headers({ "x-vercel-ip-country": "pk" });
+  const nfGeo = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64");
+
   it("trusts Vercel's country header only on Vercel", () => {
-    expect(resolveClientCountry(headers, true)).toBe("PK");
-    expect(resolveClientCountry(headers, false)).toBeNull();
-    expect(resolveClientCountry(new Headers({ "x-vercel-ip-country": "Pakistan" }), true)).toBeNull();
+    expect(resolveClientCountry(vercel, "vercel")).toBe("PK");
+    expect(resolveClientCountry(vercel, null)).toBeNull();
+    expect(resolveClientCountry(vercel, "netlify")).toBeNull();
+    expect(resolveClientCountry(new Headers({ "x-vercel-ip-country": "Pakistan" }), "vercel")).toBeNull();
+  });
+
+  it("reads Netlify's x-nf-geo (base64 JSON with country.code) on Netlify", () => {
+    const headers = new Headers({ "x-nf-geo": nfGeo({ city: "Lahore", country: { code: "PK", name: "Pakistan" } }) });
+    expect(resolveClientCountry(headers, "netlify")).toBe("PK");
+    expect(resolveClientCountry(headers, "vercel")).toBeNull();
+    expect(resolveClientCountry(headers, null)).toBeNull();
+  });
+
+  it("falls back to Netlify's x-country header", () => {
+    expect(resolveClientCountry(new Headers({ "x-country": "ae" }), "netlify")).toBe("AE");
+    expect(resolveClientCountry(new Headers({ "x-nf-geo": "not base64 json", "x-country": "GB" }), "netlify")).toBe("GB");
+    expect(resolveClientCountry(new Headers({ "x-nf-geo": nfGeo({ country: { code: "<script>" } }) }), "netlify")).toBeNull();
+    expect(resolveClientCountry(new Headers({ "x-country": "United Kingdom" }), "netlify")).toBeNull();
+  });
+
+  it("knows the host from runtime settings (Netlify functions get SITE_ID and SITE_NAME)", () => {
+    expect(geoHostFrom({ VERCEL: "1" })).toBe("vercel");
+    expect(geoHostFrom({ SITE_ID: "abc", SITE_NAME: "aa-pwa-staging" })).toBe("netlify");
+    expect(geoHostFrom({ SITE_ID: "abc" })).toBeNull();
+    expect(geoHostFrom({})).toBeNull();
   });
 });
 
