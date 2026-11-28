@@ -83,7 +83,7 @@ The token can act on your whole Netlify account, which is why it lives only as a
 
 ## 5. Deploy
 
-Every time CI passes on `main`, the **Deploy staging** workflow builds the app and uploads it to Netlify (about 5–10 minutes). To deploy by hand, for example after changing a setting: GitHub → **Actions → Deploy staging → Run workflow** (branch `main`).
+Deploys are **by hand**: GitHub → **Actions → Deploy staging → Run workflow** (branch `main`), or `gh workflow run deploy-staging.yml --ref main`. It builds the app and uploads it to Netlify (about 5–10 minutes), and refuses if CI hasn't passed for that commit. Deploy after merging app changes or changing a setting, not after docs-only changes: each production deploy costs about **15 of the free plan's 300 credits a month** (Netlify → team → **Usage & billing**). When credits run out, Netlify pauses the site until the next period.
 
 After the first deploy:
 
