@@ -50,8 +50,12 @@ const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  // Camera and microphone stay off; the speaking pages enable the microphone when they are built (SRD 5.3).
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), display-capture=(), geolocation=(), payment=()" },
+  // SRD 5.3. QA bug #4: Speaking AI (SPEAK) records answers, so our own pages may
+  // ask for the microphone; embedded frames (Turnstile, YouTube) still can't, and
+  // the browser still asks the student first. Site-wide rather than only on
+  // /speaking because the policy belongs to the document: a student who clicks
+  // through to /speaking from the dashboard keeps the dashboard's policy.
+  { key: "Permissions-Policy", value: "camera=(), microphone=(self), display-capture=(), geolocation=(), payment=()" },
   // SRD 5.3: HSTS with preload (production only, never on localhost).
   ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" }]),
 ];

@@ -299,24 +299,33 @@ export async function listOwnApplications(studentId: string): Promise<StudentApp
 }
 
 /** VINT-04: contact details are only shown from the offer stage on. */
-export type ApplicantView = { id: string; studentName: string; email: string | null; phone: string | null; statement: string; answers: string[]; cvDocumentId: string | null; status: InternApplicationStatus; createdAt: string };
+/** `under18` is true when the applicant is a minor, or their age isn't on file (VINT-11). */
+export type ApplicantView = { id: string; studentName: string; email: string | null; phone: string | null; under18: boolean; statement: string; answers: string[]; cvDocumentId: string | null; status: InternApplicationStatus; createdAt: string };
 
 const CONTACT_FROM: InternApplicationStatus[] = ["offered", "accepted", "enrolled"];
 
-export async function listApplicants(user: SessionUser, programmeId: string): Promise<ApplicantView[] | null> {
+/**
+ * VINT-04: contact details only from the offer. VINT-11, QA bug #28: never a
+ * minor's personal email or phone (contact stays on the platform). An unknown
+ * age counts as under 18. Ages use the app clock, so pass `clock.now()`.
+ */
+export async function listApplicants(user: SessionUser, programmeId: string, now: Date): Promise<ApplicantView[] | null> {
   const programme = await ProgrammeModel.findById(programmeId, { orgId: 1 }).lean();
   if (!programme || !(await canActForOrg(user, programme.orgId))) return null;
   const applications = await InternApplicationModel.find({ programmeId }).sort({ createdAt: 1 }).lean<InternApplicationRecord[]>();
   const ids = applications.map((application) => application.studentId);
-  const [users, profiles] = await Promise.all([UserModel.find({ _id: op({ $in: ids }) }, { name: 1, email: 1 }).lean(), ProfileModel.find({ _id: op({ $in: ids }) }, { phone: 1 }).lean()]);
+  const [users, profiles] = await Promise.all([UserModel.find({ _id: op({ $in: ids }) }, { name: 1, email: 1, dateOfBirth: 1 }).lean(), ProfileModel.find({ _id: op({ $in: ids }) }, { phone: 1 }).lean()]);
   return applications.map((application) => {
     const student = users.find((candidate) => candidate._id === application.studentId);
-    const contact = CONTACT_FROM.includes(application.status);
+    const age = ageOn(student?.dateOfBirth, now);
+    const under18 = age === null || age < 18;
+    const contact = CONTACT_FROM.includes(application.status) && !under18;
     return {
       id: application._id,
       studentName: student?.name ?? "Deleted user",
       email: contact ? (student?.email ?? null) : null,
       phone: contact ? (profiles.find((profile) => profile._id === application.studentId)?.phone ?? null) : null,
+      under18,
       statement: application.statement,
       answers: application.answers,
       cvDocumentId: application.cvDocumentId,

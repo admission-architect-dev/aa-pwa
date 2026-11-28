@@ -5,6 +5,7 @@ import { defineAction } from "@/lib/access/define-action";
 import { issueCertificateDefinition, revokeCertificateDefinition } from "./certificates";
 import { changeEnrolmentDefinition, recordCheckInDefinition, reviewSubmissionDefinition, submitEvaluationDefinition, submitWorkDefinition } from "./delivery";
 import { acceptOfferDefinition, applyDefinition, moveApplicationDefinition, withdrawDefinition } from "./intern-applications";
+import { submissionFileLinkDefinition } from "./submission-files";
 import { closeReportDefinition, postMessageDefinition, rateInternDefinition, rateProgrammeDefinition, reportMessageDefinition } from "./messages";
 import {
   acceptSafeguardingDefinition,
@@ -44,3 +45,4 @@ export const reportMessage = defineAction(reportMessageDefinition);
 export const closeReport = defineAction(closeReportDefinition);
 export const rateProgramme = defineAction(rateProgrammeDefinition);
 export const rateIntern = defineAction(rateInternDefinition);
+export const getSubmissionFileLink = defineAction(submissionFileLinkDefinition);

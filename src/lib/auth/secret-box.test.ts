@@ -26,4 +26,12 @@ describe("secret box (TOTP secrets encrypted at rest)", () => {
     expect(() => openSecret(tampered, APP_SECRET)).toThrow();
     expect(() => openSecret(sealed, "y".repeat(40))).toThrow();
   });
+
+  it("QA bug #22: round-trips empty text (a ticket with no chat, or a blank assistant answer)", () => {
+    const sealed = sealSecret(Buffer.alloc(0), APP_SECRET);
+    expect(openSecret(sealed, APP_SECRET).length).toBe(0);
+    const [version, nonce, , tag] = sealed.split(".");
+    expect(() => openSecret([version, nonce, "", "A".repeat(tag?.length ?? 22)].join("."), APP_SECRET)).toThrow();
+    expect(() => openSecret("v1..", APP_SECRET)).toThrow();
+  });
 });

@@ -20,7 +20,7 @@ export function leadDeps(uri: string): ServerDeps {
       appEnv: "test",
       appUrl: "http://localhost:3000",
       trustProxyHops: 0,
-      onVercel: false,
+      geoHost: null,
       mongodbUri: uri,
       authSecret: null,
       groqApiKey: null,

@@ -67,6 +67,15 @@ describe("KB-06/07 chat history and human handoff", () => {
     expect(await ConversationModel.countDocuments({})).toBe(1);
   });
 
+  it("KB-07, QA bug #22: a question sent without a chat shows no transcript, not 'can't be read'", async () => {
+    const student = await makeUser("student");
+    const admin = await makeUser("admin");
+    const { ticketId } = expectOk(await runAs(openTicketDefinition, { topic: "account", message: "I can't see my booking anywhere." }, student, deps));
+    const ticket = await getTicket(admin, ticketId, deps.env, time.clock.now());
+    expect(ticket?.transcript).toBe("");
+    expect(ticket?.messages[0]?.text).toBe("I can't see my booking anywhere.");
+  });
+
   it("KB-07 acceptance: a handoff creates a ticket with the transcript, acknowledges the student and tracks the reply time", async () => {
     const student = await makeUser("student");
     const admin = await makeUser("admin");

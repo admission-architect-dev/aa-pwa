@@ -28,7 +28,7 @@ const deps: ServerDeps = {
     appEnv: "test",
     appUrl: "http://localhost:3000",
     trustProxyHops: 0,
-    onVercel: false,
+    geoHost: null,
     mongodbUri: null,
     authSecret: null,
     groqApiKey: null,

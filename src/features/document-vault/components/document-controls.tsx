@@ -6,6 +6,7 @@ import { type ChangeEvent, type FormEvent, useState, useTransition } from "react
 import { FormAlert } from "@/components/feedback/form-alert";
 import { inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
 import { Button } from "@/components/ui/button";
+import { HOST_TOO_LARGE_MESSAGE, prepareUpload, uploadLimitBytes } from "@/lib/files/prepare-upload";
 
 import { deleteDocument, getDocumentLink, reviewDocument, shareDocument } from "../server/actions";
 
@@ -19,13 +20,15 @@ export function UploadButton({ typeKey, slot, label, maxMb }: { typeKey: string;
     event.target.value = "";
     if (!file) return;
     setError(null);
-    if (file.size > maxMb * 1024 * 1024) return setError(`Files can be up to ${maxMb} MB.`);
     startTransition(async () => {
-      const query = new URLSearchParams({ type: typeKey, slot: String(slot), name: file.name.slice(0, 200) });
-      const response = await fetch(`/api/v1/documents?${query.toString()}`, { method: "POST", body: file });
+      // QA bug #29: shrink large phone photos to fit the host's request limit; the server still checks everything.
+      const prepared = await prepareUpload(file, uploadLimitBytes(maxMb));
+      if (!prepared.ok) return setError(prepared.message);
+      const query = new URLSearchParams({ type: typeKey, slot: String(slot), name: prepared.name.slice(0, 200) });
+      const response = await fetch(`/api/v1/documents?${query.toString()}`, { method: "POST", body: prepared.body });
       if (!response.ok) {
         const body: unknown = await response.json().catch(() => null);
-        const message = typeof body === "object" && body && "error" in body && typeof body.error === "object" && body.error && "message" in body.error ? String(body.error.message) : "Upload failed.";
+        const message = typeof body === "object" && body && "error" in body && typeof body.error === "object" && body.error && "message" in body.error ? String(body.error.message) : response.status === 413 ? HOST_TOO_LARGE_MESSAGE : "Upload failed. Check your connection and try again.";
         setError(message);
       }
       router.refresh();
@@ -37,7 +40,11 @@ export function UploadButton({ typeKey, slot, label, maxMb }: { typeKey: string;
         <span>{pending ? "Uploading…" : label}</span>
         <input type="file" className="sr-only" onChange={onChange} disabled={pending} />
       </label>
-      {error ? <span className="text-sm text-danger">{error}</span> : null}
+      {error ? (
+        <span role="alert" className="text-sm text-danger">
+          {error}
+        </span>
+      ) : null}
     </span>
   );
 }

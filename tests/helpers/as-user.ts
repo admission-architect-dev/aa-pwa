@@ -102,7 +102,7 @@ export function testDeps(uri: string, clock: { now: () => Date }, email?: Server
       appEnv: "test",
       appUrl: "http://localhost:3000",
       trustProxyHops: 0,
-      onVercel: false,
+      geoHost: null,
       mongodbUri: uri,
       authSecret: null,
       groqApiKey: null,

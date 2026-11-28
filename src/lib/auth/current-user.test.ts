@@ -15,7 +15,7 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ toString: () => currentCookies }),
 }));
 vi.mock("./session", () => ({ getSessionUser: (headers: Headers) => getSessionUser(headers) }));
-vi.mock("@/lib/server-deps", () => ({ getServerDeps: () => ({ env: { onVercel: false } }) }));
+vi.mock("@/lib/server-deps", () => ({ getServerDeps: () => ({ env: { geoHost: null } }) }));
 vi.mock("@/lib/access/prepare-database", () => ({ prepareDatabase: async () => undefined }));
 vi.mock("@/lib/access/defer", () => ({ deferAfterResponse: () => undefined }));
 

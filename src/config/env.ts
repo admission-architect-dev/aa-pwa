@@ -2,6 +2,8 @@ import "server-only";
 
 import { z } from "zod";
 
+import { type GeoHost, geoHostFrom } from "@/lib/http/request-meta";
+
 /**
  * Server environment, validated with Zod (SRD 2.4). Server-only: secrets never
  * reach the browser. In development and test everything is optional so a fresh
@@ -39,6 +41,9 @@ const envSchema = z
     EMAIL_FROM: z.string().trim().min(3).max(200).optional(),
     /** Set to "1" by Vercel on its servers. Only then are Vercel's geo headers trusted. */
     VERCEL: z.string().optional(),
+    // Netlify sets these in functions at runtime (QA bug #3: trust its country header).
+    SITE_ID: z.string().optional(),
+    SITE_NAME: z.string().optional(),
     /** Groq API key for the AI gateway (src/lib/ai, server-only). */
     GROQ_API_KEY: optionalValue,
     /** Chat model for the AI gateway (KB-10). Defaults to the model in src/lib/ai/gateway.ts. */
@@ -102,8 +107,8 @@ export type AppEnvConfig = {
   /** Without a trailing slash. */
   appUrl: string;
   trustProxyHops: number;
-  /** Running on Vercel: its x-vercel-ip-country header can be trusted (AUTH-05 device country). */
-  onVercel: boolean;
+  /** The host whose country header can be trusted (AUTH-05 device country, QA bug #3). */
+  geoHost: GeoHost;
   mongodbUri: string | null;
   authSecret: string | null;
   groqApiKey: string | null;
@@ -188,7 +193,7 @@ export function loadEnv(input: Record<string, string | undefined>): AppEnvConfig
     appEnv: env.APP_ENV,
     appUrl: env.APP_URL.replace(/\/+$/, ""),
     trustProxyHops: env.TRUST_PROXY_HOPS ?? 0,
-    onVercel: env.VERCEL === "1",
+    geoHost: geoHostFrom({ VERCEL: env.VERCEL, SITE_ID: env.SITE_ID, SITE_NAME: env.SITE_NAME }),
     mongodbUri: env.MONGODB_URI ?? null,
     authSecret: env.AUTH_SECRET ?? null,
     groqApiKey: env.GROQ_API_KEY ?? null,
