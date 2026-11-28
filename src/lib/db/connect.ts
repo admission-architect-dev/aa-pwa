@@ -43,6 +43,19 @@ function cacheForThisMongoose(): ConnectionCache {
 const cache = cacheForThisMongoose();
 
 /**
+ * 8 s each (R99): 5 s was too tight for a cold Netlify start, where the TLS
+ * handshake was seen taking 8.7 s. A real outage still answers 503 within
+ * about 16 s (two attempts); staging logs show functions running past 15 s,
+ * so this fits Netlify's time limit.
+ * Index creation is off in production; indexes ship with deploys (risk A10).
+ */
+export const CONNECT_OPTIONS = {
+  maxPoolSize: 10,
+  serverSelectionTimeoutMS: 8_000,
+  connectTimeoutMS: 8_000,
+} as const;
+
+/**
  * One cached connection per server instance (risk A7). Safe to call on every
  * request; dev hot reload and serverless warm starts reuse the same pool.
  */
@@ -57,15 +70,12 @@ export function connectDb(uri: string, options: { autoIndex: boolean }): Promise
       )
     : Promise.resolve();
   cache.uri = uri;
+  const attempt = () => mongoose.connect(uri, { ...CONNECT_OPTIONS, autoIndex: options.autoIndex });
   cache.promise = closed
-    .then(() => mongoose.connect(uri, {
-      maxPoolSize: 10,
-      // Fail fast so a database outage returns 503 quickly instead of hanging requests.
-      serverSelectionTimeoutMS: 5_000,
-      connectTimeoutMS: 5_000,
-      // Index creation is off in production; indexes ship with deploys (risk A10).
-      autoIndex: options.autoIndex,
-    }))
+    .then(attempt)
+    // R99: one retry. A cold serverless start can stall the first handshake
+    // while the server is still loading code; the second attempt succeeds.
+    .catch(attempt)
     .catch((error: unknown) => {
       cache.promise = null;
       cache.uri = null;
