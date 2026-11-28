@@ -157,6 +157,20 @@ export const SETTINGS = {
     schema: wholeNumber(0, 20),
     default: 1,
   }),
+  "limits.tutorFreePerDay": define({
+    group: "limits",
+    label: "Free AI tutor uses per day",
+    help: "Practice sets or tutor questions a student without premium can ask each day (resets at midnight UTC).",
+    schema: wholeNumber(0, 50),
+    default: 5,
+  }),
+  "limits.tutorPerDay": define({
+    group: "limits",
+    label: "AI tutor uses per day (premium)",
+    help: "Practice sets or tutor questions a student with AI assistant premium or Premium mock tests can ask each day.",
+    schema: wholeNumber(0, 200),
+    default: 15,
+  }),
   "documents.quotaMb": define({
     group: "limits",
     label: "Document storage per student",

@@ -26,6 +26,7 @@ export const PORTAL_NAV: readonly NavItem[] = [
   { href: "/career-test", label: "Career test" },
   { href: "/university-finder", label: "University finder" },
   { href: "/mock-tests", label: "Mock tests" },
+  { href: "/test-prep", label: "AI tutor" },
   { href: "/speaking", label: "Speaking practice" },
   { href: "/ai-assistant", label: "AI assistant" },
   { href: "/documents", label: "Documents" },
