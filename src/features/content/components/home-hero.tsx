@@ -27,18 +27,15 @@ export function HomeHero() {
             Build your path to the right university
           </h1>
           <p className="mt-5 max-w-xl text-lg text-ink-muted">
-            Start planning today with our free tools: estimate your costs, try an IELTS reading test and ask our AI
-            assistant. More of Admission Architect opens soon.
+            Find courses that fit you, prepare for your tests with mock papers and an AI tutor, keep your documents in
+            one place and work with a mentor, all the way to your applications.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href={join.href} className={buttonClassName({ size: "lg" })}>
               {join.label}
             </Link>
-            <Link
-              href="/cost-calculator"
-              className={buttonClassName({ variant: "secondary", size: "lg" })}
-            >
-              Estimate your costs
+            <Link href="/assistant" className={buttonClassName({ variant: "secondary", size: "lg" })}>
+              Ask the AI assistant
             </Link>
           </div>
         </div>
