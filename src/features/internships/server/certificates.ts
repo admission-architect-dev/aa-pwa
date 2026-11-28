@@ -17,7 +17,7 @@ import type { ServerDeps } from "@/lib/server-deps";
 import { putFile, readFile } from "@/lib/storage/file-store";
 import { HOUR_MS } from "@/lib/time/clock";
 
-import { isManager, managedEnrolment, programmeEndDate, signedIn } from "./access";
+import { isManager, managedEnrolment, programmeEndDate, signedIn, todayIn } from "./access";
 import { progressFor } from "./delivery";
 import { type CertificateRecord, CertificateModel, EnrolmentModel, PartnerOrgModel, type ProgrammeRecord, ProgrammeModel } from "./internship.model";
 
@@ -85,10 +85,14 @@ export const issueCertificateDefinition = {
       if (input.reason.length < 10) throw new AppError("BUSINESS_RULE_VIOLATION", "An override needs a reason.", [{ field: "reason", code: "reason_required", message: "Say why (at least 10 characters)." }]);
       override = { by: user.id, reason: input.reason };
     }
+    // VINT-08, QA bug #18: the certificate states dates and hours, so it can't be
+    // issued until the last day has passed (Pakistan time, app clock). Not even a
+    // Super Admin override skips this: it would certify hours not yet worked.
+    const endDate = programmeEndDate(programme);
+    if (todayIn(now) <= endDate) throw new AppError("NOT_ELIGIBLE", `The programme ends on ${endDate}. The certificate can be issued from the next day.`);
     const [student, org] = await Promise.all([UserModel.findById(enrolment.studentId, { name: 1 }).lean(), PartnerOrgModel.findById(programme.orgId, { legalName: 1 }).lean()]);
     const code = base32(randomBytes(16));
     const hours = programme.weeklyHours * programme.durationWeeks;
-    const endDate = programmeEndDate(programme);
     const studentName = student?.name ?? "";
     const verifyUrl = `${ctx.deps.env.appUrl}${verifyPath(code)}`;
     const pdf = createTextPdf(

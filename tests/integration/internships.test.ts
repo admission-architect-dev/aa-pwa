@@ -244,6 +244,12 @@ describe("VINT virtual internships", () => {
     expect(await runAs(issueCertificateDefinition, { enrolmentId }, partner, deps)).toMatchObject({ ok: false, status: 409 });
     expect(await runAs(issueCertificateDefinition, { enrolmentId, override: true, reason: "Because I say so" }, manager, deps)).toMatchObject({ ok: false, status: 403 });
     expectOk(await runAs(submitEvaluationDefinition, { enrolmentId, skills: [{ skill: "Analysis", rating: 5 }], comments: "Careful, clear work every week." }, partner, deps));
+    // QA bug #18: the programme (4 Jan to 31 Jan 2027) hasn't ended, so no certificate yet, not even with a Super Admin override.
+    expect(await runAs(issueCertificateDefinition, { enrolmentId }, partner, deps)).toMatchObject({ ok: false, status: 409, code: "NOT_ELIGIBLE" });
+    expect(await runAs(issueCertificateDefinition, { enrolmentId, override: true, reason: "Finished all the work early" }, await makeUser("super_admin"), deps)).toMatchObject({ ok: false, status: 409, code: "NOT_ELIGIBLE" });
+    time.set("2027-01-31T17:00:00Z"); // 31 Jan, 10pm in Pakistan: the last day, still not over
+    expect(await runAs(issueCertificateDefinition, { enrolmentId }, partner, deps)).toMatchObject({ ok: false, status: 409, code: "NOT_ELIGIBLE" });
+    time.set("2027-01-31T19:30:00Z"); // 1 Feb, 00:30 in Pakistan
     const { code, certificateId } = expectOk(await runAs(issueCertificateDefinition, { enrolmentId }, partner, deps));
     expect(code).toMatch(/^[A-Z2-7]{26}$/);
     expect((await mongoose.connection.collection("certificates").findOne({}))?.codeHash).not.toContain(code);
