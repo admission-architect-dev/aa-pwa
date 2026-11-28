@@ -86,10 +86,18 @@ export function withTransaction<T>(work: (session: mongoose.ClientSession) => Pr
 }
 
 /**
- * Registers a model, replacing any copy left by dev hot reload so schema
- * edits take effect without a restart.
+ * Registers a model. In development it replaces any copy left by hot reload,
+ * so schema edits take effect without a restart.
+ *
+ * Everywhere else an existing model is reused (R97). A production server can
+ * load the same model file more than once (one copy per server chunk), and
+ * deleting the first copy also unhooks its collection from the connection:
+ * that copy then never learns the connection opened, and its writes fail with
+ * "buffering timed out after 10000ms" (seen on audit log writes on staging).
  */
 export function defineModel<T>(name: string, schema: Schema<T>): Model<T> {
-  if (mongoose.models[name]) mongoose.deleteModel(name);
+  const existing: Model<T> | undefined = mongoose.models[name];
+  if (existing && process.env.NODE_ENV !== "development") return existing;
+  if (existing) mongoose.deleteModel(name);
   return mongoose.model<T>(name, schema);
 }
