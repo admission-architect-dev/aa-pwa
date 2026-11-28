@@ -15,7 +15,7 @@ import { type FormSection, QuestionModel, type QuestionRecord, ScaleModel, Stimu
 
 const sectionOf = (exam: ExamKey) => Object.keys(EXAMS[exam].sections);
 
-const questionSchema = z
+export const questionSchema = z
   .object({
     /** Editing an existing question: its key. New questions get a key from the server. */
     questionKey: z.string().trim().regex(/^[a-z0-9-]{3,60}$/).optional(),
