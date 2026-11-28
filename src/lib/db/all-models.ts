@@ -7,6 +7,7 @@ import "server-only";
 import "@/features/applications/server/application.model";
 import "@/features/auth/server/email-verification";
 import "@/features/bookings/server/booking.model";
+import "@/features/client-forms/server/client-form.model";
 import "@/features/document-vault/server/document.model";
 import "@/features/help/server/help.model";
 import "@/features/internships/server/internship.model";
