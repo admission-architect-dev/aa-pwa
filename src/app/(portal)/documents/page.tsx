@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
@@ -26,6 +27,13 @@ async function Vault() {
       <div className="mt-6 flex flex-wrap gap-6 rounded-card border border-line bg-surface p-4">
         <p><strong>{done} of {required}</strong> required documents uploaded</p>
         <p className="text-ink-muted">Storage: {(usedBytes / 1024 / 1024).toFixed(1)} MB of {Math.round(quotaBytes / 1024 / 1024)} MB</p>
+      </div>
+      <div className="mt-6 rounded-card border border-brand bg-brand-soft p-4">
+        <h2 className="font-bold">Forms to sign</h2>
+        <p className="mt-1 text-ink">Sign the Data Protection and Consent Form and the Client Service Agreement here in the app. No printing or scanning.</p>
+        <Link href="/documents/forms" className="mt-2 inline-block font-semibold text-brand-strong underline">
+          Open your forms
+        </Link>
       </div>
       <p className="mt-4 text-sm text-ink-muted">
         Your checklist follows the countries and level in your profile. Files are checked for viruses and renamed for you. Passports, IDs and bank
