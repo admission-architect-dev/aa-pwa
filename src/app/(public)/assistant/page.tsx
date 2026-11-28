@@ -40,7 +40,7 @@ async function Chat({ searchParams }: { searchParams: SearchParams }) {
 export default function AssistantPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <div className="mx-auto max-w-content px-4 py-10 sm:px-6">
-      <PageHeader title="AI assistant" description="Answers from our published study-abroad guides." />
+      <PageHeader title="AI assistant" description="Answers from our study-abroad guides where we have one, otherwise a general answer that says so." />
       <div className="mt-8">
         <Suspense fallback={<p className="text-ink-muted">Loading the assistant…</p>}>
           <Chat searchParams={searchParams} />

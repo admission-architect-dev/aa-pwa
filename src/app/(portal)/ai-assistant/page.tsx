@@ -9,7 +9,7 @@ import { requireUser } from "@/lib/auth/require";
 
 export const metadata: Metadata = {
   title: "AI assistant",
-  description: "Ask questions and get answers from our published study-abroad guides.",
+  description: "Ask questions about studying abroad and get answers from our guides, or a labelled general answer.",
 };
 
 async function Chat() {
@@ -20,7 +20,7 @@ async function Chat() {
 export default function AiAssistantPage() {
   return (
     <>
-      <PageHeader title="AI assistant" description="Answers from our published study-abroad guides." />
+      <PageHeader title="AI assistant" description="Answers from our study-abroad guides where we have one, otherwise a general answer that says so." />
       <nav aria-label="Assistant" className="mt-4 flex gap-4 text-sm">
         <Link href="/ai-assistant/history" className="font-semibold text-brand-strong underline">
           My chats
