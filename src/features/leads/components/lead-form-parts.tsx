@@ -20,14 +20,18 @@ export function ConsentFields({ idPrefix, error }: { idPrefix: string; error?: s
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1.5">
         <label className="flex items-start gap-3 text-sm text-ink">
+          {/* Required, said both visibly and natively (QA pass 2): the form is noValidate, so the server still decides. */}
           <input
             type="checkbox"
             name="contactConsent"
+            required
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
             className="mt-0.5 size-5 shrink-0 accent-brand"
           />
-          <span>Admission Architect may contact me about this request.</span>
+          <span>
+            Admission Architect may contact me about this request. <span className="font-semibold">Required.</span>
+          </span>
         </label>
         {error ? (
           <p id={errorId} className="text-sm font-medium text-danger">
