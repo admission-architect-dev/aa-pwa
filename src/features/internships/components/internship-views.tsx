@@ -31,6 +31,7 @@ import {
   PartnerReviewButtons,
   ProgrammeStatusButtons,
   RateInternForm,
+  SubmissionFileButton,
   RateProgrammeForm,
   RegisterPartnerForm,
   ReportMessageButton,
@@ -539,7 +540,7 @@ export async function ReviewQueue({ user }: { user: SessionUser }) {
               </p>
             ) : null}
             {latest?.text ? <p className="mt-1 whitespace-pre-line text-sm">{latest.text}</p> : null}
-            {latest?.documentId ? <p className="text-sm text-ink-muted">File in the student&apos;s vault.</p> : null}
+            {latest?.documentId ? <SubmissionFileButton submissionId={submission._id} /> : null}
             <div className="mt-3">
               <ReviewForm submissionId={submission._id} canRevise={submission.revisions < maxRevisions} />
             </div>
