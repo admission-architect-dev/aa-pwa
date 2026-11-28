@@ -67,7 +67,7 @@ export function defineRoute<TSchema extends z.ZodType, TResult>(
       const { status, body } = toErrorBody(error, requestId);
       return Response.json(body, { status, headers: { "X-Request-Id": requestId, "Cache-Control": "no-store" } });
     }
-    const meta = requestMetaFromHeaders(request.headers, deps.env.trustProxyHops, deps.env.onVercel);
+    const meta = requestMetaFromHeaders(request.headers, deps.env.trustProxyHops, deps.env.geoHost);
     const baseHeaders = { "X-Request-Id": meta.requestId, "Cache-Control": "no-store" };
     const redirectPath = definition.respond === "response" ? definition.failureRedirectPath : undefined;
     const failureRedirect = (status: number, extra: Record<string, string> = {}) => {

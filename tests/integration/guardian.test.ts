@@ -106,7 +106,7 @@ describe("AUTH-08 guardian consent for under-18 students", () => {
         appEnv: "test",
         appUrl: "http://localhost:3000",
         trustProxyHops: 0,
-        onVercel: false,
+        geoHost: null,
         mongodbUri: db.uri,
         authSecret: null,
         groqApiKey: null,

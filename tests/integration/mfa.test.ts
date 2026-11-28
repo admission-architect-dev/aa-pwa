@@ -93,7 +93,7 @@ describe("RBAC-04 two-step login for Admin and Super Admin", () => {
         appEnv: "test",
         appUrl: "http://localhost:3000",
         trustProxyHops: 0,
-        onVercel: false,
+        geoHost: null,
         mongodbUri: db.uri,
         authSecret: null,
         groqApiKey: null,

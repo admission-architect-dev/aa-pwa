@@ -18,6 +18,7 @@ import {
   changeEnrolment,
   closeReport,
   completeProgramme,
+  getSubmissionFileLink,
   issueCertificate,
   moveApplication,
   postMessage,
@@ -585,6 +586,36 @@ export function EvaluationForm({ enrolmentId }: { enrolmentId: string }) {
         </Button>
       </div>
     </Shell>
+  );
+}
+
+/** VINT-05, R83: opens the intern's submitted file through a 5-minute link made for this person. */
+export function SubmissionFileButton({ submissionId }: { submissionId: string }) {
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  return (
+    <span className="flex flex-col gap-1">
+      <button
+        type="button"
+        className="self-start text-sm font-medium text-brand-strong underline disabled:opacity-60"
+        disabled={pending}
+        onClick={() =>
+          startTransition(async () => {
+            setError(null);
+            const result = await getSubmissionFileLink({ submissionId });
+            if (!result.ok) return setError(result.error.message);
+            window.location.href = result.data.url;
+          })
+        }
+      >
+        {pending ? "Opening the file…" : "Open the submitted file"}
+      </button>
+      {error ? (
+        <span role="alert" className="text-sm text-danger">
+          {error}
+        </span>
+      ) : null}
+    </span>
   );
 }
 

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { uploadDocumentDefinition } from "@/features/document-vault/server/documents";
 import { issueCertificateDefinition, revokeCertificateDefinition, verifyCertificateDefinition } from "@/features/internships/server/certificates";
 import { recordCheckInDefinition, reviewSubmissionDefinition, submitEvaluationDefinition, submitWorkDefinition } from "@/features/internships/server/delivery";
+import { downloadSubmissionFileDefinition, submissionFileLinkDefinition } from "@/features/internships/server/submission-files";
 import { acceptOfferDefinition, applyDefinition, listApplicants, moveApplicationDefinition } from "@/features/internships/server/intern-applications";
 import { runInternshipsJob } from "@/features/internships/server/internship-jobs";
 import { EnrolmentModel, InternApplicationModel, ProgrammeModel, SubmissionModel } from "@/features/internships/server/internship.model";
@@ -70,7 +71,7 @@ async function publishedProgramme(partner: SessionUser, extra: Record<string, un
   return programmeId;
 }
 
-async function student(extra: { dateOfBirth?: string } = {}) {
+async function student(extra: { dateOfBirth?: string; name?: string } = {}) {
   const user = await makeUser("student", extra);
   const now = new Date();
   await ProfileModel.create({ _id: user.id, phone: "+923001234567", language: "en", academic: { targetCountries: [], majors: [] }, createdAt: now, updatedAt: now });
@@ -164,10 +165,10 @@ describe("VINT virtual internships", () => {
     const intern = await student();
     const { applicationId } = expectOk(await runAs(applyDefinition, { programmeId, statement }, intern, deps));
     expect(await runAs(moveApplicationDefinition, { applicationId, action: "shortlist" }, a.partner, deps)).toMatchObject({ ok: false, status: 404 });
-    expect(await listApplicants(a.partner, programmeId)).toBeNull();
-    expect((await listApplicants(b.partner, programmeId))?.[0]).toMatchObject({ email: null, phone: null });
+    expect(await listApplicants(a.partner, programmeId, time.clock.now())).toBeNull();
+    expect((await listApplicants(b.partner, programmeId, time.clock.now()))?.[0]).toMatchObject({ email: null, phone: null });
     expectOk(await runAs(moveApplicationDefinition, { applicationId, action: "offer" }, b.partner, deps));
-    expect((await listApplicants(b.partner, programmeId))?.[0]?.email).toContain("@");
+    expect((await listApplicants(b.partner, programmeId, time.clock.now()))?.[0]?.email).toContain("@");
   });
 
   it("paid programme: the seat is confirmed only after the payment webhook", async () => {
@@ -216,6 +217,41 @@ describe("VINT virtual internships", () => {
     expect((await SubmissionModel.findOne({ enrolmentId, taskKey: "t1" }).lean())?.late).toBe(true);
   });
 
+  it("VINT-05, R83, QA bug #19: the partner opens a submitted file through a 5-minute link for that submission only", async () => {
+    const fileTask = { milestones: [{ key: "m1", title: "Week 1", week: 1, tasks: [{ key: "f1", title: "Upload the deck", dueDate: "2027-01-10", deliverable: "file" }] }] };
+    const a = await approvedPartner("Acme", "https://acme.com", "hr@acme.com");
+    const b = await approvedPartner("Beta", "https://beta.org", "team@beta.org");
+    const programmeId = await publishedProgramme(a.partner, fileTask);
+    const { intern, enrolmentId } = await enrolled(programmeId, a.partner);
+    const pdf = (text: string) => new Uint8Array(Buffer.from(`%PDF-1.7
+${text}
+%%EOF`, "latin1"));
+    const { documentId } = expectOk(await runAs(uploadDocumentDefinition, { type: "internship-submission", slot: 1, name: "deck.pdf", body: pdf("first deck") }, intern, deps));
+    expectOk(await runAs(submitWorkDefinition, { enrolmentId, taskKey: "f1", kind: "file", documentId }, intern, deps));
+    const submission = await SubmissionModel.findOne({ enrolmentId, taskKey: "f1" }).lean();
+    const submissionId = submission!._id;
+    // A later upload to the same vault slot doesn't change what was submitted.
+    time.set("2026-12-01T10:00:00Z");
+    expectOk(await runAs(uploadDocumentDefinition, { type: "internship-submission", slot: 1, name: "deck.pdf", body: pdf("private later version") }, intern, deps));
+
+    const params = (url: string) => Object.fromEntries(new URL(url, "https://app.test").searchParams);
+    expect(await runAs(submissionFileLinkDefinition, { submissionId }, b.partner, deps)).toMatchObject({ ok: false, status: 404 });
+    expect(await runAs(submissionFileLinkDefinition, { submissionId }, await student(), deps)).toMatchObject({ ok: false, status: 404 });
+    const { url } = expectOk(await runAs(submissionFileLinkDefinition, { submissionId }, a.partner, deps));
+    expect(url).toMatch(/^\/api\/v1\/internships\/submission-file\?/);
+    const query = params(url);
+    const file = expectOk(await runAs(downloadSubmissionFileDefinition, query, a.partner, deps));
+    expect(Buffer.from(file.bytes).toString("latin1")).toContain("first deck");
+    expect(file.mime).toBe("application/pdf");
+    expect(await mongoose.connection.collection("auditLog").countDocuments({ action: "internships.submission_file_downloaded" })).toBe(1);
+
+    // Only the same person, only that submission, and only for 5 minutes.
+    expect(await runAs(downloadSubmissionFileDefinition, query, b.partner, deps)).toMatchObject({ ok: false, status: 403 });
+    expect(await runAs(downloadSubmissionFileDefinition, { ...query, sub: crypto.randomUUID() }, a.partner, deps)).toMatchObject({ ok: false, status: 403 });
+    time.set("2026-12-01T10:05:01Z");
+    expect(await runAs(downloadSubmissionFileDefinition, query, a.partner, deps)).toMatchObject({ ok: false, status: 403 });
+  });
+
   it("revisions are limited to 2", async () => {
     const { partner } = await approvedPartner();
     const programmeId = await publishedProgramme(partner);
@@ -244,6 +280,12 @@ describe("VINT virtual internships", () => {
     expect(await runAs(issueCertificateDefinition, { enrolmentId }, partner, deps)).toMatchObject({ ok: false, status: 409 });
     expect(await runAs(issueCertificateDefinition, { enrolmentId, override: true, reason: "Because I say so" }, manager, deps)).toMatchObject({ ok: false, status: 403 });
     expectOk(await runAs(submitEvaluationDefinition, { enrolmentId, skills: [{ skill: "Analysis", rating: 5 }], comments: "Careful, clear work every week." }, partner, deps));
+    // QA bug #18: the programme (4 Jan to 31 Jan 2027) hasn't ended, so no certificate yet, not even with a Super Admin override.
+    expect(await runAs(issueCertificateDefinition, { enrolmentId }, partner, deps)).toMatchObject({ ok: false, status: 409, code: "NOT_ELIGIBLE" });
+    expect(await runAs(issueCertificateDefinition, { enrolmentId, override: true, reason: "Finished all the work early" }, await makeUser("super_admin"), deps)).toMatchObject({ ok: false, status: 409, code: "NOT_ELIGIBLE" });
+    time.set("2027-01-31T17:00:00Z"); // 31 Jan, 10pm in Pakistan: the last day, still not over
+    expect(await runAs(issueCertificateDefinition, { enrolmentId }, partner, deps)).toMatchObject({ ok: false, status: 409, code: "NOT_ELIGIBLE" });
+    time.set("2027-01-31T19:30:00Z"); // 1 Feb, 00:30 in Pakistan
     const { code, certificateId } = expectOk(await runAs(issueCertificateDefinition, { enrolmentId }, partner, deps));
     expect(code).toMatch(/^[A-Z2-7]{26}$/);
     expect((await mongoose.connection.collection("certificates").findOne({}))?.codeHash).not.toContain(code);
@@ -291,6 +333,25 @@ describe("VINT virtual internships", () => {
     expect(await runAs(postMessageDefinition, { ...message, text: "WhatsApp me on +92 300 1234567" }, partner, deps)).toMatchObject({ ok: false, status: 422 });
     expectOk(await runAs(postMessageDefinition, message, partner, deps));
     expect((await minorMessages()).map((row) => row.text)).toEqual(["Welcome! Your first task is ready."]);
+  });
+
+  it("VINT-11, QA bug #28: after an offer, an under-18 applicant's email and phone stay hidden and they're labelled", async () => {
+    const { partner } = await approvedPartner();
+    const programmeId = await publishedProgramme(partner);
+    const minor = { ...(await student({ dateOfBirth: "2010-03-01", name: "Young Intern" })), name: "Young Intern" };
+    const adult = { ...(await student({ dateOfBirth: "2000-03-01", name: "Adult Intern" })), name: "Adult Intern" };
+    for (const intern of [minor, adult]) {
+      const { applicationId } = expectOk(await runAs(applyDefinition, { programmeId, statement }, intern, deps));
+      expectOk(await runAs(moveApplicationDefinition, { applicationId, action: "offer" }, partner, deps));
+    }
+    const rows = (await listApplicants(partner, programmeId, time.clock.now()))!;
+    const row = (name: string) => rows.find((candidate) => candidate.studentName === name)!;
+    expect(row(minor.name)).toMatchObject({ email: null, phone: null, under18: true });
+    expect(row(adult.name)).toMatchObject({ phone: "+923001234567", under18: false });
+    expect(row(adult.name).email).toContain("@");
+    // The age is worked out on the app clock: on their 18th birthday the details appear.
+    time.set("2028-03-01T09:00:00Z");
+    expect((await listApplicants(partner, programmeId, time.clock.now()))!.find((candidate) => candidate.studentName === minor.name)).toMatchObject({ under18: false, phone: "+923001234567" });
   });
 
   it("VINT-12 acceptance: reporting a message creates a ticket with the message attached", async () => {

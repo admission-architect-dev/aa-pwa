@@ -49,18 +49,18 @@ const sandboxEventSchema = z.object({
   ref: z.string().max(100).nullable(),
 });
 
-function sandboxKey(env: Pick<AppEnvConfig, "authSecret">): Buffer {
+function sandboxKey(env: Pick<AppEnvConfig, "authSecret" | "appEnv">): Buffer {
   return createHmac("sha256", appSecretFor(env)).update("payments.sandbox.v1").digest();
 }
 
-export function signSandboxBody(rawBody: string, env: Pick<AppEnvConfig, "authSecret">): string {
+export function signSandboxBody(rawBody: string, env: Pick<AppEnvConfig, "authSecret" | "appEnv">): string {
   return createHmac("sha256", sandboxKey(env)).update(rawBody).digest("hex");
 }
 
 /** Builds a signed sandbox webhook (used by the sandbox checkout page and tests). */
 export function sandboxWebhook(
   event: { type: GatewayEvent["type"]; orderId: string; amountMinor: number; currency: string; id?: string },
-  env: Pick<AppEnvConfig, "authSecret">,
+  env: Pick<AppEnvConfig, "authSecret" | "appEnv">,
 ): { rawBody: string; headers: Headers } {
   const rawBody = JSON.stringify({ id: event.id ?? `evt_${newId()}`, type: event.type, orderId: event.orderId, amountMinor: event.amountMinor, currency: event.currency, ref: `sbx_pay_${event.orderId}` });
   return { rawBody, headers: new Headers({ [SANDBOX_HEADER]: signSandboxBody(rawBody, env) }) };

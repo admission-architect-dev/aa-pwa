@@ -40,7 +40,7 @@ async function readUser(statuses: ReadonlySet<AccountStatus>, mfa: "verified" | 
     {
       deps,
       // Only the country is needed here (no request id: generating one reads the clock while prerendering).
-      country: resolveClientCountry(requestHeaders, deps.env.onVercel),
+      country: resolveClientCountry(requestHeaders, deps.env.geoHost),
       prepare: () => prepareDatabase(deps),
       defer: deferAfterResponse,
     },

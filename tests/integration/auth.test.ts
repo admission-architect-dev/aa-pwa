@@ -102,7 +102,7 @@ describe("AUTH-01/02/03 with Better Auth", () => {
         appEnv: "test",
         appUrl: "http://localhost:3000",
         trustProxyHops: 0,
-        onVercel: false,
+        geoHost: null,
         mongodbUri: db.uri,
         authSecret: null,
         groqApiKey: null,

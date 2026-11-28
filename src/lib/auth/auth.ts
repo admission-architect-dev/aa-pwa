@@ -45,9 +45,16 @@ const RESET_LINK_SECONDS = (30 * MINUTE_MS) / 1000;
 
 type AuthDeps = Pick<ServerDeps, "env" | "clock" | "email">;
 
-/** The app secret (AUTH_SECRET outside local). Also keys sealed TOTP seeds (RBAC-04). */
-export function appSecretFor(env: Pick<ServerDeps["env"], "authSecret">): string {
-  return env.authSecret ?? LOCAL_ONLY_SECRET;
+/**
+ * The app secret (AUTH_SECRET outside local). Also keys sealed TOTP seeds (RBAC-04),
+ * saved assistant chats (KB-06) and certificate codes (VINT-07). QA bug #22: never
+ * fall back to the development secret in staging or production. AUTH_SECRET is
+ * blanked during `next build` (R92), so anything sealed then would be unreadable later.
+ */
+export function appSecretFor(env: Pick<ServerDeps["env"], "authSecret" | "appEnv">): string {
+  if (env.authSecret) return env.authSecret;
+  if (env.appEnv === "development" || env.appEnv === "test") return LOCAL_ONLY_SECRET;
+  throw new Error("AUTH_SECRET is not set");
 }
 
 /** True when Better Auth is running its OAuth callback (Sign in with Google, AUTH-04). */
