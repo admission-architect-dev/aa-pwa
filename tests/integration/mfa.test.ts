@@ -55,7 +55,7 @@ const currentStep = () => Math.floor(now.getTime() / 1000 / 30);
 const codeFor = (setupKey: string, step = currentStep()) => totpCode(base32Decode(setupKey), step);
 const sessions = () => UserModel.db.collection("sessions").countDocuments();
 
-async function createStaff(role: "admin" | "super_admin" | "student" = "admin") {
+async function createStaff(role: "admin" | "super_admin" | "student" | "mentor" | "partner" = "admin") {
   await call(signUpDefinition, admin);
   const message = outbox.find((m) => m.to === admin.email && m.text.includes("/verify-email"));
   const token = decodeURIComponent(message?.text.match(/token=([A-Za-z0-9_%-]+)/)?.[1] ?? "");
@@ -138,6 +138,19 @@ describe("RBAC-04 two-step login for Admin and Super Admin", () => {
     await createStaff("student");
     const { data } = await passwordStep();
     expect(data).toEqual({ status: "signed_in", home: homePathFor("student") });
+  });
+
+  it("R94: a mentor needs the authenticator code before seeing any leads (owner decision 2026-11-28)", async () => {
+    await createStaff("mentor");
+    const { data, cookie } = await passwordStep();
+    expect(data).toEqual({ status: "mfa_required", step: "enroll" });
+    expect((await call(probe({ kind: "permission", permission: "lead:read" }), {}, cookie)).outcome).toMatchObject({ ok: false, status: 401 });
+  });
+
+  it("partners still sign in with a password only", async () => {
+    await createStaff("partner");
+    const { data } = await passwordStep();
+    expect(data).toEqual({ status: "signed_in", home: homePathFor("partner") });
   });
 
   it("enrols with a valid code: hashed recovery codes, sealed secret, email and audit", async () => {
