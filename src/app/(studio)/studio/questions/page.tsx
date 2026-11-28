@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { buttonClassName } from "@/components/ui/button";
+import { AiDraftForm } from "@/features/mock-engine/components/ai-draft-form";
 import { EXAMS, QUESTION_TYPES } from "@/features/mock-engine/constants/engine.constants";
 import { listQuestionsForAuthors } from "@/features/mock-engine/server/authoring";
 import { requirePermission } from "@/lib/auth/require";
@@ -42,6 +43,10 @@ export default function QuestionsPage() {
         description="Write questions and send them for review. An Admin publishes them."
         actions={<Link href="/studio/questions/new" className={buttonClassName()}>New question</Link>}
       />
+      <section aria-labelledby="ai-draft" className="mt-6 rounded-card border border-line bg-surface p-5">
+        <h2 id="ai-draft" className="mb-4 text-lg font-bold tracking-tight">Draft with AI</h2>
+        <AiDraftForm />
+      </section>
       <Suspense fallback={<p className="mt-6 text-ink-muted">Loading…</p>}>
         <Questions />
       </Suspense>

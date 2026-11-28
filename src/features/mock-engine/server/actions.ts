@@ -2,6 +2,7 @@
 
 import { defineAction } from "@/lib/access/define-action";
 
+import { draftQuestionsDefinition } from "./ai-drafts";
 import { finishSectionDefinition, recordIntegrityDefinition, saveAnswerDefinition, saveAnswersBatchDefinition, startAttemptDefinition } from "./attempts";
 import { createFormDefinition, createStimulusDefinition, saveQuestionDefinition, setFormStatusDefinition, setScaleDefinition, transitionQuestionDefinition } from "./authoring";
 import { reviewEssayDefinition } from "./grading";
@@ -19,3 +20,4 @@ export const createTestForm = defineAction(createFormDefinition);
 export const setTestFormStatus = defineAction(setFormStatusDefinition);
 export const setScoreScale = defineAction(setScaleDefinition);
 export const reviewEssay = defineAction(reviewEssayDefinition);
+export const draftQuestionsWithAi = defineAction(draftQuestionsDefinition);
