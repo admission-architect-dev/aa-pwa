@@ -78,4 +78,22 @@ describe("answerProblem (KB-03, KB-04)", () => {
   it("KB-02 ignores list numbering", () => {
     expect(check("1. Check the fee.\n2. Apply.")).toBeNull();
   });
+
+  describe("general answers (KB-03 mixed mode)", () => {
+    const general = (answer: string) => answerProblem(answer, { sourceText: "", systemLines: [], general: true });
+
+    it("allows a plain explanation, even one saying thousands of students apply", () => {
+      expect(general("A CAS is a reference your university gives you. Thousands of students apply each year, so check the official university or government website.")).toBeNull();
+    });
+
+    it.each([
+      ["Fees are around Rs. a lot", "money"],
+      ["It costs a few hundred dollars", "money"],
+      ["Tuition is one million rupees", "money"],
+      ["The visa fee is 524", "number"],
+      ["See gov.uk", "link"],
+    ] as const)("blocks %s", (answer, problem) => {
+      expect(general(answer)).toBe(problem);
+    });
+  });
 });

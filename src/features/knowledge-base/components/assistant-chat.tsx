@@ -103,7 +103,7 @@ export function AssistantChat({ signedIn, topic, saveHistory = false, retentionM
       <div role="log" aria-live="polite" aria-label="Conversation" className="flex flex-col gap-6">
         {turns.length === 0 && !asking ? (
           <div className="text-ink-muted">
-            <p>Ask about studying abroad, and I&apos;ll answer from Admission Architect&apos;s published guides.</p>
+            <p>Ask about studying abroad. I&apos;ll answer from Admission Architect&apos;s published guides, or give a clearly labelled general answer when no guide covers it.</p>
             <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold">
               <Link href="/cost-calculator" className="text-brand-strong underline">
                 Estimate living costs
@@ -126,7 +126,7 @@ export function AssistantChat({ signedIn, topic, saveHistory = false, retentionM
         {asking ? (
           <div className="flex flex-col gap-3">
             <p className="max-w-[85%] self-end rounded-card bg-brand-soft px-4 py-2 whitespace-pre-wrap">{asking}</p>
-            <p className="text-ink-muted">Checking our guides…</p>
+            <p className="text-ink-muted">Thinking…</p>
           </div>
         ) : null}
         <div ref={end} />
@@ -171,7 +171,7 @@ export function AssistantChat({ signedIn, topic, saveHistory = false, retentionM
           </div>
         </form>
       )}
-      <p className="text-sm text-ink-muted">Answers come from our published guides and can be wrong, so check important details with a counsellor. Your question is sent to our AI provider, so please don&apos;t include personal details.{" "}
+      <p className="text-sm text-ink-muted">Answers come from our published guides where we have one, and otherwise are general answers. Both can be wrong, so check important details on the official university or government website or with a counsellor. Your question is sent to our AI provider, so please don&apos;t include personal details.{" "}
         {saveHistory ? (
           <>
             Your chats are saved, encrypted, to your{" "}

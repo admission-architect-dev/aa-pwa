@@ -52,7 +52,7 @@ Admission Architect is a study-abroad platform for students worldwide (legal ent
 - Student-facing outputs never show pathway providers, internal routing, commission, partner tiers, POC/portal details, or notes on where information was verified.
 - University tuition fees come from the university's own programme page (or official fees page) and store the source URL and verified date (staff-only fields).
 - Mock and AI scores are always labelled as estimates, never official scores.
-- AI answers are grounded in approved knowledge-base sources with citations; no admission or visa guarantees.
+- AI answers come from approved knowledge-base sources with citations first. Only when no source covers a study-abroad question may the assistant give a general answer, always labelled "General answer, not from our guides", with no figures, fees, deadlines, visa rules or links and a pointer to the official page (mixed mode, decided 2026-11-28). Off-topic questions are refused; never admission or visa guarantees.
 
 ## Git workflow
 

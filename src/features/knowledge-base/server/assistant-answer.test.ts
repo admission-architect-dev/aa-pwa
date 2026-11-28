@@ -4,7 +4,7 @@ import type { AppEnvConfig } from "@/config/env";
 import { AiInvalidOutputError, AiUnavailableError } from "@/lib/ai/ai-errors";
 import type { AiGateway, AiRequest } from "@/lib/ai/gateway";
 
-import { answerQuestion } from "./assistant-answer";
+import { answerQuestion, OFF_TOPIC_ANSWER } from "./assistant-answer";
 
 // A unit test of the answer logic, without a database: the spend guard (GUARD) is covered in tests/integration/guard.test.ts.
 vi.mock("@/lib/guard/spend", () => ({
@@ -19,6 +19,7 @@ import type { RetrievedChunk } from "./kb-retrieve";
 const chunk: RetrievedChunk = { id: "db-id-1", title: "Fake guide", href: "/guides/fake-guide", section: "Fees", text: "Fake source text." };
 const second: RetrievedChunk = { id: "db-id-2", title: "Other guide", href: "/insights/other", section: "Intro", text: "More fake text." };
 const good = { status: "answered", answer: "Fake grounded answer.", citedSourceIds: ["S1"] };
+const general = { status: "general", answer: "A CAS is a reference your university gives you for a UK student visa. Check the official UK government website for current rules.", citedSourceIds: [] };
 
 function setup(replies: unknown[], chunks: RetrievedChunk[] = [chunk, second]) {
   const requests: AiRequest<unknown>[] = [];
@@ -104,9 +105,58 @@ describe("answerQuestion", () => {
     }
   });
 
-  it("no matching content makes no model call", async () => {
-    const { ask, completeJson } = setup([good], []);
-    expect((await ask("Fake question")).status).toBe("unknown");
+  it("KB-02 mixed mode: with no matching guide the model is asked with an empty source list", async () => {
+    const { ask, completeJson, requests } = setup([general], []);
+    await ask("What is a CAS?");
+    expect(completeJson).toHaveBeenCalledTimes(1);
+    expect(requests[0]!.user).toContain("<sources>\n</sources>");
+  });
+
+  it("KB-02 mixed mode: a general answer is labelled general and carries no guide links", async () => {
+    const { ask } = setup([general], []);
+    expect(await ask("What is a CAS?")).toEqual({ status: "general", answer: general.answer, citations: [] });
+  });
+
+  it("KB-02 mixed mode: guides come first, so a sourced answer keeps its citation", async () => {
+    const { ask } = setup([good]);
+    expect(await ask("Fake question")).toMatchObject({ status: "answered", citations: [{ href: "/guides/fake-guide" }] });
+  });
+
+  it("KB-02 mixed mode: a general answer never shows guide links, even if the model cites one", async () => {
+    const { ask } = setup([{ ...general, citedSourceIds: ["S1"] }]);
+    expect(await ask("What is a CAS?")).toMatchObject({ status: "general", citations: [] });
+  });
+
+  it.each([
+    ["a fee", "Tuition is about £11,000 a year."],
+    ["a written-out amount", "Tuition is around eleven thousand pounds."],
+    ["a currency code", "Fees are paid in GBP before you arrive."],
+    ["a deadline date", "Apply before 15 January."],
+    ["a link", "See www.gov.uk/student-visa for the rules."],
+    ["a bare domain", "Check gov.uk for the rules."],
+    ["a guarantee", "With a good statement your admission is guaranteed."],
+  ])("KB-03 a general answer with %s is blocked and never shown", async (_label, answer) => {
+    const bad = { ...general, answer };
+    const { ask, completeJson } = setup([bad, bad], []);
+    const reply = await ask("Tell me about UK master's degrees");
+    expect(reply.status).toBe("unknown");
+    expect(reply.answer).not.toContain(answer);
+    expect(reply.answer).toContain("counsellor");
+    expect(completeJson).toHaveBeenCalledTimes(2);
+  });
+
+  it("KB-03 off-topic questions get a fixed refusal, never the model's words", async () => {
+    const { ask } = setup([{ status: "off_topic", answer: "Here is a cake recipe", citedSourceIds: [] }], []);
+    const reply = await ask("Give me a cake recipe");
+    expect(reply).toEqual({ status: "unknown", answer: OFF_TOPIC_ANSWER, citations: [] });
+    expect(reply.answer).toMatch(/study/i);
+  });
+
+  it("KB-05 a general answer still asks permission before the model call", async () => {
+    const { completeJson } = setup([general], []);
+    const deps = { env: {} as AppEnvConfig, clock: { now: () => new Date("2026-11-21T09:00:00Z") }, ai: { completeJson } as unknown as AiGateway };
+    const reply = await answerQuestion({ message: "What is a CAS?", earlierQuestions: [], requestId: "req-1" }, deps, async () => [], async () => false);
+    expect(reply.status).toBe("unavailable");
     expect(completeJson).not.toHaveBeenCalled();
   });
 
@@ -145,5 +195,15 @@ describe("answerQuestion", () => {
     const { ask, retriever } = setup([good]);
     await ask("and in Canada?", ["first", "What are the visa fees?"]);
     expect(retriever).toHaveBeenCalledWith("and in Canada? What are the visa fees?", expect.anything());
+  });
+
+  it("KB-03 the system prompt holds the mixed-mode safety rules", () => {
+    const rules = ASSISTANT_SYSTEM_PROMPT.toLowerCase();
+    expect(rules).toContain("answer only from them");
+    expect(rules).toContain('"general"');
+    expect(rules).toContain('"off_topic"');
+    expect(rules).toContain("official university or government website");
+    expect(rules).toMatch(/never promise or imply that admission, a visa/);
+    expect(rules).toMatch(/never state exact fees.*visa rules.*deadlines/);
   });
 });

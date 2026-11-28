@@ -12,7 +12,7 @@ import { getServerDeps } from "@/lib/server-deps";
 
 export const metadata: Metadata = {
   title: "AI study-abroad assistant",
-  description: "Ask questions about studying abroad and get answers from Admission Architect's published guides.",
+  description: "Ask questions about studying abroad and get answers from Admission Architect's published guides, or a labelled general answer.",
   alternates: { canonical: "/assistant" },
 };
 
