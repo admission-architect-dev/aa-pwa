@@ -43,6 +43,7 @@ In Vercel → project `aa-pwa` → **Settings → Environment Variables**, add t
 | `APP_URL` | `https://theadmissionarchitect.com` (no slash at the end) |
 | `TRUST_PROXY_HOPS` | `1` |
 | `MONGODB_URI` | The `aa_production` link from step 1 |
+| `MONGODB_DB` | `aa_production`. Not secret. The app refuses to start on MongoDB's default `test` database (R109) |
 | `AUTH_SECRET` | A new random value (command below). Never the staging one |
 | `JOB_SECRET` | A different new random value. You'll also give it to the scheduler in step 7 |
 | `GROQ_API_KEY` | A new production key from console.groq.com |

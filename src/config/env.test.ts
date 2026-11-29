@@ -31,6 +31,19 @@ describe("loadEnv (SRD 2.4: secrets server-only, validated with Zod)", () => {
     expect(loadEnv({ NODE_ENV: "development", AI_DAILY_MESSAGE_CAP: "250" }).aiDailyMessageCap).toBe(250);
   });
 
+  it("2026-11-29: refuses to run staging or production on MongoDB's default \"test\" database", () => {
+    const noDb = { ...productionSecrets, MONGODB_URI: "mongodb+srv://user:pass@cluster0.example.mongodb.net/?retryWrites=true" };
+    expect(() => loadEnv(noDb)).toThrow(/MONGODB_URI: names no database/);
+    expect(() => loadEnv({ ...productionSecrets, MONGODB_URI: "mongodb+srv://user:pass@cluster0.example.mongodb.net/test?w=majority" })).toThrow(/"test"/);
+    expect(() => loadEnv({ ...noDb, MONGODB_DB: "test" })).toThrow(/"test"/);
+    // MONGODB_DB names the database without editing the secret link.
+    expect(loadEnv({ ...noDb, MONGODB_DB: " aa_production " }).mongodbDb).toBe("aa_production");
+    expect(loadEnv(productionSecrets).mongodbDb).toBeNull();
+    expect(() => loadEnv({ ...noDb, MONGODB_DB: "aa production" })).toThrow(/MONGODB_DB/);
+    // Local development keeps working without either.
+    expect(loadEnv({ NODE_ENV: "development", MONGODB_URI: "mongodb://localhost:27017" }).mongodbDb).toBeNull();
+  });
+
   it("accepts a complete production configuration", () => {
     expect(loadEnv(productionSecrets).appEnv).toBe("production");
   });

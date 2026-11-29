@@ -32,6 +32,15 @@ describe("connectDb on a cold start (R99)", () => {
     await expect(connectDb("mongodb://down.test/aa", { autoIndex: false })).resolves.toBe(mongoose);
   });
 
+  it("uses the database named by MONGODB_DB when the link names none (2026-11-29)", async () => {
+    const connect = vi.spyOn(mongoose, "connect").mockResolvedValue(mongoose);
+    await connectDb("mongodb://named.test/", { autoIndex: false, dbName: "aa_production" });
+    expect(connect).toHaveBeenCalledWith("mongodb://named.test/", expect.objectContaining({ dbName: "aa_production" }));
+    // A different database on the same link is a different connection.
+    await connectDb("mongodb://named.test/", { autoIndex: false, dbName: "aa_other" });
+    expect(connect).toHaveBeenCalledTimes(2);
+  });
+
   it("allows a slow cold-start handshake more than 5 seconds", () => {
     expect(CONNECT_OPTIONS.serverSelectionTimeoutMS).toBeGreaterThanOrEqual(8_000);
     expect(CONNECT_OPTIONS.connectTimeoutMS).toBeGreaterThanOrEqual(8_000);
