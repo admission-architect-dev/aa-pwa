@@ -29,7 +29,7 @@ M0 has **no automatic backups**. A nightly backup is still to be built (R108).
 
 Run **Actions → Deploy production → Run workflow** (branch `main`), or `gh workflow run deploy-production.yml --ref main`.
 
-The first run creates the Vercel project `aa-pwa`, then **stops at the build** because the settings in step 4 aren't there yet. That's expected.
+The project already exists. To rebuild from scratch, create an empty project `aa-pwa` in Vercel **without importing the repository**, and put its Project ID and the account's Team ID into `VERCEL_PROJECT_ID` and `VERCEL_ORG_ID` in the workflow. Don't use `vercel link`: it connects the GitHub repository, after which every merge deploys itself without the CI check (happened once, 2026-11-29). If **Settings → Git** in Vercel ever shows a connected repository, disconnect it. `vercel.json` also turns Git deploys off.
 
 ## 4. Settings to enter in Vercel
 
