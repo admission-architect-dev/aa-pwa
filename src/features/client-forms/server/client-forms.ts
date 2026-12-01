@@ -8,6 +8,7 @@ import { ProfileModel } from "@/features/profiles/server/profile.model";
 import type { GuardDefinition } from "@/lib/access/guard";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import { GuardianLinkModel } from "@/lib/auth/guardian.model";
+import { op } from "@/lib/db/connect";
 import type { SessionUser } from "@/lib/auth/session";
 import { ADULT_AGE, UserModel } from "@/lib/auth/user.model";
 import { AppError, type ErrorDetail } from "@/lib/errors/app-error";
@@ -331,7 +332,7 @@ export async function listOwnClientForms(user: SessionUser): Promise<StudentForm
 export type FormListItem = { id: string; title: string; studentName: string; status: ClientFormStatus; updatedAt: string };
 
 async function toListItems(forms: ClientFormRecord[]): Promise<FormListItem[]> {
-  const students = await UserModel.find({ _id: { $in: [...new Set(forms.map((f) => f.studentId))] } }, { name: 1 }).lean();
+  const students = await UserModel.find({ _id: op({ $in: [...new Set(forms.map((f) => f.studentId))] }) }, { name: 1 }).lean();
   const names = new Map(students.map((s) => [String(s._id), s.name]));
   return forms.map((f) => ({ id: f._id, title: templateFor(f.templateKey)?.title ?? f.templateKey, studentName: names.get(f.studentId) ?? "", status: f.status, updatedAt: f.updatedAt.toISOString() }));
 }
@@ -341,7 +342,7 @@ export async function listGuardianClientForms(user: SessionUser): Promise<FormLi
   if (user.role !== "parent") return [];
   const links = await GuardianLinkModel.find({ guardianId: user.id, status: "accepted" }, { studentId: 1 }).lean();
   if (!links.length) return [];
-  const forms = await ClientFormModel.find({ studentId: { $in: links.map((l) => l.studentId) } }).sort({ updatedAt: -1 }).limit(100).lean<ClientFormRecord[]>();
+  const forms = await ClientFormModel.find({ studentId: op({ $in: links.map((l) => l.studentId) }) }).sort({ updatedAt: -1 }).limit(100).lean<ClientFormRecord[]>();
   return toListItems(forms);
 }
 
@@ -349,7 +350,7 @@ export async function listGuardianClientForms(user: SessionUser): Promise<FormLi
 export async function listClientFormsForStaff(): Promise<{ awaiting: FormListItem[]; recent: FormListItem[] }> {
   const [awaiting, recent] = await Promise.all([
     ClientFormModel.find({ status: "awaiting_staff" }).sort({ updatedAt: 1 }).limit(200).lean<ClientFormRecord[]>(),
-    ClientFormModel.find({ status: { $ne: "awaiting_staff" } }).sort({ updatedAt: -1 }).limit(50).lean<ClientFormRecord[]>(),
+    ClientFormModel.find({ status: op({ $ne: "awaiting_staff" as const }) }).sort({ updatedAt: -1 }).limit(50).lean<ClientFormRecord[]>(),
   ]);
   return { awaiting: await toListItems(awaiting), recent: await toListItems(recent) };
 }
