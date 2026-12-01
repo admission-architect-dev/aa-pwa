@@ -26,6 +26,15 @@ const envSchema = z
       .trim()
       .refine((value) => /^mongodb(\+srv)?:\/\//.test(value), "Must be a mongodb:// or mongodb+srv:// URI")
       .optional(),
+    /**
+     * Database name, when MONGODB_URI doesn't end in one (2026-11-29: production's link
+     * named none, so MongoDB silently used "test"). Overrides the name in the link.
+     * Not secret, so it can be set without editing the secret link.
+     */
+    MONGODB_DB: z.preprocess(
+      (value) => (typeof value === "string" ? value.trim() || undefined : value),
+      z.string().regex(/^[A-Za-z0-9_-]{1,38}$/, "Use letters, numbers, _ or - (no spaces)").optional(),
+    ),
     /** Secret for the auth library (Better Auth or Auth.js: open decision #12). At least 32 characters. */
     AUTH_SECRET: z.string().trim().min(32, "Use at least 32 random characters").optional(),
     /**
@@ -110,6 +119,8 @@ export type AppEnvConfig = {
   /** The host whose country header can be trusted (AUTH-05 device country, QA bug #3). */
   geoHost: GeoHost;
   mongodbUri: string | null;
+  /** MONGODB_DB: overrides the database named in the link. Null: use the link's. */
+  mongodbDb?: string | null;
   authSecret: string | null;
   groqApiKey: string | null;
   /** Unset: the gateway's default model. */
@@ -186,6 +197,13 @@ export function loadEnv(input: Record<string, string | undefined>): AppEnvConfig
     if (!env.TRUST_PROXY_HOPS) {
       problems.push("TRUST_PROXY_HOPS: required in staging and production (1 on Vercel), or every visitor shares one rate limit");
     }
+    const database = env.MONGODB_DB ?? databaseInUri(source.MONGODB_URI);
+    if (env.MONGODB_URI && !building && !database) {
+      problems.push('MONGODB_URI: names no database, so MongoDB would use "test". Put /<name> before the ? or set MONGODB_DB');
+    }
+    if (database && RESERVED_DATABASES.has(database)) {
+      problems.push(`MONGODB_URI/MONGODB_DB: "${database}" is MongoDB's default or system database, not this environment's`);
+    }
     if (problems.length > 0) fail(problems);
   }
 
@@ -195,6 +213,7 @@ export function loadEnv(input: Record<string, string | undefined>): AppEnvConfig
     trustProxyHops: env.TRUST_PROXY_HOPS ?? 0,
     geoHost: geoHostFrom({ VERCEL: env.VERCEL, SITE_ID: env.SITE_ID, SITE_NAME: env.SITE_NAME }),
     mongodbUri: env.MONGODB_URI ?? null,
+    mongodbDb: env.MONGODB_DB ?? null,
     authSecret: env.AUTH_SECRET ?? null,
     groqApiKey: env.GROQ_API_KEY ?? null,
     aiModel: env.AI_MODEL ?? null,
@@ -212,6 +231,15 @@ export function loadEnv(input: Record<string, string | undefined>): AppEnvConfig
     googleClientSecret: env.GOOGLE_CLIENT_SECRET ?? null,
     studentSignUp: env.STUDENT_SIGN_UP ?? null,
   };
+}
+
+const RESERVED_DATABASES = new Set(["test", "admin", "local", "config"]);
+
+/** The database name in a mongodb:// link (the path before "?"), or null. Never logs the link. */
+function databaseInUri(uri: string | undefined): string | null {
+  const match = /^mongodb(?:\+srv)?:\/\/[^/?]+\/([^?]*)/.exec(uri?.trim() ?? "");
+  const name = match?.[1] ? decodeURIComponent(match[1]) : "";
+  return name || null;
 }
 
 let cached: AppEnvConfig | null = null;

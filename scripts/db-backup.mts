@@ -2,9 +2,10 @@
  * Encrypted database backups (risk R108: the free Atlas M0 tier has no backups).
  *
  *   node scripts/db-backup.mts backup --out <folder>
- *       reads BACKUP_MONGODB_URI (a read-only database user) and BACKUP_PASSPHRASE
+ *       reads BACKUP_MONGODB_URI (a read-only database user) and BACKUP_PASSPHRASE;
+ *       BACKUP_MONGODB_DB names the database if the link doesn't
  *   node scripts/db-backup.mts restore <file> --confirm-db <database> [--replace]
- *       reads RESTORE_MONGODB_URI and BACKUP_PASSPHRASE
+ *       reads RESTORE_MONGODB_URI and BACKUP_PASSPHRASE; RESTORE_MONGODB_DB likewise
  *
  * A backup is every collection of the database in the URI, including uploaded
  * files (GridFS "files.files" and "files.chunks"), as Extended JSON so dates,
@@ -186,9 +187,14 @@ export function parseArgs(args: readonly string[]): Command {
 
 async function withDatabase<T>(uri: string | undefined, name: string, run: (db: mongo.Db) => Promise<T>): Promise<T> {
   if (!uri) throw new Error(`${name} isn't set.`);
-  const connection = await mongoose.createConnection(uri, { serverSelectionTimeoutMS: 15_000 }).asPromise();
+  const dbName = process.env[name.replace(/_URI$/, "_DB")]?.trim();
+  const connection = await mongoose.createConnection(uri, { serverSelectionTimeoutMS: 15_000, ...(dbName ? { dbName } : {}) }).asPromise();
   try {
     if (!connection.db) throw new Error("Not connected.");
+    // MongoDB falls back to "test" when the link names no database (found in production 2026-11-29).
+    if (["test", "admin", "local", "config"].includes(connection.db.databaseName)) {
+      throw new Error(`Refusing to use the "${connection.db.databaseName}" database. Name the real one in the link or in ${name.replace(/_URI$/, "_DB")}.`);
+    }
     return await run(connection.db);
   } finally {
     await connection.close();

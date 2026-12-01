@@ -160,7 +160,9 @@ async function main() {
   validateFormFile(raw);
   const uri = process.env.MONGODB_URI;
   if (!uri) throw new Error("MONGODB_URI isn't set.");
-  await mongoose.connect(uri);
+  // MONGODB_DB names the database when the link doesn't (same as the app, src/config/env.ts).
+  const dbName = process.env.MONGODB_DB?.trim();
+  await mongoose.connect(uri, dbName ? { dbName } : {});
   try {
     checkTarget(mongoose.connection.name, options.confirmDb);
     const result = await loadSampleForm(mongoose.connection, raw, options.reviewer ? { reviewer: options.reviewer } : null, new Date());
