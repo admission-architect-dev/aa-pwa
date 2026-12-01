@@ -5,6 +5,8 @@ import { ClientFormModel, type ClientFormRecord } from "@/features/client-forms/
 import {
   downloadClientFormDefinition,
   getClientFormForViewer,
+  listClientFormsForStaff,
+  listGuardianClientForms,
   signAsGuardianDefinition,
   signAsStaffDefinition,
   signAsStudentDefinition,
@@ -147,6 +149,25 @@ describe("R100 client forms signed in the app", () => {
     await ClientFormModel.collection.updateOne({ _id: formId as never }, { $set: { "choice.key": "blueprint" } });
     const result = await runAs(signAsStaffDefinition, { formId, title: "Admissions Director", signature: typed("Haider Ali") }, admin, deps);
     expect(!result.ok && result.code).toBe("INVALID_STATE");
+  });
+
+  it("staff and parent lists load (2026-12-02: Admin > Client forms crashed on an unwrapped $ne)", async () => {
+    const teen = await makeUser("student", { dateOfBirth: "2010-05-05" });
+    const parent = await makeUser("parent");
+    const adult = await makeUser("student");
+    await GuardianLinkModel.create([{ _id: crypto.randomUUID(), guardianId: parent.id, studentId: teen.id, status: "accepted", consentAt: time.clock.now(), policyVersion: "test", createdAt: time.clock.now(), updatedAt: time.clock.now() }]);
+    const values = { ...adultValues, dateOfBirth: "2010-05-05", guardianName: "Sana Khan", guardianRelationship: "Mother", guardianEmail: "sana@example.com", guardianPhone: "+92 300 1111111" };
+    expectOk(await runAs(signAsStudentDefinition, consentForm({ values }), teen, deps));
+    expectOk(await runAs(signAsStudentDefinition, agreement(), adult, deps));
+
+    const staff = await listClientFormsForStaff();
+    expect(staff.awaiting.map((f) => f.status)).toEqual(["awaiting_staff"]);
+    expect(staff.recent.map((f) => f.status)).toEqual(["awaiting_guardian"]);
+    expect(staff.recent[0]?.studentName).toBeTruthy();
+
+    const forParent = await listGuardianClientForms(parent);
+    expect(forParent).toHaveLength(1);
+    expect(forParent[0]?.status).toBe("awaiting_guardian");
   });
 
   it("other students can't read or download someone else's form", async () => {
