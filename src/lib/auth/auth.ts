@@ -72,7 +72,9 @@ function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
     basePath: "/api/auth",
     secret: appSecretFor(env),
     // Transactions need the client (Atlas and the test database are replica sets).
-    database: mongodbAdapter(client.db(), { client }),
+    // Same database as mongoose: client.db() alone falls back to the link's name, or
+    // MongoDB's "test" when the link names none and MONGODB_DB is set (R109, 2026-12-02).
+    database: mongodbAdapter(client.db(mongoose.connection.db?.databaseName), { client }),
     telemetry: { enabled: false },
     // Only the library's own message: its extra arguments can carry database errors
     // that include emails (e.g. duplicate-key details), which must not reach the logs.
