@@ -5,7 +5,7 @@ import { CONTACT, SOCIAL_LINKS, type SocialNetwork, TAGLINE } from "@/config/con
 import { LEGAL_LOCATION, LEGAL_NAME } from "@/config/legal";
 import { FOOTER_NAV, LEGAL_NAV } from "@/constants/navigation";
 
-const LINK = "inline-flex min-h-11 items-center text-on-brand-muted no-underline hover:text-surface hover:underline sm:min-h-9";
+const LINK = "inline-flex min-h-11 items-center text-on-brand-muted no-underline hover:text-surface hover:underline";
 
 function SocialIcon({ network }: { network: SocialNetwork }) {
   switch (network) {
