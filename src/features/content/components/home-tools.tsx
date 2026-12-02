@@ -43,7 +43,7 @@ export function HomeTools({ children }: HomeToolsProps) {
             <div className="flex flex-col gap-2.5 rounded-2xl bg-white/8 p-4 text-sm">
               <p className="text-xs font-bold tracking-[0.08em] text-on-brand-muted uppercase">Example</p>
               {FINDER_EXAMPLES.map((row) => (
-                <p key={row.course} className="flex flex-wrap justify-between gap-x-3">
+                <p key={row.course} className="grid grid-cols-[1fr_auto] items-baseline gap-x-3">
                   <span>{row.course}</span>
                   <span className={clsx("font-bold", row.className)}>{row.fit}</span>
                 </p>

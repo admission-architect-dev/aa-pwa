@@ -26,7 +26,7 @@ async function ready(check: () => Promise<boolean>, event: string): Promise<bool
 
 function ToolList({ tools }: { tools: readonly Tool[] }) {
   return (
-    <ul className="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-4">
+    <ul className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(min(100%,260px),1fr))] gap-4">
       {tools.map(({ title, description, href, icon: Icon }) => (
         <li key={href}>
           <Link
