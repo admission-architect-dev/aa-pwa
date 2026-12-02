@@ -26,16 +26,24 @@ async function ready(check: () => Promise<boolean>, event: string): Promise<bool
 
 function ToolList({ tools }: { tools: readonly Tool[] }) {
   return (
-    <ul className="mt-6 grid gap-4 sm:grid-cols-2">
+    <ul className="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-4">
       {tools.map(({ title, description, href, icon: Icon }) => (
         <li key={href}>
-          <Link href={href} className="group flex h-full gap-4 rounded-card border border-line bg-surface p-5 no-underline transition-colors hover:border-brand">
-            <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand-strong">
+          <Link
+            href={href}
+            className="group flex h-full min-h-11 gap-4 rounded-[18px] border border-line bg-surface p-5 no-underline transition-colors hover:border-brand"
+          >
+            <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-control bg-brand-soft text-link">
               <Icon className="size-5" />
             </span>
             <span>
-              <span className="block font-semibold group-hover:text-brand-strong">{title}</span>
-              <span className="mt-1 block text-ink-muted">{description}</span>
+              <span className="flex items-center gap-1.5 font-bold text-brand">
+                {title}
+                <span aria-hidden="true" className="text-gold-ink transition-transform group-hover:translate-x-0.5">
+                  →
+                </span>
+              </span>
+              <span className="mt-1 block text-[0.9375rem] leading-relaxed text-ink-muted">{description}</span>
             </span>
           </Link>
         </li>
@@ -69,13 +77,14 @@ export function HomeFreeToolsFallback() {
   return <ToolList tools={[ASSISTANT]} />;
 }
 
+/** "Try it free" block, shown inside the home Tools section. */
 export function HomeFreeToolsSection({ children }: { children: React.ReactNode }) {
   return (
-    <section aria-labelledby="home-free-title" className="mx-auto max-w-content px-4 pb-16 sm:px-6">
-      <h2 id="home-free-title" className="text-2xl font-bold tracking-tight">
+    <div role="group" aria-labelledby="home-free-title" className="border-t border-line pt-10">
+      <h3 id="home-free-title" className="text-2xl font-extrabold tracking-[-0.01em] text-brand">
         Try it free, no account needed
-      </h2>
+      </h3>
       {children}
-    </section>
+    </div>
   );
 }

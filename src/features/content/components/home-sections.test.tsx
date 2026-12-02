@@ -1,0 +1,83 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { JoinLink } from "@/features/auth/server/join-link";
+
+import { HomeCallToAction } from "./home-call-to-action";
+import { HomeDestinations } from "./home-destinations";
+import { HomeFaq } from "./home-faq";
+import { HomeHero } from "./home-hero";
+import { HomeHowItWorks } from "./home-how-it-works";
+import { HomeMadeForYou } from "./home-made-for-you";
+import { HomeMentors } from "./home-mentors";
+import { HomeServices } from "./home-services";
+import { HomeTools } from "./home-tools";
+
+const OPEN: JoinLink = { href: "/register", label: "Get started", signUpOpen: true };
+const CLOSED: JoinLink = { href: "/#waitlist", label: "Join the waitlist", signUpOpen: false };
+let join: JoinLink = OPEN;
+
+vi.mock("@/features/auth/server/join-link", () => ({ getJoinLink: () => join }));
+
+beforeEach(() => {
+  join = OPEN;
+});
+
+const render = (node: React.ReactNode) => renderToStaticMarkup(node);
+
+describe("home page sections (A-Home)", () => {
+  it("hero has the approved headline and is the page's only h1", () => {
+    const all = [HomeHero, HomeMadeForYou, HomeDestinations, HomeHowItWorks, HomeTools, HomeMentors, HomeServices, HomeFaq, HomeCallToAction]
+      .map((Section) => render(<Section />))
+      .join("");
+    expect(all.match(/<h1\b/g)).toHaveLength(1);
+    expect(render(<HomeHero />)).toContain("Your study-abroad plan, built with experts.");
+  });
+
+  it("while sign-up is open, the hero and final call to action start a plan at /register", () => {
+    for (const html of [render(<HomeHero />), render(<HomeCallToAction />)]) {
+      expect(html).toMatch(/<a [^>]*href="\/register"[^>]*>Start your plan, free<\/a>/);
+    }
+  });
+
+  it("while sign-up is closed, the hero sends people to the waitlist and no button offers sign-up", () => {
+    join = CLOSED;
+    const hero = render(<HomeHero />);
+    expect(hero).toMatch(/<a [^>]*href="\/#waitlist"[^>]*>Join the waitlist<\/a>/);
+    const cta = render(<HomeCallToAction />);
+    expect(cta).toContain('href="/contact"');
+    for (const html of [hero, cta]) {
+      expect(html).not.toContain("/register");
+      expect(html).not.toContain("Start your plan");
+    }
+  });
+
+  it("keeps price placeholders visible instead of inventing prices", () => {
+    expect(render(<HomeServices />).match(/\[PRICE\]/g)).toHaveLength(2);
+  });
+
+  it("keeps the testimonial as a placeholder", () => {
+    const html = render(<HomeMentors />);
+    expect(html).toContain("[A real student or mentor quote goes here, shared with permission.]");
+    expect(html).toContain("[Name]");
+  });
+
+  it("has the five FAQ questions as native disclosure widgets", () => {
+    expect(render(<HomeFaq />).match(/<details\b/g)).toHaveLength(5);
+  });
+
+  it("shows five destinations without dead links", () => {
+    const html = render(<HomeDestinations />);
+    for (const name of ["the UK", "the USA", "Canada", "Australia", "Europe"]) expect(html).toContain(`Study in ${name}`);
+    expect(html).not.toContain("<a ");
+  });
+
+  it("renders the live free-tools block inside the tools section", () => {
+    expect(render(<HomeTools><p>free tools here</p></HomeTools>)).toContain("free tools here");
+  });
+
+  it("never links to a placeholder", () => {
+    const all = [HomeHero, HomeMadeForYou, HomeHowItWorks, HomeServices, HomeFaq, HomeCallToAction].map((Section) => render(<Section />)).join("");
+    expect(all).not.toContain('href="#"');
+  });
+});

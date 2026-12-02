@@ -1,0 +1,56 @@
+import Image from "next/image";
+
+import { SectionHeader } from "@/components/ui/section-header";
+
+const PHOTO_CARDS = [
+  {
+    src: "/images/aa-mentor.jpg",
+    alt: "A mentor helping a student on a laptop",
+    position: "50% 50%",
+    title: "One-to-one sessions",
+    text: "Statement reviews, shortlisting and interview prep, booked in your own time zone.",
+  },
+  {
+    src: "/images/aa-mentor2.jpg",
+    alt: "Two students talking on campus",
+    position: "50% 30%",
+    title: "Students helping students",
+    text: "Mentors who studied abroad themselves, so the advice comes from experience.",
+  },
+] as const;
+
+export function HomeMentors() {
+  return (
+    <section aria-labelledby="home-mentors-title" className="mx-auto flex max-w-content flex-col gap-10 px-4 py-16 sm:px-6 md:py-22">
+      <SectionHeader id="home-mentors-title" eyebrow="Real people beside you" title="Mentors who have walked the path you're on." />
+      <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,340px),1fr))] gap-6">
+        {PHOTO_CARDS.map((card) => (
+          <li key={card.title} className="relative isolate flex min-h-[380px] items-end overflow-hidden rounded-[28px] sm:min-h-[420px]">
+            <Image src={card.src} alt={card.alt} fill sizes="(min-width: 1200px) 380px, (min-width: 768px) 50vw, 100vw" className="-z-10 object-cover" style={{ objectPosition: card.position }} />
+            <div className="m-4 flex flex-col gap-1.5 rounded-[18px] bg-surface p-[18px]">
+              <h3 className="text-[1.0625rem] font-extrabold text-brand">{card.title}</h3>
+              <p className="text-sm leading-normal text-ink-muted">{card.text}</p>
+            </div>
+          </li>
+        ))}
+        <li className="flex min-h-[380px] flex-col justify-between gap-6 rounded-[28px] bg-brand p-8 sm:min-h-[420px]">
+          <svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" className="fill-accent">
+            <path d="M7 7h4v4c0 3-2 5-4 6l-1-1.5c1.3-.8 2-2 2-3.5H7zM14 7h4v4c0 3-2 5-4 6l-1-1.5c1.3-.8 2-2 2-3.5h-1z" />
+          </svg>
+          <figure className="flex flex-col gap-6">
+            <blockquote className="text-[1.375rem] leading-[1.45] font-bold text-white">
+              <p>[A real student or mentor quote goes here, shared with permission.]</p>
+            </blockquote>
+            <figcaption className="flex items-center gap-3">
+              <Image src="/images/aa-heroA.jpg" alt="" width={48} height={48} sizes="48px" className="size-12 rounded-full object-cover" />
+              <span>
+                <span className="block font-bold text-white">[Name]</span>
+                <span className="mt-0.5 block text-[0.8125rem] text-on-brand-muted">[Course, University, Country]</span>
+              </span>
+            </figcaption>
+          </figure>
+        </li>
+      </ul>
+    </section>
+  );
+}
