@@ -20,7 +20,7 @@
   --color-surface: #ffffff;
   --color-line: #e3eaf1;
   --color-line-strong: #b9c7d4;
-  --color-field-line: #c9d4df;
+  --color-field-line: #8193a6; /* input borders: 3:1 on white (mockup #C9D4DF is 1.5:1) */
 
   /* Brand */
   --color-brand: #0f3152; /* Architect Navy: headings, primary buttons */

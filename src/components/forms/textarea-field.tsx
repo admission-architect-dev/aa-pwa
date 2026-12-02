@@ -22,9 +22,9 @@ export function TextareaField({ name, label, error, className, ...textareaProps 
         aria-invalid={error ? true : undefined}
         aria-describedby={errorId}
         className={clsx(
-          "rounded-lg border bg-surface px-3 py-2 text-base text-ink outline-none",
-          "focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1",
-          error ? "border-danger" : "border-line-strong",
+          "rounded-control border bg-surface px-3 py-2.5 text-base text-ink outline-none",
+          "focus-visible:ring-2 focus-visible:ring-link focus-visible:ring-offset-1",
+          error ? "border-danger" : "border-field-line hover:border-brand",
         )}
         {...textareaProps}
       />
