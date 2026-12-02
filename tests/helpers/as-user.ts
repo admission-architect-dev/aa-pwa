@@ -77,7 +77,7 @@ export async function makeUser(role: Role, overrides: Partial<{ name: string; em
     createdAt: now,
     updatedAt: now,
   });
-  return { id, role, status: "active", permissions: permissionsFor(role), sessionId: `session-${counter}` };
+  return { id, role, status: (overrides.status ?? "active") as SessionUser["status"], permissions: permissionsFor(role), sessionId: `session-${counter}` };
 }
 
 /** A test clock that tests can move forward. */
