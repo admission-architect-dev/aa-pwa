@@ -3,14 +3,48 @@ export type NavItem = {
   label: string;
 };
 
+/**
+ * Main public navigation (redesign, Dec 2026): five links so it fits one row on desktop.
+ * Only pages that exist today; Contact lives in the footer.
+ */
 export const PUBLIC_NAV: readonly NavItem[] = [
-  { href: "/about", label: "About" },
   { href: "/guides", label: "Guides" },
-  { href: "/insights", label: "Insights" },
   { href: "/cost-calculator", label: "Cost calculator" },
   { href: "/ielts-sample", label: "Free IELTS test" },
   { href: "/assistant", label: "AI assistant" },
-  { href: "/contact", label: "Contact" },
+  { href: "/about", label: "About" },
+];
+
+export type NavGroup = { title: string; items: readonly NavItem[] };
+
+/**
+ * Footer link columns (approved: Services, Resources, Company; no destinations).
+ * Only public pages that exist; add the rest as their pages are built.
+ */
+export const FOOTER_NAV: readonly NavGroup[] = [
+  {
+    title: "Services",
+    items: [
+      { href: "/ielts-sample", label: "Free IELTS reading test" },
+      { href: "/assistant", label: "AI assistant" },
+      { href: "/contact", label: "Book a free call" },
+    ],
+  },
+  {
+    title: "Resources",
+    items: [
+      { href: "/guides", label: "Guides" },
+      { href: "/insights", label: "Insights" },
+      { href: "/cost-calculator", label: "Cost calculator" },
+    ],
+  },
+  {
+    title: "Company",
+    items: [
+      { href: "/about", label: "About us" },
+      { href: "/contact", label: "Contact" },
+    ],
+  },
 ];
 
 /** Footer-only links (SRD 5.4: the policies must be easy to find from every public page). */
