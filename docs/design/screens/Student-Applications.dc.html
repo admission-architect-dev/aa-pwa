@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Applications tracker</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1D5687}a:hover{color:#0F3152}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 1100px; background: #F4F7FA; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; color: #0F2238; display: flex; flex-wrap: wrap; align-items: stretch">
+  <aside style="flex: 1 1 248px; max-width: 100%; background: #FFFFFF; border-right: 1px solid #E3EAF1; padding: 24px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 8px"><img src="../assets/logo-emblem.png" alt="" style="width: 38px; height: 32px; object-fit: contain"><span style="font-weight: 800; font-size: 14px; letter-spacing: 0.03em; color: #0F3152; line-height: 1.2">THE ADMISSION<br>ARCHITECT</span></div>
+    <nav aria-label="Student portal" style="display: flex; flex-direction: column; gap: 4px; font-size: 15px; font-weight: 600">
+      <a href="A-Dashboard.dc.html" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; color: #33475B">Home</a>
+      <a href="Student-Applications.dc.html" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; background: #EAF1F8; color: #0F3152">Applications</a>
+      <a href="Student-Finder.dc.html" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; color: #33475B">Universities</a>
+      <a href="Student-Documents.dc.html" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; color: #33475B">Documents</a>
+      <a href="#" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; color: #33475B">Test prep</a>
+      <a href="#" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; color: #33475B">Mentors</a>
+      <a href="Student-Internship.dc.html" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; color: #33475B">Internships</a>
+      <a href="Student-Assistant.dc.html" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; color: #33475B">AI assistant</a>
+    </nav>
+  </aside>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 32px 40px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px">
+    <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap">
+      <div><h1 style="margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; color: #0F3152">Applications</h1><p style="margin: 6px 0 0; font-size: 15px; color: #4A5D70">Every university you're applying to, its deadline and the documents it still needs.</p></div>
+      <button style="font: inherit; font-weight: 700; font-size: 15px; padding: 13px 20px; border-radius: 12px; border: 0; background: #0F3152; color: #FFFFFF; cursor: pointer">+ Add application</button>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 12px">
+      <div style="background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 16px; padding: 16px"><p style="margin: 0; font-size: 13px; color: #4A5D70; font-weight: 700">Planning</p><p style="margin: 4px 0 0; font-size: 26px; font-weight: 800; color: #0F3152">1</p></div>
+      <div style="background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 16px; padding: 16px"><p style="margin: 0; font-size: 13px; color: #4A5D70; font-weight: 700">Documents pending</p><p style="margin: 4px 0 0; font-size: 26px; font-weight: 800; color: #0F3152">1</p></div>
+      <div style="background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 16px; padding: 16px"><p style="margin: 0; font-size: 13px; color: #4A5D70; font-weight: 700">Submitted</p><p style="margin: 4px 0 0; font-size: 26px; font-weight: 800; color: #0F3152">1</p></div>
+      <div style="background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 16px; padding: 16px"><p style="margin: 0; font-size: 13px; color: #4A5D70; font-weight: 700">Offers</p><p style="margin: 4px 0 0; font-size: 26px; font-weight: 800; color: #1C6B3F">0</p></div>
+    </div>
+
+    <section style="background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 22px; overflow: hidden">
+      <div style="overflow-x: auto">
+        <table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 760px">
+          <thead><tr style="background: #F8FAFC; text-align: left; color: #4A5D70; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em">
+            <th scope="col" style="padding: 14px 20px">University &amp; course</th><th scope="col" style="padding: 14px 12px">Intake</th><th scope="col" style="padding: 14px 12px">Deadline</th><th scope="col" style="padding: 14px 12px">Documents</th><th scope="col" style="padding: 14px 12px">Status</th><th scope="col" style="padding: 14px 20px"><span style="position: absolute; left: -9999px">Open</span></th>
+          </tr></thead>
+          <tbody>
+            <tr style="border-top: 1px solid #EEF2F6"><td style="padding: 16px 20px"><p style="margin: 0; font-weight: 700">[University A]</p><p style="margin: 2px 0 0; color: #4A5D70">MSc Data Science · UK · UCAS</p></td><td style="padding: 16px 12px">Sep 2027</td><td style="padding: 16px 12px">15 Jan 2027</td><td style="padding: 16px 12px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 80px; height: 6px; border-radius: 3px; background: #E8EDF2"><div style="width: 100%; height: 6px; border-radius: 3px; background: #1C6B3F"></div></div><span>11/11</span></div></td><td style="padding: 16px 12px"><span style="font-size: 12px; font-weight: 700; color: #1C6B3F; background: #E3F3EA; padding: 4px 10px; border-radius: 999px">Submitted</span></td><td style="padding: 16px 20px; text-align: right"><a href="#" style="font-weight: 700">Open</a></td></tr>
+            <tr style="border-top: 1px solid #EEF2F6"><td style="padding: 16px 20px"><p style="margin: 0; font-weight: 700">[University B]</p><p style="margin: 2px 0 0; color: #4A5D70">MSc Business Analytics · UK · Direct</p></td><td style="padding: 16px 12px">Sep 2027</td><td style="padding: 16px 12px"><span style="color: #A8231A; font-weight: 700">In 9 days</span></td><td style="padding: 16px 12px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 80px; height: 6px; border-radius: 3px; background: #E8EDF2"><div style="width: 64%; height: 6px; border-radius: 3px; background: #9A6200"></div></div><span>7/11</span></div></td><td style="padding: 16px 12px"><span style="font-size: 12px; font-weight: 700; color: #8A5A00; background: #FBF0DC; padding: 4px 10px; border-radius: 999px">Documents pending</span></td><td style="padding: 16px 20px; text-align: right"><a href="#" style="font-weight: 700">Open</a></td></tr>
+            <tr style="border-top: 1px solid #EEF2F6"><td style="padding: 16px 20px"><p style="margin: 0; font-weight: 700">[University C]</p><p style="margin: 2px 0 0; color: #4A5D70">MSc Artificial Intelligence · Canada · Direct</p></td><td style="padding: 16px 12px">Jan 2028</td><td style="padding: 16px 12px">1 Aug 2027</td><td style="padding: 16px 12px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 80px; height: 6px; border-radius: 3px; background: #E8EDF2"><div style="width: 27%; height: 6px; border-radius: 3px; background: #1D5687"></div></div><span>3/11</span></div></td><td style="padding: 16px 12px"><span style="font-size: 12px; font-weight: 700; color: #33475B; background: #EEF2F6; padding: 4px 10px; border-radius: 999px">Planning</span></td><td style="padding: 16px 20px; text-align: right"><a href="#" style="font-weight: 700">Open</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 20px">
+      <section style="background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-size: 17px; font-weight: 800; color: #0F3152">[University B] · what's missing</h2>
+        <div style="display: flex; flex-direction: column; gap: 10px; font-size: 14px">
+          <div style="display: flex; justify-content: space-between"><span>Passport</span><span style="color: #A8231A; font-weight: 700">Missing</span></div>
+          <div style="display: flex; justify-content: space-between"><span>Academic Recommendation 2</span><span style="color: #A8231A; font-weight: 700">Missing</span></div>
+          <div style="display: flex; justify-content: space-between"><span>IELTS Report</span><span style="color: #8A5A00; font-weight: 700">In review</span></div>
+          <div style="display: flex; justify-content: space-between"><span>Personal Statement</span><span style="color: #8A5A00; font-weight: 700">In review</span></div>
+        </div>
+        <a href="Student-Documents.dc.html" style="align-self: flex-start; text-decoration: none; font-weight: 700; font-size: 14px; color: #FFFFFF; background: #0F3152; padding: 10px 16px; border-radius: 10px">Go to documents</a>
+      </section>
+      <section style="background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-size: 17px; font-weight: 800; color: #0F3152">Status history · [University A]</h2>
+        <ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px; font-size: 14px">
+          <li style="display: flex; gap: 12px"><span style="flex: none; width: 10px; height: 10px; border-radius: 5px; background: #1C6B3F; margin-top: 5px"></span><div><p style="margin: 0; font-weight: 700">Submitted</p><p style="margin: 2px 0 0; color: #4A5D70">28 Nov 2026, 17:30 · by your counsellor</p></div></li>
+          <li style="display: flex; gap: 12px"><span style="flex: none; width: 10px; height: 10px; border-radius: 5px; background: #1D5687; margin-top: 5px"></span><div><p style="margin: 0; font-weight: 700">Ready to submit</p><p style="margin: 2px 0 0; color: #4A5D70">25 Nov 2026, 11:02</p></div></li>
+          <li style="display: flex; gap: 12px"><span style="flex: none; width: 10px; height: 10px; border-radius: 5px; background: #B9C7D4; margin-top: 5px"></span><div><p style="margin: 0; font-weight: 700">Planning</p><p style="margin: 2px 0 0; color: #4A5D70">10 Nov 2026, 09:15</p></div></li>
+        </ol>
+        <p style="margin: 0; font-size: 13px; color: #4A5D70">Offer statuses are confirmed by your counsellor once the offer letter is uploaded.</p>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

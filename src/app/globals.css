@@ -3,37 +3,57 @@
 /*
  * Design tokens. These are the single source of truth for color, type,
  * radius and layout width. Use the generated Tailwind utilities
- * (bg-surface, text-ink, border-line, text-brand, rounded-card, ...)
+ * (bg-surface, text-ink, border-line, bg-brand, text-gold-ink, rounded-card, ...)
  * instead of arbitrary values in components.
  *
- * Colours and font are placeholders (teal from the Frontend Style Guide's
- * example) until the business supplies brand guidelines.
+ * Brand: docs/design/README.md (approved direction A, Dec 2026).
+ * Navy carries the brand, gold is the accent (never gold text on white:
+ * use gold-ink), everything else is calm neutrals.
  */
 @theme {
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
 
-  --color-ink: #172b3a;
-  --color-ink-muted: #4f6474;
-  --color-canvas: #f6f8fa;
+  /* Text and surfaces */
+  --color-ink: #0f2238;
+  --color-ink-muted: #4a5d70;
+  --color-canvas: #f4f7fa; /* Mist: app background, alternating sections */
   --color-surface: #ffffff;
-  --color-line: #d8e1e8;
-  --color-line-strong: #b9c7d2;
+  --color-line: #e3eaf1;
+  --color-line-strong: #b9c7d4;
+  --color-field-line: #c9d4df;
 
-  --color-brand: #087e8b;
-  --color-brand-strong: #06636d;
-  --color-brand-soft: #e3f2f3;
+  /* Brand */
+  --color-brand: #0f3152; /* Architect Navy: headings, primary buttons */
+  --color-brand-strong: #0b2540; /* Deep Navy: footer, admin sidebar */
+  --color-brand-soft: #eaf1f8;
   --color-on-brand: #ffffff;
+  --color-on-brand-muted: #c9d6e3;
+  --color-link: #1d5687; /* Blueprint Blue: links, focus ring, progress */
 
-  --color-accent: #e0a526;
-  --color-accent-soft: #fbf1db;
+  --color-accent: #cfa96e; /* Compass Gold: accents, highlight buttons on navy */
+  --color-accent-soft: #fbf5ea;
+  --color-accent-line: #eedfc4;
+  --color-gold-ink: #8a6a2f; /* Deep Gold: gold text on white */
 
-  --color-success: #1d7a46;
-  --color-warning: #9a6200;
-  --color-danger: #b42318;
+  /* Status (always paired with a word, never colour alone) */
+  --color-success: #1c6b3f;
+  --color-success-soft: #e3f3ea;
+  --color-warning: #8a5a00;
+  --color-warning-soft: #fbf0dc;
+  --color-danger: #a8231a;
   --color-danger-soft: #fdecea;
+  --color-neutral: #33475b;
+  --color-neutral-soft: #eef2f6;
 
-  --radius-card: 0.75rem;
-  --container-content: 80rem;
+  /* Shape and layout */
+  --radius-control: 0.75rem; /* buttons and inputs */
+  --radius-card: 1.25rem; /* cards */
+  --container-content: 75rem;
+}
+
+/* Signature arch from the logo, used for hero photos. */
+@utility rounded-arch {
+  border-radius: 999px 999px 32px 32px;
 }
 
 @layer base {
@@ -55,7 +75,7 @@
   }
 
   :focus-visible {
-    outline: 3px solid var(--color-brand);
+    outline: 3px solid var(--color-link);
     outline-offset: 2px;
   }
 }

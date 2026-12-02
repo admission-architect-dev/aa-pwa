@@ -28,7 +28,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   // Keep in sync with --color-brand in globals.css.
-  themeColor: "#087e8b",
+  themeColor: "#0f3152",
 };
 
 type RootLayoutProps = {
