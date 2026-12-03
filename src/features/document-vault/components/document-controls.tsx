@@ -36,7 +36,7 @@ export function UploadButton({ typeKey, slot, label, maxMb }: { typeKey: string;
   }
   return (
     <span className="inline-flex flex-col gap-1">
-      <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-brand-strong">
+      <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-line-strong bg-surface px-4 font-bold text-brand hover:border-brand focus-within:ring-2 focus-within:ring-link">
         <span>{pending ? "Uploading…" : label}</span>
         <input type="file" className="sr-only" onChange={onChange} disabled={pending} />
       </label>
@@ -57,7 +57,7 @@ export function DownloadButton({ versionId, label }: { versionId: string; label:
     <span className="inline-flex flex-col">
       <button
         type="button"
-        className="text-left font-medium text-brand-strong underline disabled:opacity-60"
+        className="inline-flex min-h-11 items-center text-left font-medium text-link underline disabled:opacity-60"
         disabled={pending}
         onClick={() =>
           startTransition(async () => {
@@ -78,7 +78,7 @@ export function ShareToggle({ documentId, shared }: { documentId: string; shared
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
-    <label className="flex items-center gap-2 text-sm">
+    <label className="flex min-h-11 items-center gap-2 text-sm">
       <input
         type="checkbox"
         checked={shared}
