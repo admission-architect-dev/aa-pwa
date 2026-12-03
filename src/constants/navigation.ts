@@ -56,7 +56,7 @@ export const LEGAL_NAV: readonly NavItem[] = [
 
 export const PORTAL_NAV: readonly NavItem[] = [
   { href: "/dashboard", label: "Dashboard" },
-  { href: "/command-center", label: "Command center" },
+  { href: "/command-center", label: "Applications" },
   { href: "/career-test", label: "Career test" },
   { href: "/university-finder", label: "University finder" },
   { href: "/mock-tests", label: "Mock tests" },
