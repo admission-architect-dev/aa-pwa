@@ -28,7 +28,7 @@ export function HomeHero() {
           </h1>
           <p className="max-w-[560px] text-[1.0625rem] leading-relaxed text-[#E2EAF2] sm:text-[1.1875rem]">
             Shortlist the right universities, prepare for your tests, build your documents and get matched with mentors
-            who have done it before, all in one place.
+            who know international admissions, all in one place.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link href={join.href} className={buttonClassName({ variant: "inverse", size: "lg" })}>

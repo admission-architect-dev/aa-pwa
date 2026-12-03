@@ -56,6 +56,15 @@ describe("home page sections (A-Home)", () => {
     }
   });
 
+  it("describes mentors by their admissions experience, never as having studied abroad (owner, 2026-12-03)", () => {
+    expect(render(<HomeHero />)).toContain("mentors who know international admissions");
+    expect(render(<HomeMentors />)).toContain("Mentors with real experience of international admissions, so the advice is practical and current.");
+    const all = [HomeHero, HomeMadeForYou, HomeDestinations, HomeHowItWorks, HomeTools, HomeMentors, HomeServices, HomeFaq, HomeCallToAction]
+      .map((Section) => render(<Section />))
+      .join("");
+    expect(all).not.toMatch(/studied abroad|done it before|been there/i);
+  });
+
   it("keeps price placeholders visible instead of inventing prices", () => {
     expect(render(<HomeServices />).match(/\[PRICE\]/g)).toHaveLength(2);
   });

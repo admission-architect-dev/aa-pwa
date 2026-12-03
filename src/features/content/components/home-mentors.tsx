@@ -15,7 +15,7 @@ const PHOTO_CARDS = [
     alt: "Two students talking on campus",
     position: "50% 30%",
     title: "Students helping students",
-    text: "Mentors who studied abroad themselves, so the advice comes from experience.",
+    text: "Mentors with real experience of international admissions, so the advice is practical and current.",
   },
 ] as const;
 
