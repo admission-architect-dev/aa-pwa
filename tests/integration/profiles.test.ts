@@ -131,6 +131,12 @@ describe("PROF profiles, data export and deletion", () => {
     expect(afterAcademic).toBe(90);
   });
 
+  it("QA #5 / AUTH-08: a teen waiting for parent approval can't upload a profile photo", async () => {
+    const teen = await makeUser("student", { status: "pending_guardian_consent", dateOfBirth: "2011-03-03" });
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0x00, 0x02, 0x09, 0xff, 0xd9]);
+    expect(await runAs(uploadPhotoDefinition, { body: jpeg }, teen, deps)).toMatchObject({ ok: false, status: 403, code: "CONSENT_REQUIRED" });
+  });
+
   it("PROF-01: photo upload checks the real type and strips EXIF; only the owner can read it", async () => {
     const student = await makeUser("student");
     const svg = new TextEncoder().encode("<svg onload=alert(1)>");
