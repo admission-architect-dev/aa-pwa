@@ -100,18 +100,18 @@ export function AssistantChat({ signedIn, topic, saveHistory = false, retentionM
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">
-      <div role="log" aria-live="polite" aria-label="Conversation" className="flex flex-col gap-6">
+      <div role="log" aria-live="polite" aria-label="Conversation" className="flex flex-col gap-6 rounded-[22px] border border-line bg-canvas p-4 sm:p-6">
         {turns.length === 0 && !asking ? (
           <div className="text-ink-muted">
             <p>Ask about studying abroad. I&apos;ll answer from Admission Architect&apos;s published guides, or give a clearly labelled general answer when no guide covers it.</p>
-            <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold">
-              <Link href="/cost-calculator" className="text-brand-strong underline">
+            <p className="mt-3 flex flex-wrap gap-2 text-sm font-bold">
+              <Link href="/cost-calculator" className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 text-brand no-underline hover:border-brand">
                 Estimate living costs
               </Link>
-              <Link href="/ielts-sample" className="text-brand-strong underline">
+              <Link href="/ielts-sample" className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 text-brand no-underline hover:border-brand">
                 Try the free IELTS test
               </Link>
-              <Link href="/contact?utm_source=assistant" className="text-brand-strong underline">
+              <Link href="/contact?utm_source=assistant" className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 text-brand no-underline hover:border-brand">
                 Talk to a counsellor
               </Link>
             </p>
@@ -119,13 +119,13 @@ export function AssistantChat({ signedIn, topic, saveHistory = false, retentionM
         ) : null}
         {turns.map((turn) => (
           <div key={turn.id} className="flex flex-col gap-3">
-            <p className="max-w-[85%] self-end rounded-card bg-brand-soft px-4 py-2 whitespace-pre-wrap">{turn.question}</p>
+            <p className="max-w-[85%] self-end rounded-[18px] rounded-br-md bg-brand px-4 py-2.5 whitespace-pre-wrap text-white">{turn.question}</p>
             <AssistantBubble reply={turn.reply} />
           </div>
         ))}
         {asking ? (
           <div className="flex flex-col gap-3">
-            <p className="max-w-[85%] self-end rounded-card bg-brand-soft px-4 py-2 whitespace-pre-wrap">{asking}</p>
+            <p className="max-w-[85%] self-end rounded-[18px] rounded-br-md bg-brand px-4 py-2.5 whitespace-pre-wrap text-white">{asking}</p>
             <p className="text-ink-muted">Thinking…</p>
           </div>
         ) : null}
@@ -135,7 +135,7 @@ export function AssistantChat({ signedIn, topic, saveHistory = false, retentionM
       {saveHistory && conversationId ? (
         <p className="text-sm">
           Need a person?{" "}
-          <Link href={`/ai-assistant/tickets/new?conversation=${conversationId}`} className="font-semibold text-brand-strong underline">
+          <Link href={`/ai-assistant/tickets/new?conversation=${conversationId}`} className="inline-flex min-h-11 items-center font-bold text-link underline">
             Ask a counsellor about this chat
           </Link>
         </p>
@@ -156,7 +156,7 @@ export function AssistantChat({ signedIn, topic, saveHistory = false, retentionM
             disabled={!interactive}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={onKeyDown}
-            className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-base"
+            className="w-full rounded-control border border-field-line bg-surface px-3 py-2.5 text-base hover:border-brand focus-visible:ring-2 focus-visible:ring-link"
           />
           {draft.length >= COUNTER_FROM ? (
             <p className="text-sm text-ink-muted">
@@ -175,7 +175,7 @@ export function AssistantChat({ signedIn, topic, saveHistory = false, retentionM
         {saveHistory ? (
           <>
             Your chats are saved, encrypted, to your{" "}
-            <Link href="/ai-assistant/history" className="underline">
+            <Link href="/ai-assistant/history" className="font-semibold text-link underline">
               history
             </Link>{" "}
             and deleted after {retentionMonths} months. You can delete them sooner, and nobody else sees them unless you share one.

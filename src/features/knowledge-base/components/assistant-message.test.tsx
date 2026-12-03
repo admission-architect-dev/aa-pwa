@@ -40,6 +40,12 @@ describe("assistant messages", () => {
     expect(html).not.toContain("From our guides");
   });
 
+  it("labels an answer from a guide with the guide's title (README: From our guide: …)", () => {
+    const html = renderToStaticMarkup(<AssistantBubble reply={{ status: "answered", answer: "Steps…", citations: [{ title: "The UK Student visa, step by step", href: "/guides/uk-visa" }] }} />);
+    expect(html).toContain("From our guide: The UK Student visa, step by step");
+    expect(html).toContain('href="/guides/uk-visa"');
+  });
+
   it("does not label an answer from a guide as general", () => {
     const html = renderToStaticMarkup(<AssistantBubble reply={{ status: "answered", answer: "Fake answer", citations: [{ title: "Fake guide", href: "/guides/fake-guide" }] }} />);
     expect(html).not.toContain("General answer");

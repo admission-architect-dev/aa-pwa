@@ -21,11 +21,11 @@ export default function AiAssistantPage() {
   return (
     <>
       <PageHeader title="AI assistant" description="Answers from our study-abroad guides where we have one, otherwise a general answer that says so." />
-      <nav aria-label="Assistant" className="mt-4 flex gap-4 text-sm">
-        <Link href="/ai-assistant/history" className="font-semibold text-brand-strong underline">
+      <nav aria-label="Assistant" className="mt-4 flex flex-wrap gap-2 text-sm">
+        <Link href="/ai-assistant/history" className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 font-bold text-brand no-underline hover:border-brand">
           My chats
         </Link>
-        <Link href="/ai-assistant/tickets" className="font-semibold text-brand-strong underline">
+        <Link href="/ai-assistant/tickets" className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 font-bold text-brand no-underline hover:border-brand">
           Questions to counsellors
         </Link>
       </nav>
