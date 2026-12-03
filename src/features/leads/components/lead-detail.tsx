@@ -9,7 +9,7 @@ import { getServerDeps } from "@/lib/server-deps";
 import type { LeadActivityType } from "../constants/lead.constants";
 import { getLeadFor, type LeadActivityView, type LeadDetail } from "../server/lead-staff";
 import { requireLeadStaff } from "./lead-inbox";
-import { formatLeadDate, LeadStatusBadge } from "./lead-labels";
+import { formatLeadDate, LeadStatusBadge, leadSourceLabel } from "./lead-labels";
 import { LeadStatusForm } from "./lead-status-form";
 
 const ACTIVITY_LABELS: Record<LeadActivityType, string> = {
@@ -85,7 +85,7 @@ export async function LeadDetailView({ basePath, params }: { basePath: string; p
             <Fact label="Phone" value={lead.phone} />
             <Fact label="Destination" value={lead.destination} />
             <Fact label="Level" value={lead.level} />
-            <Fact label="Source" value={lead.source} />
+            <Fact label="Source" value={leadSourceLabel(lead.source)} />
             <Fact label="Reply due" value={formatLeadDate(lead.slaDueAt)} />
             <Fact label="Marketing emails" value={lead.marketingConsent ? "Yes" : "No"} />
             <Fact label="Campaign" value={utm || null} />

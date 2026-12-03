@@ -1,6 +1,6 @@
 import clsx from "clsx";
 
-import type { LeadStatus } from "../constants/lead.constants";
+import type { LeadSource, LeadStatus } from "../constants/lead.constants";
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" });
 
@@ -8,6 +8,15 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeS
 export function formatLeadDate(value: string): string {
   return dateFormat.format(new Date(value));
 }
+
+/** Words for each lead source (QA #32: never the raw code, e.g. "ielts_sample"). */
+export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
+  enquiry: "Enquiry",
+  waitlist: "Waitlist",
+  ielts_sample: "IELTS sample",
+};
+
+export const leadSourceLabel = (source: string): string => LEAD_SOURCE_LABELS[source as LeadSource] ?? source;
 
 const STATUS_CLASSES: Record<LeadStatus, string> = {
   new: "bg-accent-soft text-ink",
