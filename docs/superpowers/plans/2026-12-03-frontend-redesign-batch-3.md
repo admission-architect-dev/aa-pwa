@@ -150,3 +150,18 @@ Profile, settings, payments (and order, sandbox), mock tests (and attempt), test
 5. Database fixed on the developer's side. The developer signs in as the test student in the preview pane (no passwords in chat) and creates the parent account when asked.
 6. Fee-source server leaks are QA item #36 (High, backend, Ibrahim) on `docs/qa-finder-note`. This batch hides them on the finder card only.
 7. The "left out" table is approved.
+
+## Status (complete, 2026-12-04)
+
+All tasks done on `feat/frontend-redesign-student-portal` (not pushed):
+
+- Task 0: `origin/main` merged (`6ce7589`).
+- Task 1: student portal shell (`e57011f`), then role-aware menu for parents (`d298246`): no Applications for parents; their phone tabs are Home, Forms, Docs, Payments, More.
+- Tasks 2-7: dashboard (`955020c`), applications (`8ea0bc9`), documents with the new privacy wording (`d708d4a`), finder with fee sources hidden from students (`3453d93`), AI assistant (`26a29d8`), internship enrolment (`6a52157`, `7f61f8f`, `282d008`).
+- Task 8: shared page header, empty state, alerts (`0789a80`) and the 390 px sweep fixes (`0645266`).
+- Task 9: checked signed in at 390 and 1440 px as the test student (every portal page without an id, plus the seeded applications, finder results, internship enrolment, programme and learning space) and as a parent (dashboard with a linked child, every menu link).
+- Test data: `scripts/seed-dev-portal.mts` (aa_dev only).
+
+Not checked in the browser (no data for them): mentor booking, mock-test and speaking attempts, order and sandbox payment, counsellor ticket, signed form, mentor profile. They use the shared shell and parts covered above.
+
+QA items logged on `docs/qa-finder-note`: #36 (High, fee sources still reach students server-side) and #37 (Low, parent sees student wording on /guardian).
