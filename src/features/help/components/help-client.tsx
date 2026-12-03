@@ -68,7 +68,7 @@ export function Walkthrough({ steps, startOpen }: { steps: { title: string; text
       <h2 className="mt-1 text-lg font-semibold">{step.title}</h2>
       <p className="mt-1">{step.text}</p>
       <p className="mt-1 text-sm">
-        <Link href={step.href} className="underline">
+        <Link href={step.href} className="inline-flex min-h-11 items-center font-bold text-link underline">
           Go there
         </Link>
       </p>
