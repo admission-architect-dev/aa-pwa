@@ -15,7 +15,7 @@ type LayoutProps = {
 // checked again in every Server Action and Route Handler (RBAC-01).
 export default function PortalLayout({ children }: LayoutProps) {
   return (
-    <SignedInArea areaLabel="Student portal" navItems={PORTAL_NAV} allow={ALLOWED}>
+    <SignedInArea areaLabel="Student portal" navItems={PORTAL_NAV} allow={ALLOWED} shell="student">
       <Suspense fallback={null}>
         <GuardianBanner />
       </Suspense>

@@ -1,0 +1,59 @@
+import { Bell } from "lucide-react";
+import Link from "next/link";
+
+import { countUnread } from "@/features/notifications/server/notification-center";
+import { getOwnProfile } from "@/features/profiles/server/profile";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import type { Role } from "@/lib/permissions/roles";
+
+/** "Ayesha Khan" → "AK"; one word → its first letter; empty → "?". */
+export function initialsOf(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  const letters = words.length === 1 ? words[0]!.slice(0, 1) : `${words[0]!.slice(0, 1)}${words.at(-1)!.slice(0, 1)}`;
+  return letters.toUpperCase();
+}
+
+/** The bell's accessible name, so the count is never shown by a badge alone. */
+export function unreadLabel(count: number): string {
+  if (count <= 0) return "Notifications, none unread";
+  return `Notifications, ${count} unread`;
+}
+
+/** Bell with unread count and the student's initials (A-Dashboard header). */
+export function PortalAccountView({ name, unread }: { name: string; unread: number }) {
+  return (
+    <div className="flex items-center gap-2">
+      <Link
+        href="/notifications"
+        aria-label={unreadLabel(unread)}
+        className="relative inline-flex size-11 items-center justify-center rounded-full text-brand hover:bg-canvas"
+      >
+        <Bell aria-hidden="true" className="size-5" />
+        {unread > 0 ? (
+          <span aria-hidden="true" className="absolute top-1 right-0.5 min-w-5 rounded-full bg-danger px-1 text-center text-[0.6875rem] leading-5 font-bold text-white">
+            {unread > 99 ? "99+" : unread}
+          </span>
+        ) : null}
+      </Link>
+      <Link href="/profile" className="inline-flex min-h-11 max-w-[14rem] items-center gap-2 rounded-full pr-1 text-sm font-semibold text-brand no-underline hover:bg-canvas sm:pr-3">
+        <span aria-hidden="true" className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-brand text-[0.8125rem] font-bold text-white">
+          {initialsOf(name)}
+        </span>
+        <span className="sr-only sm:not-sr-only sm:truncate">{name || "Your profile"}</span>
+        <span className="sr-only">, profile</span>
+      </Link>
+    </div>
+  );
+}
+
+/**
+ * Streams in after the session check: renders nothing for signed-out visitors or other roles,
+ * so no name or count shows before SessionGate has passed. Reads only through existing functions.
+ */
+export async function PortalAccount({ allow }: { allow: ReadonlySet<Role> }) {
+  const user = await getCurrentUser();
+  if (!user || !allow.has(user.role)) return null;
+  const [profile, unread] = await Promise.all([getOwnProfile(user), countUnread(user)]);
+  return <PortalAccountView name={profile.name} unread={unread} />;
+}

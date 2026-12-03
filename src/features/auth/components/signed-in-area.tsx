@@ -1,9 +1,11 @@
 import { type ReactNode, Suspense } from "react";
 
 import { AppShell } from "@/components/layout/app-shell";
+import { StudentShell } from "@/components/layout/student-shell";
 import type { NavItem } from "@/constants/navigation";
 import type { Role } from "@/lib/permissions/roles";
 
+import { PortalAccount } from "./portal-account";
 import { SessionGate } from "./session-gate";
 import { SessionRefresher } from "./session-refresher";
 import { SignOutButton } from "./sign-out-button";
@@ -12,6 +14,8 @@ type SignedInAreaProps = {
   areaLabel: string;
   navItems: readonly NavItem[];
   allow: ReadonlySet<Role>;
+  /** "student": the redesigned student portal frame (batch 3). Other areas keep AppShell. */
+  shell?: "app" | "student";
   children: ReactNode;
 };
 
@@ -25,15 +29,33 @@ function GateFallback() {
 }
 
 /** A signed-in area: the shell renders at once; the page waits for the session check. */
-export function SignedInArea({ areaLabel, navItems, allow, children }: SignedInAreaProps) {
+export function SignedInArea({ areaLabel, navItems, allow, shell = "app", children }: SignedInAreaProps) {
+  const gated = (
+    <Suspense fallback={<GateFallback />}>
+      <SessionGate allow={allow}>
+        <SessionRefresher />
+        {children}
+      </SessionGate>
+    </Suspense>
+  );
+  if (shell === "student") {
+    return (
+      <StudentShell
+        account={
+          <Suspense fallback={<span aria-hidden="true" className="h-11 w-24" />}>
+            <PortalAccount allow={allow} />
+          </Suspense>
+        }
+        signOutDark={<SignOutButton tone="dark" />}
+        signOutLight={<SignOutButton />}
+      >
+        {gated}
+      </StudentShell>
+    );
+  }
   return (
     <AppShell areaLabel={areaLabel} navItems={navItems} actions={<SignOutButton />}>
-      <Suspense fallback={<GateFallback />}>
-        <SessionGate allow={allow}>
-          <SessionRefresher />
-          {children}
-        </SessionGate>
-      </Suspense>
+      {gated}
     </AppShell>
   );
 }

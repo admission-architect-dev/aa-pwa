@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
 import clsx from "clsx";
 
 type NavLinkProps = {
@@ -10,11 +11,13 @@ type NavLinkProps = {
   className?: string;
   activeClassName?: string;
   onClick?: () => void;
+  /** Optional decorative icon before the label. */
+  icon?: ReactNode;
 };
 
-export function NavLink({ href, label, className, activeClassName, onClick }: NavLinkProps) {
+export function NavLink({ href, label, className, activeClassName, onClick, icon }: NavLinkProps) {
   const pathname = usePathname();
-  const isActive = pathname === href || pathname.startsWith(`${href}/`);
+  const isActive = pathname === href || Boolean(pathname?.startsWith(`${href}/`));
 
   return (
     <Link
@@ -23,6 +26,7 @@ export function NavLink({ href, label, className, activeClassName, onClick }: Na
       onClick={onClick}
       className={clsx(className, isActive && activeClassName)}
     >
+      {icon}
       {label}
     </Link>
   );

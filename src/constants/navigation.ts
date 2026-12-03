@@ -74,6 +74,41 @@ export const PORTAL_NAV: readonly NavItem[] = [
   { href: "/help", label: "Help" },
 ];
 
+/**
+ * Student portal navigation (redesign batch 3). Together these cover every PORTAL_NAV page.
+ * Primary: the desktop sidebar's main list. More: the sidebar's smaller list and the phone "More" sheet.
+ */
+export const PORTAL_PRIMARY_NAV: readonly NavItem[] = [
+  { href: "/dashboard", label: "Home" },
+  { href: "/command-center", label: "Applications" },
+  { href: "/university-finder", label: "Universities" },
+  { href: "/documents", label: "Documents" },
+  { href: "/mock-tests", label: "Test prep" },
+  { href: "/mentorship", label: "Mentors" },
+  { href: "/internships", label: "Internships" },
+  { href: "/ai-assistant", label: "AI assistant" },
+];
+
+export const PORTAL_MORE_NAV: readonly NavItem[] = [
+  { href: "/career-test", label: "Career test" },
+  { href: "/test-prep", label: "AI tutor" },
+  { href: "/speaking", label: "Speaking practice" },
+  { href: "/services", label: "Services" },
+  { href: "/payments", label: "Payments" },
+  { href: "/notifications", label: "Notifications" },
+  { href: "/profile", label: "Profile" },
+  { href: "/settings", label: "Settings" },
+  { href: "/help", label: "Help" },
+];
+
+/** Phone bottom tabs (A-Phone): four links, then the More sheet. */
+export const PORTAL_TABS: readonly NavItem[] = [
+  { href: "/dashboard", label: "Home" },
+  { href: "/command-center", label: "Apply" },
+  { href: "/documents", label: "Docs" },
+  { href: "/mock-tests", label: "Prep" },
+];
+
 export const ADMIN_NAV: readonly NavItem[] = [
   { href: "/admin/dashboard", label: "Dashboard" },
   { href: "/admin/users", label: "Users" },
