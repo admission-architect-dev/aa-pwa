@@ -4,10 +4,13 @@
  * enrolment for one student. With --mentor, also links that student to the mentor through a
  * booking today, and adds one new enquiry owned by the mentor and one shared document waiting
  * for review (no file behind it: downloading it says it can't be downloaded).
+ * With --partner, adds that partner account to the test partner organisation (agreement marked
+ * accepted, safeguarding code left for the partner), one submission waiting for review, and an
+ * open programme with two made-up applicants (one under 18, offered; one adult, applied).
  * Every record is marked "seed-dev-portal", so running it again replaces the earlier test data
  * instead of adding more. Refuses any database but aa_dev.
  *
- *   node --env-file=.env.local scripts/seed-dev-portal.mts --student someone@example.com [--mentor mentor@example.com]
+ *   node --env-file=.env.local scripts/seed-dev-portal.mts --student someone@example.com [--mentor mentor@example.com] [--partner partner@example.com]
  */
 import { randomUUID } from "node:crypto";
 
@@ -36,11 +39,25 @@ function mentorEmail(): string | null {
   return email;
 }
 
+/** Optional: the partner account to add to the test partner organisation. */
+function partnerEmail(): string | null {
+  if (!process.argv.includes("--partner")) return null;
+  const email = emailArg("--partner");
+  if (!email.includes("@")) throw new Error("Give the test partner's email: --partner partner@example.com");
+  return email;
+}
+
+/** Made-up applicant accounts: no password (nobody can sign in), replaced on every run. */
+const APPLICANT_EMAIL_PREFIX = `${MARK}+`;
+/** Same values as src/features/internships/constants.ts (this script runs without the app's paths). */
+const PLATFORM_AGREEMENT_VERSION = "2026-11";
+
 const ymd = (date: Date) => date.toISOString().slice(0, 10);
 
 async function main() {
   const email = studentEmail();
   const mentorAddress = mentorEmail();
+  const partnerAddress = partnerEmail();
   const uri = process.env.MONGODB_URI;
   if (!uri) throw new Error("MONGODB_URI isn't set.");
   const dbName = process.env.MONGODB_DB?.trim();
@@ -58,6 +75,13 @@ async function main() {
     const mentor = mentorAddress ? await db.collection<{ _id: string; email: string; role: string }>("users").findOne({ email: mentorAddress }) : null;
     if (mentorAddress && !mentor) throw new Error(`No user with the mentor's email in ${DEV_DATABASE}.`);
     if (mentor && mentor.role !== "mentor") throw new Error(`That account is a ${mentor.role}, not a mentor.`);
+    const partner = partnerAddress ? await db.collection<{ _id: string; email: string; role: string }>("users").findOne({ email: partnerAddress }) : null;
+    if (partnerAddress && !partner) throw new Error(`No user with the partner's email in ${DEV_DATABASE}.`);
+    if (partner && partner.role !== "partner") throw new Error(`That account is a ${partner.role}, not a partner. Run: pnpm make-admin ${partnerAddress} --role partner`);
+    if (partner) {
+      const otherOrg = await db.collection("partnerOrgs").findOne({ memberIds: partner._id, registrationNumber: { $ne: MARK } });
+      if (otherOrg) throw new Error("That partner already belongs to another organisation; use a fresh partner account.");
+    }
 
     const now = new Date();
     const studentId = student._id;
@@ -69,6 +93,11 @@ async function main() {
     const oldOrgs = await db.collection<{ _id: string }>("partnerOrgs").find({ registrationNumber: MARK }).toArray();
     const oldOrgIds = oldOrgs.map((org) => org._id);
     await db.collection("enrolments").deleteMany({ orgId: { $in: oldOrgIds } });
+    await db.collection("internApplications").deleteMany({ orgId: { $in: oldOrgIds } });
+    await db.collection("internSubmissions").deleteMany({ orgId: { $in: oldOrgIds } });
+    const oldApplicants = await db.collection<{ _id: string }>("users").find({ email: { $regex: `^${MARK}\\+` } }).toArray();
+    await db.collection("profiles").deleteMany({ _id: { $in: oldApplicants.map((user) => user._id) } } as never);
+    await db.collection("users").deleteMany({ email: { $regex: `^${MARK}\\+` } });
     await db.collection("programmes").deleteMany({ orgId: { $in: oldOrgIds } });
     await db.collection("partnerOrgs").deleteMany({ registrationNumber: MARK });
     await db.collection("bookings").deleteMany({ idempotencyKey: { $regex: `^${MARK}:` } });
@@ -166,10 +195,12 @@ async function main() {
       country: "GB",
       contactName: "Test Contact",
       contactEmail: "contact@brightpath.example.com",
-      memberIds: [],
+      // With --partner, that account is a member, and the agreement (accepted when an organisation
+      // registers) is marked accepted by it. The safeguarding code is left for the partner to accept.
+      memberIds: partner ? [partner._id] : [],
       status: "approved",
       domainOverrideReason: null,
-      agreement: null,
+      agreement: partner ? { version: PLATFORM_AGREEMENT_VERSION, acceptedAt: now, acceptedBy: partner._id } : null,
       safeguarding: [],
       history: [{ status: "approved", at: now, by: MARK }],
       createdAt: now,
@@ -235,6 +266,99 @@ async function main() {
     });
 
     console.log(`Seeded ${DEV_DATABASE}: 2 universities, ${courses.length} courses, 3 applications, 1 internship enrolment (/internships/enrolments/${enrolmentId}).`);
+
+    if (partner) {
+      // Work waiting for review: the test intern's week 3 link.
+      await col("internSubmissions").insertOne({
+        _id: randomUUID(),
+        enrolmentId,
+        programmeId,
+        orgId,
+        studentId,
+        taskKey: "w3-draft",
+        status: "submitted",
+        attempts: [{ kind: "link", url: "https://example.com/test-campaign-draft", at: now, late: false }],
+        late: false,
+        revisions: 0,
+        review: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      // A second programme, open for applications, with two made-up applicants.
+      const openStart = new Date(now.getTime() + 30 * DAY);
+      const openProgrammeId = randomUUID();
+      await col("programmes").insertOne({
+        _id: openProgrammeId,
+        orgId,
+        title: "Social media internship (test)",
+        field: "marketing",
+        description: "Test programme for checking the partner pages.",
+        outcomes: ["Content calendar", "Campaign report"],
+        eligibility: { minAge: null, levels: [], skills: [] },
+        weeklyHours: 6,
+        durationWeeks: 4,
+        seats: 20,
+        seatsTaken: 0,
+        startDate: ymd(openStart),
+        deadline: ymd(new Date(now.getTime() + 20 * DAY)),
+        fee: null,
+        attendancePercent: 80,
+        milestones: [{ key: "w1", title: "Week 1", week: 1, tasks: [task("w1-calendar", "Content calendar", 1, "file")] }],
+        screeningQuestions: ["Why do you want to join?"],
+        supervisorIds: [],
+        status: "published",
+        history: [{ status: "published", at: now, by: MARK }],
+        ratingCount: 0,
+        ratingTotal: 0,
+        createdBy: MARK,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const birthDate = (years: number) => ymd(new Date(Date.UTC(now.getUTCFullYear() - years, 0, 15)));
+      const applicants = [
+        // Under 18 with an offer: an adult's contact details would show at this stage; a minor's never do.
+        { key: "minor", name: "Test Applicant Minor (test)", dateOfBirth: birthDate(16), status: "offered" },
+        // An adult who has applied: contact details appear only once they're offered.
+        { key: "adult", name: "Test Applicant Adult (test)", dateOfBirth: birthDate(20), status: "submitted" },
+      ];
+      for (const applicant of applicants) {
+        const userId = randomUUID();
+        await col("users").insertOne({
+          _id: userId,
+          name: applicant.name,
+          email: `${APPLICANT_EMAIL_PREFIX}${applicant.key}@example.com`,
+          emailVerified: true,
+          image: null,
+          role: "student",
+          status: "active",
+          dateOfBirth: applicant.dateOfBirth,
+          countryCode: "PK",
+          termsVersion: null,
+          termsAcceptedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        });
+        // A phone on file (fictional UK drama range), so the page check proves it stays hidden for the minor.
+        await col("profiles").insertOne({ _id: userId, phone: "+447700900123", language: "en", createdAt: now, updatedAt: now });
+        await col("internApplications").insertOne({
+          _id: randomUUID(),
+          programmeId: openProgrammeId,
+          orgId,
+          studentId: userId,
+          statement: "Test statement for checking the partner pages.",
+          cvDocumentId: null,
+          answers: ["Test answer for checking the layout."],
+          status: applicant.status,
+          offerExpiresAt: applicant.status === "offered" ? new Date(now.getTime() + 5 * DAY) : null,
+          orderId: null,
+          history: [{ status: applicant.status, at: now, by: MARK }],
+          createdAt: new Date(now.getTime() - 3 * DAY),
+          updatedAt: now,
+        });
+      }
+      console.log(`Partner ready: member of the test organisation (agreement marked accepted; safeguarding code not accepted), 1 submission to review, programme /partner/programmes/${openProgrammeId} with an under-18 applicant (offered) and an adult applicant (submitted).`);
+    }
 
     if (mentor) {
       // A confirmed booking today (Pakistan time) links the student to the mentor.

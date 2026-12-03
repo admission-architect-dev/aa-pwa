@@ -78,8 +78,12 @@
 | "Interns (12)" style counts on every chip | Counts shown where the page has them (Applicants, Interns); Attendance and Announcements have none |
 | "Submissions (2)" chip on the programme | The review queue is a separate page across programmes; the chip links there |
 
-## Decisions needed
+## Decisions (approved 2026-12-04)
 
-1. **Partner test account:** there is no partner account in aa_dev. Default: you register a `+partner` account in the preview pane, I make it a partner with `pnpm make-admin <email> --role partner` and run the seed with `--partner <email>`.
-2. **Under-18 applicant:** default is made-up applicant accounts created by the seed (no password, marked, aa_dev only), so your own teen test account isn't touched. Alternative: use your existing teen account as the applicant.
-3. **Admin pages:** the restyled `ManagedProgramme` and `ReviewQueue` also appear on Admin's internship pages (inside Admin's current layout). Default: accept that; Admin gets its own batch later.
+1. Test partner: `itii.shah01+partner@gmail.com`, made a partner with `pnpm make-admin`, seeded with `--partner`.
+2. Under-18 applicant: made-up applicant accounts from the seed (no password, marked, aa_dev only).
+3. Admin pages: the restyled views also show on Admin's internship pages; accepted.
+
+Notes from the review:
+- The partner agreement and safeguarding code steps stay exactly as they are, shown in the new style, never bypassed in the UI. The seed marks the test organisation's agreement accepted (it is normally accepted when an organisation registers) and leaves the safeguarding code for the partner to accept in the app.
+- A test checks the under-18 card shows "Under 18" and no email or phone.
