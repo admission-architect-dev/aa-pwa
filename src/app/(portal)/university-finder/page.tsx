@@ -20,9 +20,9 @@ export default function UniversityFinderPage() {
   return (
     <>
       <PageHeader title="University finder" description="Matches come from our checked course list. Each one says why it's a Reach, Target or Safe choice." />
-      <nav aria-label="Finder" className="mt-4 flex gap-4 text-sm">
-        <Link href="/university-finder/saved" className="font-semibold text-brand-strong underline">Saved courses</Link>
-        <Link href="/university-finder/shortlist" className="font-semibold text-brand-strong underline">My shortlist</Link>
+      <nav aria-label="Finder" className="mt-4 flex flex-wrap gap-2 text-sm">
+        <Link href="/university-finder/saved" className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 font-bold text-brand no-underline hover:border-brand">Saved courses</Link>
+        <Link href="/university-finder/shortlist" className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 font-bold text-brand no-underline hover:border-brand">My shortlist</Link>
       </nav>
       <div className="mt-6">
         <Suspense fallback={<p className="text-ink-muted">Loading…</p>}>

@@ -108,7 +108,7 @@ export function FinderSearch({ countries, savedIds }: { countries: string[]; sav
 
   return (
     <div className="flex flex-col gap-8">
-      <form onSubmit={onSubmit} noValidate className="grid gap-4 rounded-card border border-line bg-surface p-4 sm:grid-cols-2">
+      <form onSubmit={onSubmit} noValidate className="grid gap-4 rounded-[22px] border border-line bg-surface p-5 sm:grid-cols-2 sm:p-6">
         {alert ? (
           <div className="sm:col-span-2">
             <FormAlert tone={alert.tone}>{alert.text}</FormAlert>
@@ -221,7 +221,7 @@ export function FinderSearch({ countries, savedIds }: { countries: string[]; sav
       {results ? (
         <section aria-labelledby="results-heading" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="results-heading" className="text-lg font-semibold">
+            <h2 id="results-heading" className="text-lg font-extrabold text-brand">
               {results.length === 0 ? "No courses matched" : `${results.length} course${results.length === 1 ? "" : "s"} found`}
             </h2>
             {results.length > 0 ? (
@@ -232,7 +232,7 @@ export function FinderSearch({ countries, savedIds }: { countries: string[]; sav
           </div>
           {filled.length > 0 ? <p className="text-sm text-ink-muted">Filled from your profile: {filled.join(", ")}.</p> : null}
           {summary ? (
-            <div aria-live="polite" className="rounded-card border border-line bg-brand-soft p-4 text-sm">
+            <div aria-live="polite" className="rounded-[18px] border border-line bg-brand-soft p-4 text-sm">
               <p className="mb-1 font-semibold">Summary (AI, based only on these results)</p>
               <p className="whitespace-pre-line">{summary}</p>
             </div>
@@ -249,7 +249,7 @@ export function FinderSearch({ countries, savedIds }: { countries: string[]; sav
               </li>
             ))}
           </ul>
-          <p className="text-xs text-ink-muted">Fees come from each university&apos;s own website on the date shown. Always check the current fee before you apply.</p>
+          <p className="text-xs text-ink-muted">Fees change. Always check the current fee with the university before you apply.</p>
         </section>
       ) : null}
     </div>
