@@ -210,7 +210,7 @@ export function NoteForm({ bookingId, initial }: { bookingId: string; initial: {
       <Alert message={message} />
       <label className={LABEL_CLASS}>Notes<textarea name="body" defaultValue={initial?.body ?? ""} required maxLength={10000} rows={6} className={`${inputClassName()} py-2`} /></label>
       <label className={LABEL_CLASS}>Action items (one per line)<textarea name="actionItems" defaultValue={initial?.actionItems.join("\n") ?? ""} rows={3} className={`${inputClassName()} py-2`} /></label>
-      <label className="flex items-center gap-2"><input type="checkbox" name="private" defaultChecked={initial?.private ?? false} />Private (only you can see these)</label>
+      <label className="flex min-h-11 items-center gap-3"><input type="checkbox" name="private" defaultChecked={initial?.private ?? false} className="size-5 accent-brand" />Private (only you can see these)</label>
       <div><Button type="submit" disabled={pending}>Save notes</Button></div>
     </form>
   );
@@ -344,7 +344,7 @@ export function MentorProfileForm({ initial, timeZones }: { initial: { headline:
                 <div className="flex flex-1 flex-col gap-2">
                   {dayRules.length === 0 ? <p className="text-ink-muted sm:pt-2.5">Not available</p> : null}
                   {dayRules.map(({ rule, index }) => (
-                    <div key={index} className="flex flex-wrap items-center gap-2">
+                    <div key={index} className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[9rem_auto_9rem_auto] sm:justify-start">
                       <input
                         aria-label={`${day} from`}
                         type="time"
@@ -353,9 +353,9 @@ export function MentorProfileForm({ initial, timeZones }: { initial: { headline:
                         onChange={(event) => update(index, { start: event.target.value })}
                         aria-invalid={overlap || undefined}
                         aria-describedby={overlap ? messageId : undefined}
-                        className={`${inputClassName()} w-32`}
+                        className={`${inputClassName()} px-2!`}
                       />
-                      <span>to</span>
+                      <span aria-hidden="true">–</span>
                       <input
                         aria-label={`${day} to`}
                         type="time"
@@ -364,9 +364,9 @@ export function MentorProfileForm({ initial, timeZones }: { initial: { headline:
                         onChange={(event) => update(index, { end: event.target.value })}
                         aria-invalid={overlap || undefined}
                         aria-describedby={overlap ? messageId : undefined}
-                        className={`${inputClassName()} w-32`}
+                        className={`${inputClassName()} px-2!`}
                       />
-                      <Button variant="ghost" onClick={() => setRules((current) => current.filter((_, i) => i !== index))}>
+                      <Button variant="ghost" className="col-span-3 justify-self-start sm:col-span-1" onClick={() => setRules((current) => current.filter((_, i) => i !== index))}>
                         Remove<span className="sr-only"> {day} {rule.start} to {rule.end}</span>
                       </Button>
                     </div>
@@ -378,7 +378,7 @@ export function MentorProfileForm({ initial, timeZones }: { initial: { headline:
                     </p>
                   ) : null}
                 </div>
-                <Button variant="ghost" onClick={() => setRules((current) => [...current, { weekday, start: "09:00", end: "17:00" }])}>
+                <Button variant="ghost" className="self-start" onClick={() => setRules((current) => [...current, { weekday, start: "09:00", end: "17:00" }])}>
                   + Add<span className="sr-only"> hours on {day}</span>
                 </Button>
               </li>

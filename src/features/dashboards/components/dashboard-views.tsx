@@ -43,11 +43,13 @@ function DashCard({ id, title, href, linkText, className, children }: { id: stri
   );
 }
 
-/** "In 3 days" / "Today" / "Tomorrow", always in words. */
+/**
+ * Days left in words, worded like the applications page. daysLeft counts up to the end of the
+ * deadline day (23:59 Pakistan time), so on the deadline day itself it is 1: "1 day left".
+ */
 export function daysLeftLabel(daysLeft: number): string {
   if (daysLeft <= 0) return "Today";
-  if (daysLeft === 1) return "Tomorrow";
-  return `In ${daysLeft} days`;
+  return `${daysLeft} day${daysLeft === 1 ? "" : "s"} left`;
 }
 
 /** Documents ring: the share is drawn, and the same numbers are written beside it. */
@@ -314,10 +316,9 @@ export function documentTitle(typeKey: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** Whole days from today (Pakistan time) to a YYYY-MM-DD deadline. */
-export function daysUntil(deadline: string, today: Date): number {
-  const start = Date.parse(today.toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" }));
-  return Math.round((Date.parse(deadline) - start) / 86_400_000);
+/** Days left to a YYYY-MM-DD deadline, counted like the applications page: up to 23:59 Pakistan time. */
+export function daysUntil(deadline: string, now: Date): number {
+  return Math.ceil((Date.parse(`${deadline}T23:59:00+05:00`) - now.getTime()) / 86_400_000);
 }
 
 /** An enquiry's reply time, always in words. */
@@ -453,7 +454,7 @@ export async function CounsellorHome({ user }: { user: SessionUser }) {
             <ul className="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
               {data.students.map((student) => (
                 <li key={student.id} className="flex min-h-11 flex-wrap items-center gap-2">
-                  <Link href={`/mentor/students/${student.id}`} className="font-semibold text-link underline-offset-2 hover:underline">
+                  <Link href={`/mentor/students/${student.id}`} className="inline-flex min-h-11 items-center font-semibold text-link underline-offset-2 hover:underline">
                     {student.name}
                   </Link>
                   {student.inactive ? <StatusPill tone="neutral">Inactive 30+ days</StatusPill> : null}

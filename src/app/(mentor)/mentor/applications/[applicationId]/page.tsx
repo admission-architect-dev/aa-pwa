@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Application" };
 async function Content({ params }: { params: Promise<{ applicationId: string }> }) {
   const user = await requirePermission("booking:confirm");
   const { applicationId } = await params;
-  return <ApplicationDetailView user={user} applicationId={applicationId} listPath="/mentor/students" />;
+  return <ApplicationDetailView user={user} applicationId={applicationId} listPath="/mentor/students" listLabel="Your students" />;
 }
 
 export default function ApplicationPage(props: PageProps<"/mentor/applications/[applicationId]">) {

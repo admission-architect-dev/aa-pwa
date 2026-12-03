@@ -159,11 +159,11 @@ export async function ShortlistManager({ user, studentId }: { user: SessionUser;
           <h2 id="shortlist" className="text-lg font-semibold">
             Shortlist ({entries.length})
           </h2>
-          <span className="flex gap-4 text-sm">
-            <a href={exportHref("csv")} className="underline">
+          <span className="flex flex-wrap gap-x-4 text-sm">
+            <a href={exportHref("csv")} className="inline-flex min-h-11 items-center font-bold text-link underline">
               Download for Excel
             </a>
-            <a href={exportHref("pdf")} className="underline">
+            <a href={exportHref("pdf")} className="inline-flex min-h-11 items-center font-bold text-link underline">
               Download PDF
             </a>
           </span>

@@ -56,7 +56,7 @@ function LeadRow({ lead, basePath }: { lead: LeadStaffView; basePath: string }) 
       <Link href={`${basePath}/${lead.id}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-ink no-underline hover:bg-canvas">
         <span className="min-w-0">
           <span className="block font-semibold">{lead.name}</span>
-          <span className="block truncate text-sm text-ink-muted">
+          <span className="block text-sm text-ink-muted [overflow-wrap:anywhere]">
             {lead.email} · {lead.destination}
             {lead.level ? ` · ${lead.level}` : ""} · {leadSourceLabel(lead.source)}
           </span>
@@ -89,13 +89,13 @@ export async function LeadInbox({ basePath, searchParams }: { basePath: string; 
 
   return (
     <div className="mt-6 flex flex-col gap-4">
-      <nav aria-label="Filter by status" className="flex gap-1 overflow-x-auto">
+      <nav aria-label="Filter by status" className="flex flex-wrap gap-1">
         <FilterLink href={inboxHref(basePath, { source: query.source })} active={!query.status} label="All" />
         {LEAD_STATUSES.map((status) => (
           <FilterLink key={status} href={inboxHref(basePath, { status, source: query.source })} active={query.status === status} label={status} capitalize />
         ))}
       </nav>
-      <nav aria-label="Filter by source" className="flex gap-1 overflow-x-auto">
+      <nav aria-label="Filter by source" className="flex flex-wrap gap-1">
         <FilterLink href={inboxHref(basePath, { status: query.status })} active={!query.source} label="All sources" />
         {LEAD_SOURCES.map((source) => (
           <FilterLink key={source} href={inboxHref(basePath, { status: query.status, source })} active={query.source === source} label={leadSourceLabel(source)} />

@@ -45,7 +45,7 @@ describe("student dashboard", () => {
 
   it("shows deadlines as words, never colour alone", async () => {
     const html = await render({ ...EMPTY, deadlines: [{ label: "Uni deadline", date: "2026-12-05", href: "/command-center/x", daysLeft: 3 }] });
-    expect(html).toContain("In 3 days");
+    expect(html).toContain("3 days left");
   });
 
   it("never shows mockup sample values", async () => {
@@ -67,7 +67,7 @@ describe("greeting", () => {
 
   it("picks the greeting by hour and days-left words", () => {
     expect([greetingFor(9), greetingFor(13), greetingFor(20)]).toEqual(["Good morning", "Good afternoon", "Good evening"]);
-    expect([daysLeftLabel(0), daysLeftLabel(1), daysLeftLabel(5)]).toEqual(["Today", "Tomorrow", "In 5 days"]);
+    expect([daysLeftLabel(0), daysLeftLabel(1), daysLeftLabel(5)]).toEqual(["Today", "1 day left", "5 days left"]);
   });
 });
 
@@ -101,7 +101,7 @@ describe("mentor dashboard (Mentor-Dashboard)", () => {
       deadlines: [{ applicationId: "a1", studentName: "Bilal", universityName: "Northgate", deadline: "2026-12-11" }],
     });
     expect(html).toContain("Reply within 6 h");
-    expect(html).toContain("In 9 days");
+    expect(html).toContain("10 days left"); // to 23:59 PKT on 11 Dec, like the applications page
     expect(html).toContain('href="/mentor/leads/l1"');
     expect(html).toContain('href="/mentor/applications/a1"');
     expect(replyLabel(0)).toEqual({ text: "Reply overdue", tone: "danger" });
@@ -121,9 +121,10 @@ describe("mentor dashboard (Mentor-Dashboard)", () => {
     expect(documentTitle("custom-thing")).toBe("Custom thing");
   });
 
-  it("counts days to a deadline in Pakistan time", () => {
-    expect(daysUntil("2026-12-02", new Date("2026-12-02T04:00:00Z"))).toBe(0);
-    expect(daysUntil("2026-12-03", new Date("2026-12-02T20:00:00Z"))).toBe(0); // already 3 Dec in Karachi
+  it("counts days left like the applications page: up to 23:59 Pakistan time on the deadline day", () => {
+    expect(daysUntil("2026-12-02", new Date("2026-12-02T04:00:00Z"))).toBe(1);
+    expect(daysUntil("2026-12-12", new Date("2026-12-03T22:00:00Z"))).toBe(9); // 03:00 on 4 Dec in Karachi
+    expect(daysLeftLabel(daysUntil("2026-12-02", new Date("2026-12-02T04:00:00Z")))).toBe("1 day left");
   });
 
   it("never shows mockup sample values", async () => {

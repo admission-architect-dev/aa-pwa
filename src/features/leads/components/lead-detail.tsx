@@ -75,7 +75,7 @@ export async function LeadDetailView({ basePath, params }: { basePath: string; p
 
   return (
     <>
-      <Link href={basePath} className="mb-4 inline-block text-sm font-semibold">
+      <Link href={basePath} className="mb-2 inline-flex min-h-11 items-center text-sm font-bold text-link underline-offset-2 hover:underline">
         Back to leads
       </Link>
       <PageHeader title={lead.name} description={lead.email} actions={<LeadStatusBadge status={lead.status} />} />
