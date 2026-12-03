@@ -79,10 +79,13 @@ describe("home page sections (A-Home)", () => {
     expect(render(<HomeFaq />).match(/<details\b/g)).toHaveLength(5);
   });
 
-  it("shows five destinations without dead links", () => {
+  it("links each of the five postcards to its destination page", () => {
     const html = render(<HomeDestinations />);
-    for (const name of ["the UK", "the USA", "Canada", "Australia", "Europe"]) expect(html).toContain(`Study in ${name}`);
-    expect(html).not.toContain("<a ");
+    for (const [slug, name] of [["uk", "the UK"], ["usa", "the USA"], ["canada", "Canada"], ["australia", "Australia"], ["europe", "Europe"]]) {
+      expect(html).toMatch(new RegExp(`<a [^>]*href="/study-in/${slug}"[^>]*>.*?Study in ${name}.*?</a>`));
+    }
+    expect(html.match(/<a /g)).toHaveLength(5);
+    expect(html).not.toContain('href="#"');
   });
 
   it("renders the live free-tools block inside the tools section", () => {
