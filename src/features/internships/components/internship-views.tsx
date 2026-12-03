@@ -45,6 +45,8 @@ import { ProgrammeForm } from "./programme-form";
 
 const now = () => getServerDeps().clock.now();
 const STATUS = (value: string) => value.replace(/_/g, " ");
+/** Status as a capitalised word for pills ("Active", "Revision requested"). */
+const STATUS_WORD = (value: string) => { const text = STATUS(value); return text.charAt(0).toUpperCase() + text.slice(1); };
 const CARD = "rounded-card border border-line bg-surface p-4";
 /** Pill colours for the enrolled view; the status word is always shown with them. */
 const ENROLMENT_TONES: Partial<Record<string, StatusTone>> = { enrolled: "neutral", active: "success", completed: "success", incomplete: "danger", withdrawn: "neutral" };
@@ -285,7 +287,7 @@ export async function StudentEnrolment({ user, enrolmentId }: { user: SessionUse
     <div className="mt-6 flex flex-col gap-8">
       <section aria-label="Programme" className="flex flex-col gap-2 rounded-[22px] bg-brand p-5 text-white sm:p-6">
         <StatusPill tone={ENROLMENT_TONES[view.enrolment.status] ?? "neutral"} className="self-start">
-          {STATUS(view.enrolment.status)}
+          {STATUS_WORD(view.enrolment.status)}
         </StatusPill>
         <p className="text-xl font-extrabold sm:text-2xl">{view.programme.title}</p>
         <p className="text-sm text-on-brand-muted">
@@ -297,11 +299,11 @@ export async function StudentEnrolment({ user, enrolmentId }: { user: SessionUse
           { label: "Tasks accepted", value: `${progress.acceptedRequired} of ${progress.requiredTasks}`, note: null },
           { label: "Attendance", value: `${progress.attendancePercent}%`, note: `${view.programme.attendancePercent}% needed` },
           { label: "On time", value: `${progress.onTimePercent}%`, note: null },
-          { label: "Status", value: STATUS(view.enrolment.status), note: null },
+          { label: "Status", value: STATUS_WORD(view.enrolment.status), note: null },
         ].map((tile) => (
           <div key={tile.label} className="rounded-[18px] border border-line bg-surface px-4 py-3">
             <dt className="text-sm font-bold text-ink-muted">{tile.label}</dt>
-            <dd className="text-xl font-extrabold text-brand first-letter:uppercase">{tile.value}</dd>
+            <dd className="text-xl font-extrabold text-brand">{tile.value}</dd>
             {tile.note ? <dd className="text-xs text-ink-muted">{tile.note}</dd> : null}
           </div>
         ))}
@@ -326,7 +328,7 @@ export async function StudentEnrolment({ user, enrolmentId }: { user: SessionUse
               {task.description ? <p className="mt-1 whitespace-pre-line text-sm">{task.description}</p> : null}
               {task.submission ? (
                 <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                  <StatusPill tone={SUBMISSION_TONES[task.submission.status] ?? "neutral"}>{STATUS(task.submission.status)}</StatusPill>
+                  <StatusPill tone={SUBMISSION_TONES[task.submission.status] ?? "neutral"}>{STATUS_WORD(task.submission.status)}</StatusPill>
                   {task.submission.late ? " · late" : ""}
                   {task.submission.review ? ` · ${task.submission.review.score !== null ? `${task.submission.review.score}/100 · ` : ""}${task.submission.review.feedback}` : ""}
                 </p>
