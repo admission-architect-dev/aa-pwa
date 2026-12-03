@@ -4,8 +4,7 @@ import type { ReactNode } from "react";
 import { BrandMark } from "@/components/layout/brand-mark";
 import { NavLink } from "@/components/navigation/nav-link";
 import { PORTAL_ICONS } from "@/components/navigation/portal-nav-icons";
-import { PortalTabBar } from "@/components/navigation/portal-tab-bar";
-import { PORTAL_MORE_NAV, PORTAL_PRIMARY_NAV, PORTAL_TABS } from "@/constants/navigation";
+import type { PortalNav } from "@/constants/navigation";
 
 const PRIMARY_LINK =
   "flex min-h-11 items-center gap-3 rounded-control px-3 text-[0.9375rem] font-semibold text-on-brand-muted no-underline hover:bg-white/8 hover:text-white";
@@ -15,54 +14,62 @@ const ACTIVE = "bg-white/12 text-white";
 type StudentShellProps = {
   /** Bell and initials; streamed in after the session check. */
   account: ReactNode;
+  /** The sidebar's links for this role (PortalSidebarNav), streamed in after the session check. */
+  sidebarNav: ReactNode;
+  /** The phone tab bar for this role (PortalTabBar), streamed in after the session check. */
+  tabBar: ReactNode;
   /** Sign-out control for the navy sidebar. */
   signOutDark: ReactNode;
-  /** Sign-out control for the phone More sheet. */
-  signOutLight: ReactNode;
   children: ReactNode;
 };
 
+/** The sidebar's link lists for one role's menu (portalNavFor). */
+export function PortalSidebarNav({ nav }: { nav: PortalNav }) {
+  return (
+    <nav aria-label="Student portal" className="flex flex-1 flex-col gap-6 px-3 pb-4">
+      <ul className="flex flex-col gap-0.5">
+        {nav.primary.map((item) => {
+          const Icon = PORTAL_ICONS[item.href];
+          return (
+            <li key={item.href}>
+              <NavLink
+                href={item.href}
+                label={item.label}
+                className={PRIMARY_LINK}
+                activeClassName={ACTIVE}
+                icon={Icon ? <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.8} /> : undefined}
+              />
+            </li>
+          );
+        })}
+      </ul>
+      <div>
+        <p className="px-3 pb-1 text-xs font-bold tracking-[0.1em] text-on-brand-muted uppercase">More</p>
+        <ul className="flex flex-col">
+          {nav.more.map((item) => (
+            <li key={item.href}>
+              <NavLink href={item.href} label={item.label} className={MORE_LINK} activeClassName={ACTIVE} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </nav>
+  );
+}
+
 /**
  * Student portal frame (A-Dashboard, A-Phone): a navy sidebar from the large breakpoint,
- * and on phones a top bar plus a bottom tab bar with a More sheet. Every PORTAL_NAV page
- * is reachable from the sidebar or the More sheet.
+ * and on phones a top bar plus a bottom tab bar with a More sheet. The menu for the
+ * signed-in role (portalNavFor) is passed in, so a parent never sees Applications.
  */
-export function StudentShell({ account, signOutDark, signOutLight, children }: StudentShellProps) {
-  const phoneMore = [...PORTAL_PRIMARY_NAV.filter((item) => !PORTAL_TABS.some((tab) => tab.href === item.href)), ...PORTAL_MORE_NAV];
+export function StudentShell({ account, sidebarNav, tabBar, signOutDark, children }: StudentShellProps) {
   return (
     <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[17rem_1fr]">
       <aside className="hidden bg-brand text-on-brand lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto">
         <div className="px-5 pt-6 pb-4">
           <BrandMark tone="dark" />
         </div>
-        <nav aria-label="Student portal" className="flex flex-1 flex-col gap-6 px-3 pb-4">
-          <ul className="flex flex-col gap-0.5">
-            {PORTAL_PRIMARY_NAV.map((item) => {
-              const Icon = PORTAL_ICONS[item.href];
-              return (
-                <li key={item.href}>
-                  <NavLink
-                    href={item.href}
-                    label={item.label}
-                    className={PRIMARY_LINK}
-                    activeClassName={ACTIVE}
-                    icon={Icon ? <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.8} /> : undefined}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-          <div>
-            <p className="px-3 pb-1 text-xs font-bold tracking-[0.1em] text-on-brand-muted uppercase">More</p>
-            <ul className="flex flex-col">
-              {PORTAL_MORE_NAV.map((item) => (
-                <li key={item.href}>
-                  <NavLink href={item.href} label={item.label} className={MORE_LINK} activeClassName={ACTIVE} />
-                </li>
-              ))}
-            </ul>
-          </div>
-        </nav>
+        <div className="flex flex-1 flex-col">{sidebarNav}</div>
         <div className="mx-3 mb-3 rounded-[18px] bg-white/8 p-4">
           <p className="font-bold text-white">Need a person?</p>
           <p className="mt-1 text-sm text-on-brand-muted">Send your question to a counsellor.</p>
@@ -85,7 +92,7 @@ export function StudentShell({ account, signOutDark, signOutLight, children }: S
         </main>
       </div>
 
-      <PortalTabBar tabs={PORTAL_TABS} more={phoneMore} signOut={signOutLight} />
+      {tabBar}
     </div>
   );
 }

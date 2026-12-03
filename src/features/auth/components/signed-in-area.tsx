@@ -6,6 +6,7 @@ import type { NavItem } from "@/constants/navigation";
 import type { Role } from "@/lib/permissions/roles";
 
 import { PortalAccount } from "./portal-account";
+import { PortalSidebar, PortalTabs } from "./portal-navigation";
 import { SessionGate } from "./session-gate";
 import { SessionRefresher } from "./session-refresher";
 import { SignOutButton } from "./sign-out-button";
@@ -46,8 +47,17 @@ export function SignedInArea({ areaLabel, navItems, allow, shell = "app", childr
             <PortalAccount allow={allow} />
           </Suspense>
         }
+        sidebarNav={
+          <Suspense fallback={null}>
+            <PortalSidebar allow={allow} />
+          </Suspense>
+        }
+        tabBar={
+          <Suspense fallback={null}>
+            <PortalTabs allow={allow} signOut={<SignOutButton />} />
+          </Suspense>
+        }
         signOutDark={<SignOutButton tone="dark" />}
-        signOutLight={<SignOutButton />}
       >
         {gated}
       </StudentShell>

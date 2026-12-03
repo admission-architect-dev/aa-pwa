@@ -1,6 +1,8 @@
 import {
   Briefcase,
   ClipboardList,
+  CreditCard,
+  FileSignature,
   FolderLock,
   GraduationCap,
   Home,
@@ -16,6 +18,8 @@ export const PORTAL_ICONS: Readonly<Record<string, LucideIcon>> = {
   "/command-center": ClipboardList,
   "/university-finder": GraduationCap,
   "/documents": FolderLock,
+  "/documents/forms": FileSignature,
+  "/payments": CreditCard,
   "/mock-tests": NotebookPen,
   "/mentorship": Users,
   "/internships": Briefcase,

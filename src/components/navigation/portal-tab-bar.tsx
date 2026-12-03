@@ -12,6 +12,12 @@ import { PORTAL_ICONS } from "./portal-nav-icons";
 
 const isActive = (pathname: string | null, href: string) => pathname === href || Boolean(pathname?.startsWith(`${href}/`));
 
+/** The one tab to mark: the longest matching href, so "Docs" isn't also lit on "Forms" (/documents/forms). */
+export function activeTab(pathname: string | null, tabs: readonly NavItem[]): string | null {
+  const matches = tabs.filter((tab) => isActive(pathname, tab.href)).sort((a, b) => b.href.length - a.href.length);
+  return matches[0]?.href ?? null;
+}
+
 type PortalTabBarProps = {
   tabs: readonly NavItem[];
   /** Every other portal link, shown in the More sheet. */
@@ -24,7 +30,8 @@ type PortalTabBarProps = {
 export function PortalTabBar({ tabs, more, signOut }: PortalTabBarProps) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const moreActive = more.some((item) => isActive(pathname, item.href));
+  const current = activeTab(pathname, tabs);
+  const moreActive = !current && more.some((item) => isActive(pathname, item.href));
 
   useEffect(() => {
     if (!open) return;
@@ -66,7 +73,7 @@ export function PortalTabBar({ tabs, more, signOut }: PortalTabBarProps) {
         <ul className="grid grid-cols-5">
           {tabs.map((tab) => {
             const Icon = PORTAL_ICONS[tab.href];
-            const active = isActive(pathname, tab.href);
+            const active = current === tab.href;
             return (
               <li key={tab.href}>
                 <Link

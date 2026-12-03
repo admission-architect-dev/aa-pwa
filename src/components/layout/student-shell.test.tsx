@@ -6,16 +6,27 @@ vi.mock("@/features/notifications/server/notification-center", () => ({ countUnr
 vi.mock("@/features/profiles/server/profile", () => ({ getOwnProfile: vi.fn() }));
 vi.mock("@/lib/auth/current-user", () => ({ getCurrentUser: vi.fn() }));
 
-import { PORTAL_MORE_NAV, PORTAL_NAV, PORTAL_PRIMARY_NAV, PORTAL_TABS } from "@/constants/navigation";
+import { PortalTabBar } from "@/components/navigation/portal-tab-bar";
+import { PARENT_TABS, PORTAL_MORE_NAV, PORTAL_NAV, PORTAL_PRIMARY_NAV, PORTAL_TABS, portalNavFor } from "@/constants/navigation";
 import { initialsOf, PortalAccountView, unreadLabel } from "@/features/auth/components/portal-account";
 
-import { StudentShell } from "./student-shell";
+import { PortalSidebarNav, StudentShell } from "./student-shell";
 
-const html = renderToStaticMarkup(
-  <StudentShell account={<span>ACCOUNT</span>} signOutDark={<button type="button">Sign out dark</button>} signOutLight={<button type="button">Sign out light</button>}>
-    <p>PAGE</p>
-  </StudentShell>,
-);
+const shellFor = (role: string) => {
+  const nav = portalNavFor(role);
+  return renderToStaticMarkup(
+    <StudentShell
+      account={<span>ACCOUNT</span>}
+      sidebarNav={<PortalSidebarNav nav={nav} />}
+      tabBar={<PortalTabBar tabs={nav.tabs} more={nav.phoneMore} signOut={<button type="button">Sign out light</button>} />}
+      signOutDark={<button type="button">Sign out dark</button>}
+    >
+      <p>PAGE</p>
+    </StudentShell>,
+  );
+};
+const html = shellFor("student");
+const parentHtml = shellFor("parent");
 
 describe("StudentShell", () => {
   it("reaches every existing portal page from the sidebar or the More list", () => {
@@ -43,6 +54,30 @@ describe("StudentShell", () => {
   it("renders the page, the account slot and both sign-out controls", () => {
     for (const text of ["PAGE", "ACCOUNT", "Sign out dark", "Sign out light", "Ask a counsellor"]) expect(html).toContain(text);
     expect(html).toContain('href="/ai-assistant/tickets/new"');
+  });
+});
+
+describe("role-aware portal menu (frontend only; pages keep their own checks)", () => {
+  it("a student's menu still has Applications, in the sidebar and as the Apply tab", () => {
+    expect(html).toContain('href="/command-center"');
+    expect(html).toContain(">Apply</a>");
+  });
+
+  it("a parent's menu has no /command-center link anywhere", () => {
+    expect(parentHtml).not.toContain('href="/command-center"');
+    expect(portalNavFor("parent").primary.some((item) => item.href === "/command-center")).toBe(false);
+    expect(portalNavFor("parent").phoneMore.some((item) => item.href === "/command-center")).toBe(false);
+  });
+
+  it("a parent's phone tabs are Home, Forms, Docs and Payments", () => {
+    expect(portalNavFor("parent").tabs.map((tab) => tab.label)).toEqual(["Home", "Forms", "Docs", "Payments"]);
+    for (const tab of PARENT_TABS) expect(parentHtml).toContain(`>${tab.label}</a>`);
+  });
+
+  it("on Forms, only the Forms tab is marked current, not Docs", () => {
+    const current = parentHtml.match(/<a [^>]*aria-current="page"[^>]*>(?:(?!<\/a>).)*<\/a>/g)?.filter((link) => /Forms|Docs/.test(link)) ?? [];
+    expect(current).toHaveLength(1);
+    expect(current[0]).toContain("Forms");
   });
 });
 

@@ -109,6 +109,28 @@ export const PORTAL_TABS: readonly NavItem[] = [
   { href: "/mock-tests", label: "Prep" },
 ];
 
+/** A parent's phone tabs: Applications isn't available to them (the page's own check), so Forms and Payments take its place. */
+export const PARENT_TABS: readonly NavItem[] = [
+  { href: "/dashboard", label: "Home" },
+  { href: "/documents/forms", label: "Forms" },
+  { href: "/documents", label: "Docs" },
+  { href: "/payments", label: "Payments" },
+];
+
+export type PortalNav = { primary: readonly NavItem[]; more: readonly NavItem[]; tabs: readonly NavItem[]; phoneMore: readonly NavItem[] };
+
+/**
+ * The portal menu for a role (frontend only: every page keeps its own access check).
+ * Parents don't see Applications, which their accounts can't open.
+ */
+export function portalNavFor(role: string | null | undefined): PortalNav {
+  const parent = role === "parent";
+  const primary = parent ? PORTAL_PRIMARY_NAV.filter((item) => item.href !== "/command-center") : PORTAL_PRIMARY_NAV;
+  const tabs = parent ? PARENT_TABS : PORTAL_TABS;
+  const phoneMore = [...primary, ...PORTAL_MORE_NAV].filter((item) => !tabs.some((tab) => tab.href === item.href));
+  return { primary, more: PORTAL_MORE_NAV, tabs, phoneMore };
+}
+
 export const ADMIN_NAV: readonly NavItem[] = [
   { href: "/admin/dashboard", label: "Dashboard" },
   { href: "/admin/users", label: "Users" },
