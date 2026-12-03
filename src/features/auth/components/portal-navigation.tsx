@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { PortalSidebarNav } from "@/components/layout/student-shell";
+import { PortalSidebarNav } from "@/components/layout/portal-shell";
 import { PortalTabBar } from "@/components/navigation/portal-tab-bar";
 import { portalNavFor } from "@/constants/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -16,14 +16,14 @@ async function roleOf(allow: ReadonlySet<Role>): Promise<Role | null> {
   return user && allow.has(user.role) ? user.role : null;
 }
 
-export async function PortalSidebar({ allow }: { allow: ReadonlySet<Role> }) {
+export async function PortalSidebar({ allow, label }: { allow: ReadonlySet<Role>; label: string }) {
   const role = await roleOf(allow);
-  return role ? <PortalSidebarNav nav={portalNavFor(role)} /> : null;
+  return role ? <PortalSidebarNav nav={portalNavFor(role)} label={label} /> : null;
 }
 
-export async function PortalTabs({ allow, signOut }: { allow: ReadonlySet<Role>; signOut: ReactNode }) {
+export async function PortalTabs({ allow, signOut, label }: { allow: ReadonlySet<Role>; signOut: ReactNode; label: string }) {
   const role = await roleOf(allow);
   if (!role) return null;
   const nav = portalNavFor(role);
-  return <PortalTabBar tabs={nav.tabs} more={nav.phoneMore} signOut={signOut} />;
+  return <PortalTabBar tabs={nav.tabs} more={nav.phoneMore} signOut={signOut} label={label} />;
 }

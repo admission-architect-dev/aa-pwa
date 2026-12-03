@@ -1,7 +1,7 @@
 import { type ReactNode, Suspense } from "react";
 
 import { AppShell } from "@/components/layout/app-shell";
-import { PortalSidebarSkeleton, PortalTabBarSkeleton, StudentShell } from "@/components/layout/student-shell";
+import { PortalShell, PortalSidebarSkeleton, PortalTabBarSkeleton } from "@/components/layout/portal-shell";
 import type { NavItem } from "@/constants/navigation";
 import type { Role } from "@/lib/permissions/roles";
 
@@ -15,8 +15,10 @@ type SignedInAreaProps = {
   areaLabel: string;
   navItems: readonly NavItem[];
   allow: ReadonlySet<Role>;
-  /** "student": the redesigned student portal frame (batch 3). Other areas keep AppShell. */
-  shell?: "app" | "student";
+  /** "portal": the redesigned portal frame (students, parents, mentors). Other areas keep AppShell. */
+  shell?: "app" | "portal";
+  /** Label under the logo in the portal sidebar, e.g. "Mentor". */
+  sidebarLabel?: string;
   children: ReactNode;
 };
 
@@ -30,7 +32,7 @@ function GateFallback() {
 }
 
 /** A signed-in area: the shell renders at once; the page waits for the session check. */
-export function SignedInArea({ areaLabel, navItems, allow, shell = "app", children }: SignedInAreaProps) {
+export function SignedInArea({ areaLabel, navItems, allow, shell = "app", sidebarLabel, children }: SignedInAreaProps) {
   const gated = (
     <Suspense fallback={<GateFallback />}>
       <SessionGate allow={allow}>
@@ -39,9 +41,10 @@ export function SignedInArea({ areaLabel, navItems, allow, shell = "app", childr
       </SessionGate>
     </Suspense>
   );
-  if (shell === "student") {
+  if (shell === "portal") {
     return (
-      <StudentShell
+      <PortalShell
+        areaLabel={sidebarLabel}
         account={
           <Suspense fallback={<span aria-hidden="true" className="h-11 w-24" />}>
             <PortalAccount allow={allow} />
@@ -49,18 +52,18 @@ export function SignedInArea({ areaLabel, navItems, allow, shell = "app", childr
         }
         sidebarNav={
           <Suspense fallback={<PortalSidebarSkeleton />}>
-            <PortalSidebar allow={allow} />
+            <PortalSidebar allow={allow} label={areaLabel} />
           </Suspense>
         }
         tabBar={
           <Suspense fallback={<PortalTabBarSkeleton />}>
-            <PortalTabs allow={allow} signOut={<SignOutButton />} />
+            <PortalTabs allow={allow} signOut={<SignOutButton />} label={areaLabel} />
           </Suspense>
         }
         signOutDark={<SignOutButton tone="dark" />}
       >
         {gated}
-      </StudentShell>
+      </PortalShell>
     );
   }
   return (

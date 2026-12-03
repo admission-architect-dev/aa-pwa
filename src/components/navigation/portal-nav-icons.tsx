@@ -1,5 +1,10 @@
 import {
   Briefcase,
+  CalendarCheck,
+  CalendarClock,
+  Inbox,
+  LayoutDashboard,
+  Video,
   ClipboardList,
   CreditCard,
   FileSignature,
@@ -26,4 +31,10 @@ export const PORTAL_ICONS: Readonly<Record<string, LucideIcon>> = {
   "/mentorship": Users,
   "/internships": Briefcase,
   "/ai-assistant": MessageCircle,
+  "/mentor/dashboard": LayoutDashboard,
+  "/mentor/leads": Inbox,
+  "/mentor/availability": CalendarClock,
+  "/mentor/bookings": CalendarCheck,
+  "/mentor/sessions": Video,
+  "/mentor/students": Users,
 };

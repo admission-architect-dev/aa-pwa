@@ -20,8 +20,21 @@ export function unreadLabel(count: number): string {
   return `Notifications, ${count} unread`;
 }
 
-/** Bell with unread count and the student's initials (A-Dashboard header). */
-export function PortalAccountView({ name, unread }: { name: string; unread: number }) {
+/**
+ * Bell with unread count and the initials (A-Dashboard header). Mentors get only their initials
+ * and name (linked: false): the notifications and profile pages are in the student area.
+ */
+export function PortalAccountView({ name, unread, linked = true }: { name: string; unread: number; linked?: boolean }) {
+  if (!linked) {
+    return (
+      <p className="inline-flex min-h-11 max-w-[14rem] items-center gap-2 text-sm font-semibold text-brand">
+        <span aria-hidden="true" className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-brand text-[0.8125rem] font-bold text-white">
+          {initialsOf(name)}
+        </span>
+        <span className="sr-only sm:not-sr-only sm:truncate">{name || "Signed in"}</span>
+      </p>
+    );
+  }
   return (
     <div className="flex items-center gap-2">
       <Link
@@ -54,6 +67,10 @@ export function PortalAccountView({ name, unread }: { name: string; unread: numb
 export async function PortalAccount({ allow }: { allow: ReadonlySet<Role> }) {
   const user = await getCurrentUser();
   if (!user || !allow.has(user.role)) return null;
+  if (user.role === "mentor") {
+    const profile = await getOwnProfile(user);
+    return <PortalAccountView name={profile.name} unread={0} linked={false} />;
+  }
   const [profile, unread] = await Promise.all([getOwnProfile(user), countUnread(user)]);
   return <PortalAccountView name={profile.name} unread={unread} />;
 }

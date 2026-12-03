@@ -14,7 +14,7 @@ type LayoutProps = {
 // checked again in every Server Action and Route Handler (RBAC-01).
 export default function MentorLayout({ children }: LayoutProps) {
   return (
-    <SignedInArea areaLabel="Mentor" navItems={MENTOR_NAV} allow={ALLOWED}>
+    <SignedInArea areaLabel="Mentor" navItems={MENTOR_NAV} allow={ALLOWED} shell="portal" sidebarLabel="Mentor">
       {children}
     </SignedInArea>
   );
