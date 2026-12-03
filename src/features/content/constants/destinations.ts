@@ -56,7 +56,7 @@ export const DESTINATIONS: Record<DestinationSlug, Destination> = {
       { title: "Timing", text: "You can apply for your visa up to 6 months before your course starts. Decisions from outside the UK usually take about 3 weeks." },
     ],
     steps: [
-      { title: "Shortlist courses", text: "University finder, filtered to the UK." },
+      { title: "Shortlist courses", text: "Use the university finder to compare courses in the UK." },
       { title: "English test & documents", text: "IELTS practice and your document vault." },
       { title: "Apply (direct or UCAS)", text: "Personal statement review with a mentor." },
       { title: "CAS, funds and visa", text: "Cost calculator and visa checklist." },
@@ -85,7 +85,7 @@ export const DESTINATIONS: Record<DestinationSlug, Destination> = {
       { title: "Scholarships", text: "Many US universities give merit scholarships to international students, so the price on the website is often not the price you pay." },
     ],
     steps: [
-      { title: "Shortlist universities", text: "University finder, filtered to the USA." },
+      { title: "Shortlist universities", text: "Use the university finder to compare courses in the USA." },
       { title: "Tests & documents", text: "English test practice and your document vault. Some courses also ask for the SAT or GRE." },
       { title: "Apply (Common App or direct)", text: "Essays and personal statement reviewed with a mentor." },
       { title: "I-20 and F-1 visa", text: "Funds checklist and visa interview preparation." },
@@ -114,7 +114,7 @@ export const DESTINATIONS: Record<DestinationSlug, Destination> = {
       { title: "After you graduate", text: "Any master's degree of at least 8 months can lead to a 3-year work permit. University graduates need an English level of CLB 7 to apply." },
     ],
     steps: [
-      { title: "Shortlist programmes", text: "University finder, filtered to Canada." },
+      { title: "Shortlist programmes", text: "Use the university finder to compare courses in Canada." },
       { title: "English test & documents", text: "IELTS practice and your document vault." },
       { title: "Apply and accept your offer", text: "Statement of purpose reviewed with a mentor." },
       { title: "Study permit", text: "Funds checklist, attestation letter and visa checklist." },
@@ -143,7 +143,7 @@ export const DESTINATIONS: Record<DestinationSlug, Destination> = {
       { title: "Health cover", text: "You need Overseas Student Health Cover for your whole stay. Your university can arrange it for you." },
     ],
     steps: [
-      { title: "Shortlist courses", text: "University finder, filtered to Australia." },
+      { title: "Shortlist courses", text: "Use the university finder to compare courses in Australia." },
       { title: "English test & documents", text: "IELTS practice and your document vault." },
       { title: "Apply and get your CoE", text: "Statement and application reviewed with a mentor. Your university sends a Confirmation of Enrolment once you accept." },
       { title: "Student visa", text: "Funds checklist, health cover and visa checklist." },
@@ -172,7 +172,7 @@ export const DESTINATIONS: Record<DestinationSlug, Destination> = {
       { title: "Language", text: "Many master's degrees are taught in English. Most bachelor's degrees in Germany are taught in German." },
     ],
     steps: [
-      { title: "Choose your country and course", text: "University finder, filtered to Europe." },
+      { title: "Choose your country and course", text: "Use the university finder to compare courses in Europe." },
       { title: "English test & documents", text: "IELTS practice and your document vault." },
       { title: "Apply", text: "Uni-assist or direct applications, with your motivation letter reviewed by a mentor." },
       { title: "Funds and visa", text: "Blocked account or proof of funds, then the national student visa." },

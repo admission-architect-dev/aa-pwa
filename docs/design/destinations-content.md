@@ -44,7 +44,7 @@ Good to know
 4. Timing — You can apply for your visa up to 6 months before your course starts. Decisions from outside the UK usually take about 3 weeks.
 
 Steps (keep the mockup)
-1. Shortlist courses — University finder, filtered to the UK.
+1. Shortlist courses — Use the university finder to compare courses in the UK.
 2. English test & documents — IELTS practice and your document vault.
 3. Apply (direct or UCAS) — Personal statement review with a mentor.
 4. CAS, funds and visa — Cost calculator and visa checklist.
@@ -76,7 +76,7 @@ Good to know
 4. Scholarships — Many US universities give merit scholarships to international students, so the price on the website is often not the price you pay.
 
 Steps
-1. Shortlist universities — University finder, filtered to the USA.
+1. Shortlist universities — Use the university finder to compare courses in the USA.
 2. Tests & documents — English test practice and your document vault. Some courses also ask for the SAT or GRE.
 3. Apply (Common App or direct) — Essays and personal statement reviewed with a mentor.
 4. I-20 and F-1 visa — Funds checklist and visa interview preparation.
@@ -108,7 +108,7 @@ Good to know
 4. After you graduate — Any master's degree of at least 8 months can lead to a 3-year work permit. University graduates need an English level of CLB 7 to apply.
 
 Steps
-1. Shortlist programmes — University finder, filtered to Canada.
+1. Shortlist programmes — Use the university finder to compare courses in Canada.
 2. English test & documents — IELTS practice and your document vault.
 3. Apply and accept your offer — Statement of purpose reviewed with a mentor.
 4. Study permit — Funds checklist, attestation letter and visa checklist.
@@ -140,7 +140,7 @@ Good to know
 4. Health cover — You need Overseas Student Health Cover for your whole stay. Your university can arrange it for you.
 
 Steps
-1. Shortlist courses — University finder, filtered to Australia.
+1. Shortlist courses — Use the university finder to compare courses in Australia.
 2. English test & documents — IELTS practice and your document vault.
 3. Apply and get your CoE — Statement and application reviewed with a mentor. Your university sends a Confirmation of Enrolment once you accept.
 4. Student visa — Funds checklist, health cover and visa checklist.
@@ -172,7 +172,7 @@ Good to know
 4. Language — Many master's degrees are taught in English. Most bachelor's degrees in Germany are taught in German.
 
 Steps
-1. Choose your country and course — University finder, filtered to Europe.
+1. Choose your country and course — Use the university finder to compare courses in Europe.
 2. English test & documents — IELTS practice and your document vault.
 3. Apply — Uni-assist or direct applications, with your motivation letter reviewed by a mentor.
 4. Funds and visa — Blocked account or proof of funds, then the national student visa.

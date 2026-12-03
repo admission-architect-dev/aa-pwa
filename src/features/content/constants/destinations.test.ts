@@ -68,6 +68,14 @@ describe("destination content", () => {
     for (const unknown of ["france", "UK", "", "constructor", "__proto__", "uk/"]) expect(getDestination(unknown)).toBeNull();
   });
 
+  it("doesn't promise a pre-filtered finder (it can't open filtered from a link yet)", () => {
+    for (const slug of DESTINATION_SLUGS) {
+      const [first] = DESTINATIONS[slug].steps;
+      expect(first.text).toBe(`Use the university finder to compare courses in ${DESTINATIONS[slug].name}.`);
+      expect(JSON.stringify(DESTINATIONS[slug])).not.toMatch(/filtered to/i);
+    }
+  });
+
   it("uses the approved rules-change line", () => {
     expect(source).toContain(RULES_CHANGE_NOTE);
   });
