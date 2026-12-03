@@ -1,12 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { HeroVideo } from "./hero-video";
+import { BackgroundVideo } from "./background-video";
 
-const html = renderToStaticMarkup(<HeroVideo src="/videos/aa-hero-reel.mp4" poster="/images/aa-hero-poster.jpg" />);
+const html = renderToStaticMarkup(<BackgroundVideo src="/videos/aa-hero-reel.mp4" poster="/images/aa-hero-poster.jpg" />);
 const video = html.match(/<video[^>]*>/)?.[0] ?? "";
 
-describe("HeroVideo", () => {
+describe("BackgroundVideo", () => {
   it("never autoplays from markup, so reduced-motion visitors only see the poster", () => {
     expect(video).not.toMatch(/autoplay/i);
     expect(video).toContain('poster="/images/aa-hero-poster.jpg"');
@@ -21,5 +21,10 @@ describe("HeroVideo", () => {
 
   it("has a visible play/pause control", () => {
     expect(html).toMatch(/<button type="button"[^>]*>.*(Play|Pause) background video<\/button>/);
+  });
+
+  it("names the video in its control when given a label", () => {
+    const named = renderToStaticMarkup(<BackgroundVideo src="/videos/aa-london-reel.mp4" poster="/images/aa-london-poster.jpg" label="London video" />);
+    expect(named).toMatch(/(Play|Pause) London video<\/button>/);
   });
 });

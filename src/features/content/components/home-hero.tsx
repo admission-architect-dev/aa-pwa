@@ -5,7 +5,7 @@ import { buttonClassName } from "@/components/ui/button";
 import { TAGLINE } from "@/config/contact";
 import { getJoinLink } from "@/features/auth/server/join-link";
 
-import { HeroVideo } from "./hero-video";
+import { BackgroundVideo } from "./background-video";
 
 /** Join button copy: the mockup's "Start your plan, free" while sign-up is open, the waitlist label otherwise. */
 export function joinLabel(join: { label: string; signUpOpen: boolean }): string {
@@ -16,7 +16,7 @@ export function HomeHero() {
   const join = getJoinLink();
   return (
     <section aria-labelledby="home-hero-title" className="relative isolate flex min-h-[600px] items-end overflow-hidden bg-brand-strong md:min-h-[680px]">
-      <HeroVideo src="/videos/aa-hero-reel.mp4" poster="/images/aa-hero-poster.jpg" />
+      <BackgroundVideo src="/videos/aa-hero-reel.mp4" poster="/images/aa-hero-poster.jpg" />
       <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(to_top,rgba(8,28,48,0.88)_0%,rgba(8,28,48,0.62)_55%,rgba(8,28,48,0.5)_100%)]" />
 
       <div className="relative mx-auto flex w-full max-w-content flex-wrap items-end justify-between gap-10 px-4 pt-24 pb-24 sm:px-6 md:pt-30 md:pb-18 lg:pb-26">
