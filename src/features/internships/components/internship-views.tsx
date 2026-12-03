@@ -343,7 +343,11 @@ export async function StudentEnrolment({ user, enrolmentId }: { user: SessionUse
         </ul>
       </Section>
       <Thread user={user} programmeId={view.programme._id} threadKey="announce" canPost={false} title="Announcements" />
-      <Thread user={user} programmeId={view.programme._id} threadKey={view.enrolment._id} canPost={live} title="Messages with your supervisor" />
+      <div className="flex flex-col gap-2">
+        <Thread user={user} programmeId={view.programme._id} threadKey={view.enrolment._id} canPost={live} title="Messages with your supervisor" />
+        {/* Accurate: the partner's staff and programme managers can read this thread (threadAccess). */}
+        <p className="text-sm text-ink-muted">Keep contact here. Programme managers can see these messages.</p>
+      </div>
       {["completed", "incomplete"].includes(view.enrolment.status) ? (
         <Section id="rate" title="Rate the programme">
           <RateProgrammeForm enrolmentId={view.enrolment._id} />
