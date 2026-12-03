@@ -37,8 +37,8 @@
 
 The "Ask a counsellor" card stays student-only. The sidebar's area label reads "Mentor" for mentors (mockup).
 
-- [ ] Tests: the mentor menu has exactly the `MENTOR_NAV` pages; no `/dashboard` or `/command-center` student links; student and parent menus unchanged.
-- [ ] Commit `Redesign: mentor area uses the portal shell`.
+- [x] Tests: the mentor menu has exactly the `MENTOR_NAV` pages; no `/dashboard` or `/command-center` student links; student and parent menus unchanged.
+- [x] Commit `Redesign: mentor area uses the portal shell`.
 
 ### Task 2: Mentor dashboard (Mentor-Dashboard)
 
@@ -46,8 +46,8 @@ The "Ask a counsellor" card stays student-only. The sidebar's area label reads "
 
 From `CounsellorDashboard` as it is: four tiles counted from the lists (Sessions today, Enquiries to answer with the soonest "N h left", Documents to approve, Your students); "Today's sessions" (time, student, session name, link to the booking); "Documents to approve" (document title from the catalogue, student, Open goes to the student's page); "New enquiry" cards (name, hours left as a pill in words, Reply links to the lead); "Student deadlines (next 14 days)" with "In N days" pills; inactive students flagged in words.
 
-- [ ] Tests: empty state per card; hours left and days left as words; no sample values.
-- [ ] Commit `Redesign: mentor dashboard`.
+- [x] Tests: empty state per card; hours left and days left as words; no sample values.
+- [x] Commit `Redesign: mentor dashboard`.
 
 ### Task 3: Availability (Mentor-Availability)
 
@@ -55,20 +55,20 @@ From `CounsellorDashboard` as it is: four tiles counted from the lists (Sessions
 
 Three cards as in the mockup: "Profile students see" (headline, about you, countries as removable chips; the existing fields), "Weekly hours" (time zone, one row per day with its time ranges and "+ Add", "Not available" when empty), "Time off" (list with Remove, "+ Add time off"). The not-listed notice becomes a warning banner. "Save profile and hours" stays one button.
 
-- [ ] Tests: the form keeps its field names; errors still show.
-- [ ] Commit `Redesign: mentor availability`.
+- [x] Tests: the form keeps its field names; errors still show.
+- [x] Commit `Redesign: mentor availability`.
 
 ### Task 4: Every other mentor page
 
 Leads (list and detail), bookings (list and detail), sessions, students (list, student, applications, shortlist, career test, chats), chats, application detail, help. New shell, shared page header, cards, tables to stacked cards at 390, status pills in words. No layout redesign beyond that.
 
-- [ ] Fix only what the 390 px sweep finds; commit `Redesign: mentor pages fixes (…)`.
+- [x] Fix only what the 390 px sweep finds; commit `Redesign: mentor pages fixes (…)`.
 
 ### Task 5: Verify
 
-- [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test`.
-- [ ] Sign in as a test mentor (you sign in in the preview pane) and open every mentor page at 390 and 1440 px.
-- [ ] Commit; no push.
+- [x] `pnpm lint`, `pnpm typecheck`, `pnpm test`.
+- [x] Sign in as a test mentor (you sign in in the preview pane) and open every mentor page at 390 and 1440 px.
+- [x] Commit; no push.
 
 ## Mockup parts with no data (to be left out unless you decide otherwise)
 
@@ -88,3 +88,7 @@ Leads (list and detail), bookings (list and detail), sessions, students (list, s
 3. **Test data:** `scripts/seed-dev-portal.mts` gets `--mentor <email>` (aa_dev only): assigns the test student to that mentor and adds a booking for today, an enquiry and a shared document. The developer signs in as the mentor in the preview pane.
 
 The left-out mockup parts above are approved. Next after this batch: the partner portal (`Partner-Programme.dc.html`) as its own plan, with an under-18 applicant in the seed data.
+
+## Result (2026-12-04)
+
+Done on `feat/frontend-redesign-mentor`: every mentor page checked at 390 and 1440 px, signed in as a test mentor with seeded data. Not checked in the browser: `/mentor/chats/[conversationId]` (no shared chat in the test data; it uses the same support views as before). Days left on both dashboards now follow the applications page (to 23:59 Pakistan time, "9 days left").
