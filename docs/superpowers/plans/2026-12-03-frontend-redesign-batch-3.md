@@ -141,10 +141,12 @@ Profile, settings, payments (and order, sandbox), mock tests (and attempt), test
 1. **Fee source reaches students' browsers.** `StudentCourse.tuition` includes `sourceUrl` and `verifiedOn` (`university-finder/server/universities.ts`). Task 5 stops showing them, but they are still sent to the student's browser. The student shortlist export (CSV and PDF) has "Fee source" and "Fee checked on" columns, and the AI explanation payload includes `feeCheckedOn`. All three break the product rule; fixing them is server work (QA #13).
 2. **Virus check claim.** The documents page says "Files are checked for viruses", while QA item 10 / R77 says there is no real scanner yet. The copy is kept as it is (decision 4).
 
-## Decisions needed before coding
+## Decisions (settled 2026-12-03)
 
-1. **Merge `origin/main` first (Task 0).** Default: yes, merge it into this branch before Task 4.
-2. **"Test prep" in the sidebar.** There is no single test-prep hub: Mock tests (`/mock-tests`), AI tutor (`/test-prep`) and Speaking (`/speaking`) are separate. Default: "Test prep" goes to `/mock-tests`, and AI tutor and Speaking sit under More.
-3. **"Ask the assistant" box on the dashboard.** A working box would mean the assistant page reading a `?q=` question from the link (new behaviour in a client component). Default: a link to `/ai-assistant` styled like the mockup's box, no prefill.
-4. **Documents privacy line.** It says files are checked for viruses, but QA R77 says there is no scanner yet. Default: keep the existing sentence until the scanner question is settled.
-5. **Logging in to check the pages.** The local server can't reach Atlas. Windows resolves the address, but Node.js uses the router's IPv6 DNS (`fe80::1`) and gets `querySrv ECONNREFUSED`. Fix on your side (no code change): set your network adapter's DNS to 8.8.8.8 / 1.1.1.1, or use Atlas's standard (non-SRV) connection string in `.env.local`. Then I need a test student login: type it in chat or sign in yourself in the preview pane. Without it I can only check the pages signed out and through component tests.
+1. `origin/main` merged into this branch before the documents restyle (done, `6ce7589`).
+2. "Test prep" links to `/mock-tests`; AI tutor and Speaking sit under More.
+3. "Ask the assistant" on the dashboard is a link styled like the box (no prefill).
+4. Documents wording: the virus-checked claim goes. Mentors (when shared) and our admin team can also see files, so the line is just "Your files are stored securely." The accurate sentence about who sees passports, IDs and bank documents stays.
+5. Database fixed on the developer's side. The developer signs in as the test student in the preview pane (no passwords in chat) and creates the parent account when asked.
+6. Fee-source server leaks are QA item #36 (High, backend, Ibrahim) on `docs/qa-finder-note`. This batch hides them on the finder card only.
+7. The "left out" table is approved.
