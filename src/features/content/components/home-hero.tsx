@@ -19,7 +19,7 @@ export function HomeHero() {
       <HeroVideo src="/videos/aa-hero-reel.mp4" poster="/images/aa-hero-poster.jpg" />
       <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(to_top,rgba(8,28,48,0.88)_0%,rgba(8,28,48,0.62)_55%,rgba(8,28,48,0.5)_100%)]" />
 
-      <div className="relative mx-auto flex w-full max-w-content flex-wrap items-end justify-between gap-10 px-4 pt-24 pb-24 sm:px-6 md:pt-30 md:pb-18">
+      <div className="relative mx-auto flex w-full max-w-content flex-wrap items-end justify-between gap-10 px-4 pt-24 pb-24 sm:px-6 md:pt-30 md:pb-18 lg:pb-26">
         <div className="flex max-w-[760px] flex-col gap-6 md:gap-[26px]">
           <p className="inline-flex self-start rounded-full bg-accent px-3.5 py-1.5 text-[0.8125rem] font-bold text-brand">{TAGLINE}</p>
           <h1 id="home-hero-title" className="text-[2.375rem] leading-none font-extrabold tracking-[-0.03em] text-balance text-white sm:text-[2.75rem] md:text-[clamp(44px,6vw,80px)]">
