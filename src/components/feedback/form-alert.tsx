@@ -12,8 +12,8 @@ export function FormAlert({ tone, children }: FormAlertProps) {
     <div
       role={tone === "error" ? "alert" : "status"}
       className={clsx(
-        "rounded-lg px-4 py-3 text-sm",
-        tone === "error" ? "bg-danger-soft text-danger" : "bg-brand-soft text-ink",
+        "rounded-[14px] border px-4 py-3 text-sm",
+        tone === "error" ? "border-danger/30 bg-danger-soft text-danger" : "border-success/30 bg-success-soft text-success",
       )}
     >
       {children}
