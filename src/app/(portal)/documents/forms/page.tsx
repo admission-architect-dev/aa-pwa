@@ -46,7 +46,7 @@ async function Forms() {
           <p className="mt-2 font-medium">{item.form ? STATUS_LABEL[item.form.status] : "Not signed yet"}</p>
           <Link
             href={item.form ? `/documents/forms/signed/${item.form.id}` : `/documents/forms/${item.templateKey}`}
-            className="mt-1 inline-block font-semibold text-brand-strong underline"
+            className="mt-1 inline-flex min-h-11 items-center font-bold text-link underline"
           >
             {item.form ? "View signed form" : "Fill in and sign"}
           </Link>
