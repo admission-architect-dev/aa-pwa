@@ -81,8 +81,10 @@ Leads (list and detail), bookings (list and detail), sessions, students (list, s
 | Dashboard | Enquiry details ("wants Master's in the UK, Sep 2027") and the quoted message; "Mark contacted" | Dashboard leads have name and hours left only; Reply opens the lead page, which has these |
 | Availability | Mentor photo and "Change photo" | Mentor profiles have no photo |
 
-## Decisions needed
+## Decisions (approved 2026-12-04)
 
-1. **Overlapping hours (QA #17, open).** The mockup shows "These hours overlap. Change one before saving." The server still accepts overlapping rows. Options: (a) a warning in the form only, which still lets the mentor save (frontend); (b) block saving in the form until fixed (frontend, but changes behaviour); (c) leave it for the backend fix. Default: (a), and keep QA #17 open for the server check.
-2. **QA #32 (Low):** the Leads source filter shows the raw code "Ielts_sample". It's a label in the leads component, so fixing it to "IELTS sample" is copy only. Default: fix it in Task 4.
-3. **Test data for the checks:** the dashboard needs sessions, enquiries, documents to review and deadlines. Default: extend `scripts/seed-dev-portal.mts` (aa_dev only) with a `--mentor <email>` option that assigns the test student to that mentor and adds one booking for today, one enquiry and one shared document. You sign in as the mentor in the preview pane.
+1. **Overlapping hours (QA #17):** the form shows "These hours overlap. Change one before saving." and blocks saving until fixed. Form-side check only; QA #17 stays open for the server check.
+2. **QA #32:** the Leads source filter label becomes "IELTS sample" (copy only), in Task 4.
+3. **Test data:** `scripts/seed-dev-portal.mts` gets `--mentor <email>` (aa_dev only): assigns the test student to that mentor and adds a booking for today, an enquiry and a shared document. The developer signs in as the mentor in the preview pane.
+
+The left-out mockup parts above are approved. Next after this batch: the partner portal (`Partner-Programme.dc.html`) as its own plan, with an under-18 applicant in the seed data.
