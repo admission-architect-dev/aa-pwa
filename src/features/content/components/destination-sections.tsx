@@ -1,13 +1,14 @@
 import { Info } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import clsx from "clsx";
 
 import { ArchImage } from "@/components/ui/arch-image";
 import { buttonClassName } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
-import { type Destination, DESTINATION_SLUGS, DESTINATIONS, destinationHref, RULES_CHANGE_NOTE } from "../constants/destinations";
+import { type Destination, DESTINATION_SLUGS, DESTINATIONS, destinationHref, getDestination, RULES_CHANGE_NOTE } from "../constants/destinations";
 import { BackgroundVideo } from "./background-video";
 
 const SECTION = "mx-auto max-w-content px-4 sm:px-6";
@@ -218,4 +219,11 @@ export function DestinationPage({ destination }: { destination: Destination }) {
       <OtherDestinations current={destination} />
     </>
   );
+}
+
+/** Resolves the route's country (inside <Suspense>, so navigation stays instant) and 404s unknown ones. */
+export async function DestinationFromParams({ params }: { params: Promise<{ country: string }> }) {
+  const destination = getDestination((await params).country);
+  if (!destination) notFound();
+  return <DestinationPage destination={destination} />;
 }

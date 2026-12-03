@@ -4,11 +4,12 @@ import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import StudyInPage, { generateStaticParams } from "@/app/(public)/study-in/[country]/page";
+import { generateStaticParams } from "@/app/(public)/study-in/[country]/page";
 
 import { DESTINATION_SLUGS, DESTINATIONS, RULES_CHANGE_NOTE } from "../constants/destinations";
+import { DestinationFromParams } from "./destination-sections";
 
-const render = async (country: string) => renderToStaticMarkup(await StudyInPage({ params: Promise.resolve({ country }) } as never));
+const render = async (country: string) => renderToStaticMarkup(await DestinationFromParams({ params: Promise.resolve({ country }) }));
 const visibleText = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
 
 /** Staff-only sources: none of their URLs or hosts may reach a student page. */
