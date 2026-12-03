@@ -67,7 +67,7 @@ export function PortalAccountView({ name, unread, linked = true }: { name: strin
 export async function PortalAccount({ allow }: { allow: ReadonlySet<Role> }) {
   const user = await getCurrentUser();
   if (!user || !allow.has(user.role)) return null;
-  if (user.role === "mentor") {
+  if (user.role === "mentor" || user.role === "partner") {
     const profile = await getOwnProfile(user);
     return <PortalAccountView name={profile.name} unread={0} linked={false} />;
   }

@@ -147,13 +147,19 @@ export const MENTOR_TABS: readonly NavItem[] = [
 /**
  * The portal menu for a role (frontend only: every page keeps its own access check).
  * Students get the full menu; parents only Home, Forms to sign, Payments, Notifications, Help,
- * Profile and Settings; mentors only the mentor pages (MENTOR_NAV).
+ * Profile and Settings; mentors only the mentor pages (MENTOR_NAV); partners only the partner
+ * pages (PARTNER_NAV, without Applicants, which opens the programmes list).
  */
 export function portalNavFor(role: string | null | undefined): PortalNav {
   if (role === "mentor") {
     const primary = MENTOR_NAV.filter((item) => item.href !== "/mentor/help");
     const more = MENTOR_NAV.filter((item) => item.href === "/mentor/help");
     return { primary, more, tabs: MENTOR_TABS, phoneMore: [...primary, ...more].filter((item) => !MENTOR_TABS.some((tab) => tab.href === item.href)) };
+  }
+  if (role === "partner") {
+    const primary = PARTNER_NAV.filter((item) => item.href !== "/partner/help" && item.href !== "/partner/applicants");
+    const more = PARTNER_NAV.filter((item) => item.href === "/partner/help");
+    return { primary, more, tabs: primary, phoneMore: more };
   }
   const parent = role === "parent";
   const primary = parent ? PARENT_PRIMARY_NAV : PORTAL_PRIMARY_NAV;

@@ -14,7 +14,7 @@ type LayoutProps = {
 // checked again in every Server Action and Route Handler (RBAC-01).
 export default function PartnerLayout({ children }: LayoutProps) {
   return (
-    <SignedInArea areaLabel="Partner" navItems={PARTNER_NAV} allow={ALLOWED}>
+    <SignedInArea areaLabel="Partner" navItems={PARTNER_NAV} allow={ALLOWED} shell="portal" sidebarLabel="Partner">
       {children}
     </SignedInArea>
   );
