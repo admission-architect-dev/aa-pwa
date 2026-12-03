@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { formValues } from "@/features/auth/components/field-errors";
 
 import { WEEKDAY_LABELS } from "../constants/booking.constants";
+import { OVERLAP_MESSAGE, overlappingWeekdays, WEEK_ORDER } from "./weekly-hours";
 import {
   addTimeOff,
   bookSession,
@@ -217,15 +218,42 @@ export function NoteForm({ bookingId, initial }: { bookingId: string; initial: {
 
 type Rule = { weekday: number; start: string; end: string };
 
-/** Weekly availability in the mentor's own time zone. */
+const CARD = "flex flex-col gap-4 rounded-[22px] border border-line bg-surface p-5 sm:p-6";
+const CARD_TITLE = "text-lg font-extrabold text-brand";
+
+/** "GB" → "United Kingdom"; unknown codes are shown as typed. */
+function countryName(code: string): string {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/** Mentor-Availability: "Profile students see" and "Weekly hours", saved together as before. */
 export function MentorProfileForm({ initial, timeZones }: { initial: { headline: string; bio: string; destinations: string[]; timeZone: string; weeklyRules: Rule[] }; timeZones: readonly string[] }) {
   const { message, pending, run } = useRun();
   const [rules, setRules] = useState<Rule[]>(initial.weeklyRules);
+  const [destinations, setDestinations] = useState<string[]>(initial.destinations);
+  const [draft, setDraft] = useState("");
+  const [triedWithOverlap, setTriedWithOverlap] = useState(false);
+  const overlaps = overlappingWeekdays(rules);
   const update = (index: number, change: Partial<Rule>) => setRules((current) => current.map((rule, i) => (i === index ? { ...rule, ...change } : rule)));
+  const addCountries = () => {
+    const codes = draft.split(",").map((item) => item.trim().toUpperCase()).filter(Boolean);
+    if (codes.length > 0) setDestinations((current) => [...current, ...codes.filter((code) => !current.includes(code))]);
+    setDraft("");
+  };
   return (
     <form
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
+        // Form-side check only (QA #17): the server still validates every rule.
+        if (overlappingWeekdays(rules).size > 0) {
+          setTriedWithOverlap(true);
+          return;
+        }
+        setTriedWithOverlap(false);
         const v = formValues(event.currentTarget);
         run(
           () =>
@@ -239,33 +267,126 @@ export function MentorProfileForm({ initial, timeZones }: { initial: { headline:
           "Saved.",
         );
       }}
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-5"
     >
       <Alert message={message} />
-      <label className={LABEL_CLASS}>Headline<input name="headline" defaultValue={initial.headline} maxLength={120} className={inputClassName()} /></label>
-      <label className={LABEL_CLASS}>About you<textarea name="bio" defaultValue={initial.bio} maxLength={3000} rows={4} className={`${inputClassName()} py-2`} /></label>
-      <label className={LABEL_CLASS}>Countries you advise on (2-letter codes, commas)<input name="destinations" defaultValue={initial.destinations.join(", ")} className={inputClassName()} /></label>
-      <label className={LABEL_CLASS}>
-        Your time zone
-        <input name="timeZone" list="mentor-zones" defaultValue={initial.timeZone} className={inputClassName()} />
-        <datalist id="mentor-zones">{timeZones.map((zone) => <option key={zone} value={zone} />)}</datalist>
-      </label>
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 font-semibold">Weekly hours (in your time zone, on the quarter hour)</legend>
-        {rules.map((rule, index) => (
-          <div key={index} className="flex flex-wrap items-center gap-2">
-            <select aria-label="Day" value={rule.weekday} onChange={(event) => update(index, { weekday: Number(event.target.value) })} className={`${inputClassName()} w-40`}>
-              {WEEKDAY_LABELS.map((day, value) => <option key={day} value={value}>{day}</option>)}
-            </select>
-            <input aria-label="From" type="time" step={900} value={rule.start} onChange={(event) => update(index, { start: event.target.value })} className={`${inputClassName()} w-32`} />
-            <span>to</span>
-            <input aria-label="To" type="time" step={900} value={rule.end} onChange={(event) => update(index, { end: event.target.value })} className={`${inputClassName()} w-32`} />
-            <Button variant="ghost" onClick={() => setRules((current) => current.filter((_, i) => i !== index))}>Remove</Button>
+      {triedWithOverlap && overlaps.size > 0 ? <FormAlert tone="error">{OVERLAP_MESSAGE}</FormAlert> : null}
+
+      <section aria-labelledby="profile-heading" className={CARD}>
+        <h2 id="profile-heading" className={CARD_TITLE}>Profile students see</h2>
+        <label className={LABEL_CLASS}>Headline<input name="headline" defaultValue={initial.headline} maxLength={120} className={inputClassName()} /></label>
+        <label className={LABEL_CLASS}>About you<textarea name="bio" defaultValue={initial.bio} maxLength={3000} rows={4} className={`${inputClassName()} py-2`} /></label>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 font-semibold">Countries you advise on</legend>
+          <input type="hidden" name="destinations" value={destinations.join(", ")} />
+          {destinations.length > 0 ? (
+            <ul className="flex flex-wrap gap-2">
+              {destinations.map((code) => (
+                <li key={code} className="inline-flex items-center gap-1 rounded-full bg-brand-soft pl-4 text-sm font-bold text-brand">
+                  {countryName(code)}
+                  <button
+                    type="button"
+                    onClick={() => setDestinations((current) => current.filter((item) => item !== code))}
+                    className="inline-flex size-11 items-center justify-center rounded-full hover:bg-white/60"
+                  >
+                    <span aria-hidden="true">×</span>
+                    <span className="sr-only">Remove {countryName(code)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-ink-muted">No countries yet.</p>
+          )}
+          <div className="flex flex-wrap items-end gap-2">
+            <label className={`${LABEL_CLASS} w-48`}>
+              Add a country (2-letter code)
+              <input
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addCountries();
+                  }
+                }}
+                maxLength={40}
+                placeholder="GB"
+                className={inputClassName()}
+              />
+            </label>
+            <Button variant="secondary" onClick={addCountries}>+ Add</Button>
           </div>
-        ))}
-        <div><Button variant="secondary" onClick={() => setRules((current) => [...current, { weekday: 1, start: "09:00", end: "17:00" }])}>Add hours</Button></div>
-      </fieldset>
-      <div><Button type="submit" disabled={pending}>Save profile and hours</Button></div>
+        </fieldset>
+      </section>
+
+      <section aria-labelledby="hours-heading" className={CARD}>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="hours-heading" className={CARD_TITLE}>Weekly hours</h2>
+            <p className="text-sm text-ink-muted">In your time zone, on the quarter hour. Students book inside these hours.</p>
+          </div>
+          <label className={`${LABEL_CLASS} w-full sm:w-64`}>
+            Your time zone
+            <input name="timeZone" list="mentor-zones" defaultValue={initial.timeZone} className={inputClassName()} />
+            <datalist id="mentor-zones">{timeZones.map((zone) => <option key={zone} value={zone} />)}</datalist>
+          </label>
+        </div>
+        <ul className="flex flex-col gap-3">
+          {WEEK_ORDER.map((weekday) => {
+            const day = WEEKDAY_LABELS[weekday];
+            const dayRules = rules.map((rule, index) => ({ rule, index })).filter(({ rule }) => rule.weekday === weekday);
+            const overlap = overlaps.has(weekday);
+            const messageId = `overlap-${weekday}`;
+            return (
+              <li key={weekday} className="flex flex-col gap-2 border-t border-line pt-3 first:border-0 first:pt-0 sm:flex-row sm:items-start sm:gap-4">
+                <span className="font-bold text-ink sm:w-28 sm:pt-2.5">{day}</span>
+                <div className="flex flex-1 flex-col gap-2">
+                  {dayRules.length === 0 ? <p className="text-ink-muted sm:pt-2.5">Not available</p> : null}
+                  {dayRules.map(({ rule, index }) => (
+                    <div key={index} className="flex flex-wrap items-center gap-2">
+                      <input
+                        aria-label={`${day} from`}
+                        type="time"
+                        step={900}
+                        value={rule.start}
+                        onChange={(event) => update(index, { start: event.target.value })}
+                        aria-invalid={overlap || undefined}
+                        aria-describedby={overlap ? messageId : undefined}
+                        className={`${inputClassName()} w-32`}
+                      />
+                      <span>to</span>
+                      <input
+                        aria-label={`${day} to`}
+                        type="time"
+                        step={900}
+                        value={rule.end}
+                        onChange={(event) => update(index, { end: event.target.value })}
+                        aria-invalid={overlap || undefined}
+                        aria-describedby={overlap ? messageId : undefined}
+                        className={`${inputClassName()} w-32`}
+                      />
+                      <Button variant="ghost" onClick={() => setRules((current) => current.filter((_, i) => i !== index))}>
+                        Remove<span className="sr-only"> {day} {rule.start} to {rule.end}</span>
+                      </Button>
+                    </div>
+                  ))}
+                  {overlap ? (
+                    <p id={messageId} className="text-sm font-semibold text-danger">
+                      <span aria-hidden="true">! </span>
+                      {OVERLAP_MESSAGE}
+                    </p>
+                  ) : null}
+                </div>
+                <Button variant="ghost" onClick={() => setRules((current) => [...current, { weekday, start: "09:00", end: "17:00" }])}>
+                  + Add<span className="sr-only"> hours on {day}</span>
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+        <div><Button type="submit" disabled={pending}>Save profile and hours</Button></div>
+      </section>
     </form>
   );
 }
@@ -280,20 +401,24 @@ export function TimeOffForm() {
         const v = formValues(form);
         run(() => addTimeOff({ start: new Date(v.start ?? "").toISOString(), end: new Date(v.end ?? "").toISOString(), note: v.note || null }), "Time off added.", () => form.reset());
       }}
-      className="flex flex-wrap items-end gap-2"
+      className="grid gap-3 sm:grid-cols-3"
     >
-      <Alert message={message} />
+      <div className="sm:col-span-3"><Alert message={message} /></div>
       <label className={LABEL_CLASS}>From<input name="start" type="datetime-local" required className={inputClassName()} /></label>
       <label className={LABEL_CLASS}>To<input name="end" type="datetime-local" required className={inputClassName()} /></label>
       <label className={LABEL_CLASS}>Note<input name="note" maxLength={200} className={inputClassName()} /></label>
-      <Button type="submit" variant="secondary" disabled={pending}>Add time off</Button>
+      <div className="sm:col-span-3"><Button type="submit" variant="secondary" disabled={pending}>+ Add time off</Button></div>
     </form>
   );
 }
 
-export function RemoveTimeOffButton({ start }: { start: string }) {
+export function RemoveTimeOffButton({ start, label }: { start: string; label?: string }) {
   const { pending, run } = useRun();
-  return <Button variant="ghost" disabled={pending} onClick={() => run(() => removeTimeOff({ start }), null)}>Remove</Button>;
+  return (
+    <Button variant="ghost" disabled={pending} onClick={() => run(() => removeTimeOff({ start }), null)}>
+      Remove{label ? <span className="sr-only"> time off {label}</span> : null}
+    </Button>
+  );
 }
 
 // ─── Admin ─────────────────────────────────────────────────────────────────
