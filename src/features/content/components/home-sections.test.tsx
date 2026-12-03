@@ -62,7 +62,13 @@ describe("home page sections (A-Home)", () => {
     const all = [HomeHero, HomeMadeForYou, HomeDestinations, HomeHowItWorks, HomeTools, HomeMentors, HomeServices, HomeFaq, HomeCallToAction]
       .map((Section) => render(<Section />))
       .join("");
-    expect(all).not.toMatch(/studied abroad|done it before|been there/i);
+    expect(all).not.toMatch(/studied abroad|done it before|been there|walked the path|students helping students/i);
+  });
+
+  it("uses the approved mentor heading and card title (owner, 2026-12-03)", () => {
+    const html = render(<HomeMentors />);
+    expect(html).toContain("Mentors who know the path you&#x27;re on.");
+    expect(html).toContain("Real admissions experience");
   });
 
   it("keeps price placeholders visible instead of inventing prices", () => {
