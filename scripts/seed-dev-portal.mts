@@ -33,6 +33,8 @@ async function main() {
     const db = mongoose.connection.db;
     if (!db) throw new Error("No database connection.");
     if (db.databaseName !== DEV_DATABASE) throw new Error(`Refusing to run on "${db.databaseName}". This script only writes to ${DEV_DATABASE}.`);
+    // The app's ids are UUID strings, not ObjectIds.
+    const col = (name: string) => db.collection<{ _id: string } & Record<string, unknown>>(name);
 
     const student = await db.collection<{ _id: string; email: string; role: string }>("users").findOne({ email });
     if (!student) throw new Error(`No user with that email in ${DEV_DATABASE}.`);
@@ -56,7 +58,7 @@ async function main() {
       { _id: randomUUID(), name: "Northgate University (test)", city: "London", website: "https://northgate.example.ac.uk" },
       { _id: randomUUID(), name: "Harbourside University (test)", city: "Manchester", website: "https://harbourside.example.ac.uk" },
     ];
-    await db.collection("universities").insertMany(
+    await col("universities").insertMany(
       universities.map((university) => ({ ...university, country: "GB", rankings: [], internal: { notes: "", pathwayProvider: null, commissionPercent: null, partner: false }, active: true, createdAt: now, updatedAt: now, updatedBy: MARK })),
     );
     const course = (university: (typeof universities)[number], name: string, level: string, subject: string, months: number, fee: number, ielts: number, minPercent: number) => ({
@@ -87,10 +89,13 @@ async function main() {
       course(universities[1]!, "MSc Business Analytics", "masters", "business", 12, 21000, 6.5, 55),
       course(universities[1]!, "BSc Computer Science", "bachelors", "computer-science", 36, 19000, 6, 65),
     ];
-    await db.collection("courses").insertMany(courses);
+    await col("courses").insertMany(courses);
 
     // Applications: one submitted (waiting for the university), one with a conditional offer.
-    const types = await db.collection<{ key: string; title: string }>("documentTypes").find({}, { projection: { key: 1, title: 1 } }).limit(3).toArray();
+    // Document types live in the database once an admin edits them; until then the app uses the
+    // defaults in src/features/document-vault/catalogue.ts, so fall back to three of those.
+    const stored = await db.collection<{ key: string; title: string }>("documentTypes").find({}, { projection: { key: 1, title: 1 } }).limit(3).toArray();
+    const types = stored.length > 0 ? stored : [{ key: "passport", title: "Passport" }, { key: "national-id", title: "National ID" }, { key: "proof-of-address", title: "Proof of Address" }];
     const checklist = types.map((type) => ({ typeKey: type.key, slot: 1, title: type.title, approvedBy: null, approvedAt: null }));
     const application = (status: string, offset: number, chosen: (typeof courses)[number], extraHistory: { status: string; at: Date; by: string }[]) => {
       const deadline = new Date(now.getTime() + offset * DAY);
@@ -117,7 +122,7 @@ async function main() {
         updatedAt: now,
       };
     };
-    await db.collection("applications").insertMany([
+    await col("applications").insertMany([
       application("submitted", 30, courses[0]!, [{ status: "submitted", at: new Date(now.getTime() - 5 * DAY), by: studentId }]),
       application("offer_conditional", 45, courses[2]!, [
         { status: "submitted", at: new Date(now.getTime() - 12 * DAY), by: studentId },
@@ -127,7 +132,7 @@ async function main() {
 
     // Internship: a made-up partner, a programme that started a week ago, and an active enrolment.
     const orgId = randomUUID();
-    await db.collection("partnerOrgs").insertOne({
+    await col("partnerOrgs").insertOne({
       _id: orgId,
       legalName: "Brightpath Labs (test)",
       website: "https://brightpath.example.com",
@@ -155,7 +160,7 @@ async function main() {
       required: true,
     });
     const programmeId = randomUUID();
-    await db.collection("programmes").insertOne({
+    await col("programmes").insertOne({
       _id: programmeId,
       orgId,
       title: "Marketing research internship (test)",
@@ -187,7 +192,7 @@ async function main() {
       updatedAt: now,
     });
     const enrolmentId = randomUUID();
-    await db.collection("enrolments").insertOne({
+    await col("enrolments").insertOne({
       _id: enrolmentId,
       programmeId,
       orgId,
