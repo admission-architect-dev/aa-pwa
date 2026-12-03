@@ -23,7 +23,7 @@ export function HomeMentors() {
   return (
     <section aria-labelledby="home-mentors-title" className="mx-auto flex max-w-content flex-col gap-10 px-4 py-16 sm:px-6 md:py-22">
       <SectionHeader id="home-mentors-title" eyebrow="Real people beside you" title="Mentors who have walked the path you're on." />
-      <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,340px),1fr))] gap-6">
+      <ul className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         {PHOTO_CARDS.map((card) => (
           <li key={card.title} className="relative isolate flex min-h-[380px] items-end overflow-hidden rounded-[28px] sm:min-h-[420px]">
             <Image src={card.src} alt={card.alt} fill sizes="(min-width: 1200px) 380px, (min-width: 768px) 50vw, 100vw" className="-z-10 object-cover" style={{ objectPosition: card.position }} />
@@ -33,7 +33,7 @@ export function HomeMentors() {
             </div>
           </li>
         ))}
-        <li className="flex min-h-[380px] flex-col justify-between gap-6 rounded-[28px] bg-brand p-8 sm:min-h-[420px]">
+        <li className="flex min-h-[320px] flex-col justify-between gap-6 rounded-[28px] bg-brand p-8 md:col-span-2 lg:col-span-1 lg:min-h-[420px]">
           <svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" className="fill-accent">
             <path d="M7 7h4v4c0 3-2 5-4 6l-1-1.5c1.3-.8 2-2 2-3.5H7zM14 7h4v4c0 3-2 5-4 6l-1-1.5c1.3-.8 2-2 2-3.5h-1z" />
           </svg>

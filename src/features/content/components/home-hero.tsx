@@ -20,10 +20,11 @@ export function HomeHero() {
       <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(to_top,rgba(8,28,48,0.88)_0%,rgba(8,28,48,0.62)_55%,rgba(8,28,48,0.5)_100%)]" />
 
       <div className="relative mx-auto flex w-full max-w-content flex-wrap items-end justify-between gap-10 px-4 pt-24 pb-24 sm:px-6 md:pt-30 md:pb-18">
-        <div className="flex max-w-[680px] flex-col gap-6 md:gap-[26px]">
+        <div className="flex max-w-[760px] flex-col gap-6 md:gap-[26px]">
           <p className="inline-flex self-start rounded-full bg-accent px-3.5 py-1.5 text-[0.8125rem] font-bold text-brand">{TAGLINE}</p>
-          <h1 id="home-hero-title" className="text-[2.75rem] leading-none font-extrabold tracking-[-0.03em] text-balance text-white md:text-[clamp(44px,6vw,80px)]">
-            Your study-abroad plan, built with experts.
+          <h1 id="home-hero-title" className="text-[2.375rem] leading-none font-extrabold tracking-[-0.03em] text-balance text-white sm:text-[2.75rem] md:text-[clamp(44px,6vw,80px)]">
+            {/* Keep "study-abroad" on one line: never break at its hyphen (review 2026-12-03). */}
+            Your <span className="whitespace-nowrap">study-abroad</span> plan, built with experts.
           </h1>
           <p className="max-w-[560px] text-[1.0625rem] leading-relaxed text-[#E2EAF2] sm:text-[1.1875rem]">
             Shortlist the right universities, prepare for your tests, build your documents and get matched with mentors
@@ -40,7 +41,7 @@ export function HomeHero() {
         </div>
 
         {/* Illustration of the app, not real data. */}
-        <div aria-hidden="true" className="hidden w-[280px] flex-col gap-3 md:flex">
+        <div aria-hidden="true" className="hidden w-[280px] flex-col gap-3 lg:flex">
           <div className="flex flex-col gap-2 rounded-[18px] bg-white/95 px-[18px] py-4 shadow-[0_16px_40px_rgba(0,0,0,0.25)]">
             <p className="text-xs font-bold tracking-[0.08em] text-ink-muted uppercase">Your next step</p>
             <p className="text-[0.9375rem] font-bold text-brand">Upload your passport</p>

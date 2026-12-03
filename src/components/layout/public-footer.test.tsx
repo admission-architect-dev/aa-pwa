@@ -30,6 +30,15 @@ describe("PublicFooter (approved compact footer)", () => {
     expect(html).not.toMatch(/Destinations/i);
   });
 
+  it("shows the brand copyright line", () => {
+    expect(html).toContain("© The Admission Architect</p>");
+  });
+
+  it("puts WhatsApp on the same line, right after the phone number", () => {
+    const line = html.match(/<p[^>]*data-testid="footer-phone-line"[^>]*>(.*?)<\/p>/)?.[1] ?? "";
+    expect(line).toMatch(/href="tel:\+923191015697"[^>]*>\+92 319 1015697<\/a><a href="https:\/\/wa\.me\/923191015697"[^>]*>WhatsApp us<\/a>$/);
+  });
+
   it("has no placeholder links", () => {
     expect(html).not.toContain('href="#"');
   });

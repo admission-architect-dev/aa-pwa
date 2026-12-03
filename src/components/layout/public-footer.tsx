@@ -2,7 +2,6 @@ import Link from "next/link";
 
 import { BrandMark } from "@/components/layout/brand-mark";
 import { CONTACT, SOCIAL_LINKS, type SocialNetwork, TAGLINE } from "@/config/contact";
-import { LEGAL_LOCATION, LEGAL_NAME } from "@/config/legal";
 import { FOOTER_NAV, LEGAL_NAV } from "@/constants/navigation";
 
 const LINK = "inline-flex min-h-11 items-center text-on-brand-muted no-underline hover:text-surface hover:underline";
@@ -45,28 +44,25 @@ function SocialIcon({ network }: { network: SocialNetwork }) {
 /** Compact public footer (approved content, docs/design/README.md): no destinations column. */
 export function PublicFooter() {
   return (
-    <footer className="mt-16 bg-brand-strong text-sm text-on-brand-muted">
+    <footer className="bg-brand-strong text-sm text-on-brand-muted">
       <div className="mx-auto flex max-w-content flex-wrap justify-between gap-x-12 gap-y-8 px-4 pt-10 sm:px-6">
         <div className="flex max-w-sm min-w-0 flex-[1_1_280px] flex-col gap-3">
           <BrandMark tone="dark" className="self-start" />
           <p>{TAGLINE}</p>
-          <ul className="flex flex-wrap gap-x-4">
-            <li>
-              <a href={`mailto:${CONTACT.email}`} className={LINK}>
-                {CONTACT.email}
-              </a>
-            </li>
-            <li>
-              <a href={CONTACT.phoneHref} className={LINK}>
+          <div className="flex flex-col">
+            <a href={`mailto:${CONTACT.email}`} className={`${LINK} self-start`}>
+              {CONTACT.email}
+            </a>
+            {/* Phone and WhatsApp share one line (review 2026-12-03). */}
+            <p className="flex flex-wrap items-center gap-x-4" data-testid="footer-phone-line">
+              <a href={CONTACT.phoneHref} className={`${LINK} whitespace-nowrap`}>
                 {CONTACT.phone}
               </a>
-            </li>
-            <li>
-              <a href={CONTACT.whatsappHref} target="_blank" rel="noopener noreferrer" className={`${LINK} font-bold text-accent hover:text-accent`}>
+              <a href={CONTACT.whatsappHref} target="_blank" rel="noopener noreferrer" className={`${LINK} font-bold whitespace-nowrap text-accent hover:text-accent`}>
                 WhatsApp us
               </a>
-            </li>
-          </ul>
+            </p>
+          </div>
           <ul className="flex gap-2">
             {SOCIAL_LINKS.map((social) => (
               <li key={social.network}>
@@ -105,7 +101,7 @@ export function PublicFooter() {
 
       <div className="mx-auto mt-8 flex max-w-content flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-white/12 px-4 py-4 text-[0.8125rem] sm:px-6">
         <p>
-          © {LEGAL_NAME} · {LEGAL_LOCATION}
+          © The Admission Architect
         </p>
         <nav aria-label="Legal">
           <ul className="flex flex-wrap gap-x-5">

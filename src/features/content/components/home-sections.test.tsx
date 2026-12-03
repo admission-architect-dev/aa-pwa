@@ -31,7 +31,11 @@ describe("home page sections (A-Home)", () => {
       .map((Section) => render(<Section />))
       .join("");
     expect(all.match(/<h1\b/g)).toHaveLength(1);
-    expect(render(<HomeHero />)).toContain("Your study-abroad plan, built with experts.");
+    expect(render(<HomeHero />)).toContain("Your study-abroad plan, built with experts.".replace("study-abroad", '<span class="whitespace-nowrap">study-abroad</span>'));
+  });
+
+  it("never breaks the headline at the hyphen in study-abroad", () => {
+    expect(render(<HomeHero />)).toMatch(/<span class="whitespace-nowrap">study-abroad<\/span>/);
   });
 
   it("while sign-up is open, the hero and final call to action start a plan at /register", () => {

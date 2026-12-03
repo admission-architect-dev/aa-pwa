@@ -11,7 +11,7 @@ export default function PublicLayout({ children }: PublicLayoutProps) {
   return (
     <>
       <PublicHeader />
-      <main id="main-content" className="bg-surface">
+      <main id="main-content" className="bg-surface pb-16">
         {children}
       </main>
       <PublicFooter />
