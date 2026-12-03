@@ -69,7 +69,7 @@ function DestinationLifeBand({ destination }: { destination: Destination }) {
   return (
     <section aria-label={eyebrow} className="relative isolate flex h-[300px] items-center overflow-hidden bg-brand-strong md:h-[380px]">
       {video ? (
-        <BackgroundVideo src={video.src} poster={video.poster} label={`${eyebrow} video`} />
+        <BackgroundVideo src={video.src} poster={video.poster} label={`video of ${eyebrow.charAt(0).toLowerCase()}${eyebrow.slice(1)}`} />
       ) : (
         // The postcard photo again, as a still: decorative here (the hero already describes it).
         <Image src={destination.heroImage.src} alt="" fill sizes="100vw" className="-z-10 object-cover" />

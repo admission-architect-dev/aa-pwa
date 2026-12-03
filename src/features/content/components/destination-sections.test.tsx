@@ -65,7 +65,9 @@ describe("Study-in destination pages", () => {
   });
 
   it("plays the London video on the UK page and uses still photos elsewhere", async () => {
-    expect(await render("uk")).toContain('src="/videos/aa-london-reel.mp4"');
+    const uk = await render("uk");
+    expect(uk).toContain('src="/videos/aa-london-reel.mp4"');
+    expect(uk).toMatch(/(Play|Pause) video of life in the UK<\/button>/);
     for (const slug of DESTINATION_SLUGS.filter((s) => s !== "uk")) expect(await render(slug)).not.toContain("<video");
   });
 
