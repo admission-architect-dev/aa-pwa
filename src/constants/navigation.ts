@@ -109,26 +109,45 @@ export const PORTAL_TABS: readonly NavItem[] = [
   { href: "/mock-tests", label: "Prep" },
 ];
 
-/** A parent's phone tabs: Applications isn't available to them (the page's own check), so Forms and Payments take its place. */
+/**
+ * A parent's menu (review 2026-12-04): only what a parent uses. Menu only: every page keeps its
+ * own access check (QA: parent accounts can still open student pages directly).
+ */
+export const PARENT_PRIMARY_NAV: readonly NavItem[] = [
+  { href: "/dashboard", label: "Home" },
+  { href: "/documents/forms", label: "Forms to sign" },
+  { href: "/payments", label: "Payments" },
+];
+
+export const PARENT_MORE_NAV: readonly NavItem[] = [
+  { href: "/notifications", label: "Notifications" },
+  { href: "/help", label: "Help" },
+  { href: "/profile", label: "Profile" },
+  { href: "/settings", label: "Settings" },
+];
+
+/** A parent's phone tabs. */
 export const PARENT_TABS: readonly NavItem[] = [
   { href: "/dashboard", label: "Home" },
   { href: "/documents/forms", label: "Forms" },
-  { href: "/documents", label: "Docs" },
   { href: "/payments", label: "Payments" },
+  { href: "/help", label: "Help" },
 ];
 
 export type PortalNav = { primary: readonly NavItem[]; more: readonly NavItem[]; tabs: readonly NavItem[]; phoneMore: readonly NavItem[] };
 
 /**
  * The portal menu for a role (frontend only: every page keeps its own access check).
- * Parents don't see Applications, which their accounts can't open.
+ * Students get the full menu; parents only Home, Forms to sign, Payments, Notifications, Help,
+ * Profile and Settings.
  */
 export function portalNavFor(role: string | null | undefined): PortalNav {
   const parent = role === "parent";
-  const primary = parent ? PORTAL_PRIMARY_NAV.filter((item) => item.href !== "/command-center") : PORTAL_PRIMARY_NAV;
+  const primary = parent ? PARENT_PRIMARY_NAV : PORTAL_PRIMARY_NAV;
+  const more = parent ? PARENT_MORE_NAV : PORTAL_MORE_NAV;
   const tabs = parent ? PARENT_TABS : PORTAL_TABS;
-  const phoneMore = [...primary, ...PORTAL_MORE_NAV].filter((item) => !tabs.some((tab) => tab.href === item.href));
-  return { primary, more: PORTAL_MORE_NAV, tabs, phoneMore };
+  const phoneMore = [...primary, ...more].filter((item) => !tabs.some((tab) => tab.href === item.href));
+  return { primary, more, tabs, phoneMore };
 }
 
 export const ADMIN_NAV: readonly NavItem[] = [

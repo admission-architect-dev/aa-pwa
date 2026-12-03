@@ -53,6 +53,16 @@ export function PortalSidebarNav({ nav }: { nav: PortalNav }) {
           ))}
         </ul>
       </div>
+      {nav.primary.some((item) => item.href === "/ai-assistant") ? (
+        // Counsellor questions live under the AI assistant, so this card is for students only.
+        <div className="mt-auto rounded-[18px] bg-white/8 p-4">
+          <p className="font-bold text-white">Need a person?</p>
+          <p className="mt-1 text-sm text-on-brand-muted">Send your question to a counsellor.</p>
+          <Link href="/ai-assistant/tickets/new" className="mt-3 inline-flex min-h-11 items-center rounded-control bg-accent px-4 text-sm font-bold text-brand no-underline hover:brightness-105">
+            Ask a counsellor
+          </Link>
+        </div>
+      ) : null}
     </nav>
   );
 }
@@ -70,13 +80,6 @@ export function StudentShell({ account, sidebarNav, tabBar, signOutDark, childre
           <BrandMark tone="dark" />
         </div>
         <div className="flex flex-1 flex-col">{sidebarNav}</div>
-        <div className="mx-3 mb-3 rounded-[18px] bg-white/8 p-4">
-          <p className="font-bold text-white">Need a person?</p>
-          <p className="mt-1 text-sm text-on-brand-muted">Send your question to a counsellor.</p>
-          <Link href="/ai-assistant/tickets/new" className="mt-3 inline-flex min-h-11 items-center rounded-control bg-accent px-4 text-sm font-bold text-brand no-underline hover:brightness-105">
-            Ask a counsellor
-          </Link>
-        </div>
         <div className="px-3 pb-5">{signOutDark}</div>
       </aside>
 
@@ -93,6 +96,37 @@ export function StudentShell({ account, sidebarNav, tabBar, signOutDark, childre
       </div>
 
       {tabBar}
+    </div>
+  );
+}
+
+/** Shown in the sidebar while the menu waits for the role: grey rows in the same layout. */
+export function PortalSidebarSkeleton() {
+  return (
+    <div role="status" aria-label="Loading menu" className="flex flex-1 flex-col gap-6 px-3 pb-4">
+      <div className="flex flex-col gap-1.5">
+        {Array.from({ length: 8 }, (_, index) => (
+          <span key={index} aria-hidden="true" className="h-11 animate-pulse rounded-control bg-white/10" />
+        ))}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        {Array.from({ length: 4 }, (_, index) => (
+          <span key={index} aria-hidden="true" className="h-9 w-3/4 animate-pulse rounded-control bg-white/8" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Shown on phones while the tab bar waits for the role: the bar's frame with grey tabs. */
+export function PortalTabBarSkeleton() {
+  return (
+    <div role="status" aria-label="Loading menu" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <div className="grid min-h-[4.25rem] grid-cols-5 items-center gap-3 px-4">
+        {Array.from({ length: 5 }, (_, index) => (
+          <span key={index} aria-hidden="true" className="mx-auto h-9 w-full max-w-12 animate-pulse rounded-control bg-line" />
+        ))}
+      </div>
     </div>
   );
 }

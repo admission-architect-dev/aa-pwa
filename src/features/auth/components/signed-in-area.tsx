@@ -1,7 +1,7 @@
 import { type ReactNode, Suspense } from "react";
 
 import { AppShell } from "@/components/layout/app-shell";
-import { StudentShell } from "@/components/layout/student-shell";
+import { PortalSidebarSkeleton, PortalTabBarSkeleton, StudentShell } from "@/components/layout/student-shell";
 import type { NavItem } from "@/constants/navigation";
 import type { Role } from "@/lib/permissions/roles";
 
@@ -48,12 +48,12 @@ export function SignedInArea({ areaLabel, navItems, allow, shell = "app", childr
           </Suspense>
         }
         sidebarNav={
-          <Suspense fallback={null}>
+          <Suspense fallback={<PortalSidebarSkeleton />}>
             <PortalSidebar allow={allow} />
           </Suspense>
         }
         tabBar={
-          <Suspense fallback={null}>
+          <Suspense fallback={<PortalTabBarSkeleton />}>
             <PortalTabs allow={allow} signOut={<SignOutButton />} />
           </Suspense>
         }

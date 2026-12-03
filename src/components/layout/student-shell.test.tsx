@@ -10,7 +10,7 @@ import { PortalTabBar } from "@/components/navigation/portal-tab-bar";
 import { PARENT_TABS, PORTAL_MORE_NAV, PORTAL_NAV, PORTAL_PRIMARY_NAV, PORTAL_TABS, portalNavFor } from "@/constants/navigation";
 import { initialsOf, PortalAccountView, unreadLabel } from "@/features/auth/components/portal-account";
 
-import { PortalSidebarNav, StudentShell } from "./student-shell";
+import { PortalSidebarNav, PortalSidebarSkeleton, PortalTabBarSkeleton, StudentShell } from "./student-shell";
 
 const shellFor = (role: string) => {
   const nav = portalNavFor(role);
@@ -69,15 +69,34 @@ describe("role-aware portal menu (frontend only; pages keep their own checks)", 
     expect(portalNavFor("parent").phoneMore.some((item) => item.href === "/command-center")).toBe(false);
   });
 
-  it("a parent's phone tabs are Home, Forms, Docs and Payments", () => {
-    expect(portalNavFor("parent").tabs.map((tab) => tab.label)).toEqual(["Home", "Forms", "Docs", "Payments"]);
+  it("a parent's menu is only Home, Forms to sign, Payments, Notifications, Help, Profile and Settings (review 2026-12-04)", () => {
+    const parent = portalNavFor("parent");
+    const hrefs = new Set([...parent.primary, ...parent.more, ...parent.tabs, ...parent.phoneMore].map((item) => item.href));
+    expect([...hrefs].sort()).toEqual(["/dashboard", "/documents/forms", "/help", "/notifications", "/payments", "/profile", "/settings"].sort());
+    for (const hidden of ["/university-finder", "/documents\"", "/mock-tests", "/mentorship", "/internships", "/ai-assistant", "/career-test", "/test-prep", "/speaking", "/services"]) {
+      expect(parentHtml).not.toContain(`href="${hidden}`);
+    }
+  });
+
+  it("a parent's phone tabs are Home, Forms, Payments and Help", () => {
+    expect(portalNavFor("parent").tabs.map((tab) => tab.label)).toEqual(["Home", "Forms", "Payments", "Help"]);
     for (const tab of PARENT_TABS) expect(parentHtml).toContain(`>${tab.label}</a>`);
   });
 
-  it("on Forms, only the Forms tab is marked current, not Docs", () => {
-    const current = parentHtml.match(/<a [^>]*aria-current="page"[^>]*>(?:(?!<\/a>).)*<\/a>/g)?.filter((link) => /Forms|Docs/.test(link)) ?? [];
-    expect(current).toHaveLength(1);
-    expect(current[0]).toContain("Forms");
+  it("on Forms, the Forms tab is marked current", () => {
+    const current = parentHtml.match(/<a [^>]*aria-current="page"[^>]*>(?:(?!<\/a>).)*<\/a>/g)?.filter((link) => /Forms/.test(link)) ?? [];
+    expect(current.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("shows grey placeholder rows while the menu waits for the role", () => {
+    const skeletons = renderToStaticMarkup(
+      <>
+        <PortalSidebarSkeleton />
+        <PortalTabBarSkeleton />
+      </>,
+    );
+    expect(skeletons.match(/role="status" aria-label="Loading menu"/g)).toHaveLength(2);
+    expect(skeletons.match(/animate-pulse/g)!.length).toBeGreaterThanOrEqual(12);
   });
 });
 
