@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 
 import { EmptyState } from "@/components/feedback/empty-state";
+import { buttonClassName } from "@/components/ui/button";
 import { StatusPill, type StatusTone } from "@/components/ui/status-pill";
 import { DocumentModel } from "@/features/document-vault/server/document.model";
 import { formatMoney } from "@/features/payments/money";
@@ -20,7 +21,6 @@ import { listThread, minorMessages, openReports } from "../server/messages";
 import { browseProgrammes, emailMatchesWebsite, getPublicProgramme, hasSafeguarding, listManagedProgrammes, listPartners } from "../server/programmes";
 import {
   AddMemberForm,
-  ApplicantActions,
   ApplyForm,
   CheckInForm,
   CloseReportForm,
@@ -41,6 +41,7 @@ import {
   SafeguardingButton,
   SubmitWorkForm,
 } from "./internship-forms";
+import { ApplicantCard } from "./applicant-card";
 import { ProgrammeForm } from "./programme-form";
 
 const now = () => getServerDeps().clock.now();
@@ -51,6 +52,7 @@ const CARD = "rounded-card border border-line bg-surface p-4";
 /** Pill colours for the enrolled view; the status word is always shown with them. */
 const ENROLMENT_TONES: Partial<Record<string, StatusTone>> = { enrolled: "neutral", active: "success", completed: "success", incomplete: "danger", withdrawn: "neutral" };
 const SUBMISSION_TONES: Partial<Record<string, StatusTone>> = { submitted: "warning", accepted: "success", revision_requested: "danger", rejected: "danger" };
+const PROGRAMME_TONES: Partial<Record<string, StatusTone>> = { published: "success", in_progress: "success", completed: "success", cancelled: "danger" };
 
 async function ownFiles(userId: string, typeKey: string): Promise<{ id: string; label: string }[]> {
   const documents = await DocumentModel.find({ ownerId: userId, typeKey, latestVersion: op({ $gte: 1 }) }).sort({ slot: 1 }).lean();
@@ -457,63 +459,73 @@ export async function ManagedProgramme({ user, programmeId, basePath }: { user: 
   const manager = isManager(user);
   const editable = (manager ? ["draft", "in_review", "published"] : ["draft", "in_review"]).includes(programme.status);
   const live = interns.filter((intern) => ["enrolled", "active"].includes(intern.status));
+  const chips = [
+    { href: "#applicants", label: `Applicants (${applicants.length})` },
+    { href: "#interns", label: `Interns (${interns.length})` },
+    ...(live.length > 0 ? [{ href: "#attendance", label: "Attendance" }] : []),
+    { href: "#thread-announce", label: "Announcements" },
+  ];
   return (
-    <div className="mt-6 flex flex-col gap-10">
-      <div className={CARD}>
-        <p className="text-sm text-ink-muted">
-          Status: <span className="font-semibold text-ink">{STATUS(programme.status)}</span> · {programme.seatsTaken}/{programme.seats} seats · starts {programme.startDate}
-        </p>
-        <div className="mt-3">
-          <ProgrammeStatusButtons programmeId={programme._id} status={programme.status} isManager={manager} />
+    <div className="flex flex-col gap-8">
+      <header className="flex flex-col gap-4">
+        <nav aria-label="Breadcrumb" className="text-sm">
+          <Link href={basePath} className="inline-flex min-h-11 items-center font-semibold text-link underline">
+            Programmes
+          </Link>
+          <span aria-hidden="true" className="mx-2 text-ink-muted">/</span>
+          <span className="text-ink-muted">{programme.title}</span>
+        </nav>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em] text-brand sm:text-[2.125rem]">{programme.title}</h1>
+            <p className="mt-2 text-sm text-ink-muted">
+              {FIELDS[programme.field as keyof typeof FIELDS] ?? programme.field} · {programme.durationWeeks} weeks · starts {programme.startDate} · {programme.seatsTaken} of {programme.seats} seats taken
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill tone={PROGRAMME_TONES[programme.status] ?? "neutral"}>{STATUS_WORD(programme.status)}</StatusPill>
+            {editable ? (
+              <a href="#edit" className={buttonClassName({ variant: "secondary" })}>
+                Edit programme
+              </a>
+            ) : null}
+          </div>
         </div>
-        <p className="mt-3">
-          <Link href={`${basePath}/${programme._id}/lab`} className="font-semibold text-brand-strong underline">
+        <div className={`${CARD} flex flex-col gap-3`}>
+          <ProgrammeStatusButtons programmeId={programme._id} status={programme.status} isManager={manager} />
+          <Link href={`${basePath}/${programme._id}/lab`} className="inline-flex min-h-11 items-center font-semibold text-link underline">
             Learning space and live sessions
           </Link>
-        </p>
-      </div>
+        </div>
+        <nav aria-label="On this page">
+          <ul className="flex flex-wrap gap-2">
+            {chips.map((chip) => (
+              <li key={chip.href}>
+                <a href={chip.href} className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 text-sm font-semibold text-brand no-underline hover:bg-canvas">
+                  {chip.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </header>
       <Section id="applicants" title={`Applicants (${applicants.length})`}>
         {applicants.length === 0 ? <p className="text-sm text-ink-muted">No applications yet.</p> : null}
         <ul className="flex flex-col gap-3">
           {applicants.map((applicant) => (
-            <li key={applicant.id} className={CARD}>
-              <p className="font-semibold">
-                {applicant.studentName} <span className="font-normal text-ink-muted">· {STATUS(applicant.status)}</span>
-                {applicant.under18 ? <span className="ml-2 rounded bg-warning/15 px-2 py-0.5 text-xs font-semibold text-ink">Under 18</span> : null}
-              </p>
-              {applicant.under18 ? (
-                <p className="text-sm text-ink-muted">
-                  Safeguarding: this applicant is under 18 (or their age isn&apos;t on file). Their personal email and phone stay private. Keep all contact in Admission Architect messages, where programme managers can see it, and never ask for or share personal numbers, emails or social media.
-                </p>
-              ) : applicant.email ? (
-                <p className="text-sm">
-                  {applicant.email}
-                  {applicant.phone ? ` · ${applicant.phone}` : ""}
-                </p>
-              ) : (
-                <p className="text-sm text-ink-muted">Contact details appear once you make an offer.</p>
-              )}
-              <p className="mt-2 whitespace-pre-line text-sm">{applicant.statement}</p>
-              {applicant.answers.map((answer, index) => (
-                <p key={index} className="mt-1 text-sm">
-                  <span className="font-semibold">{programme.screeningQuestions[index]}</span> {answer}
-                </p>
-              ))}
-              {applicant.cvDocumentId ? <p className="mt-1 text-sm text-ink-muted">CV attached in the student&apos;s vault.</p> : null}
-              <div className="mt-3">
-                <ApplicantActions applicationId={applicant.id} status={applicant.status} />
-              </div>
-            </li>
+            <ApplicantCard key={applicant.id} applicant={applicant} questions={programme.screeningQuestions} />
           ))}
         </ul>
       </Section>
       <Section id="interns" title={`Interns (${interns.length})`}>
+        {interns.length === 0 ? <p className="text-sm text-ink-muted">No interns yet.</p> : null}
         <ul className="flex flex-col gap-3">
           {interns.map((intern) => (
             <li key={intern.enrolmentId} className={CARD}>
-              <p className="font-semibold">
-                {intern.studentName} <span className="font-normal text-ink-muted">· {STATUS(intern.status)}</span>
-                {intern.progress.atRisk ? <span className="ml-2 text-sm text-danger">At risk</span> : null}
+              <p className="flex flex-wrap items-center gap-2 font-semibold">
+                {intern.studentName}
+                <StatusPill tone={ENROLMENT_TONES[intern.status] ?? "neutral"}>{STATUS_WORD(intern.status)}</StatusPill>
+                {intern.progress.atRisk ? <StatusPill tone="danger">At risk</StatusPill> : null}
               </p>
               <p className="text-sm">
                 Tasks {intern.progress.acceptedRequired}/{intern.progress.requiredTasks} · attendance {intern.progress.attendancePercent}% · on time {intern.progress.onTimePercent}% · {intern.progress.eligible ? "eligible" : "not eligible yet"} · {intern.hasEvaluation ? "evaluated" : "no evaluation yet"}
