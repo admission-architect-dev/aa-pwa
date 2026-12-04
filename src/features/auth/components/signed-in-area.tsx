@@ -6,7 +6,7 @@ import type { NavItem } from "@/constants/navigation";
 import type { Role } from "@/lib/permissions/roles";
 
 import { PortalAccount } from "./portal-account";
-import { PortalSidebar, PortalTabs } from "./portal-navigation";
+import { ForRole, PortalSidebar, PortalTabs } from "./portal-navigation";
 import { SessionGate } from "./session-gate";
 import { SessionRefresher } from "./session-refresher";
 import { SignOutButton } from "./sign-out-button";
@@ -31,8 +31,17 @@ function GateFallback() {
   );
 }
 
-/** A signed-in area: the shell renders at once; the page waits for the session check. */
+/**
+ * A signed-in area: the frame renders at once; the page waits for the session check. The area's
+ * label and menu wait for it too, so someone without access never sees a staff menu before
+ * "Page not found".
+ */
 export function SignedInArea({ areaLabel, navItems, allow, shell = "app", sidebarLabel, children }: SignedInAreaProps) {
+  const gate = (node: ReactNode) => (
+    <Suspense fallback={null}>
+      <ForRole allow={allow}>{node}</ForRole>
+    </Suspense>
+  );
   const gated = (
     <Suspense fallback={<GateFallback />}>
       <SessionGate allow={allow}>
@@ -45,6 +54,7 @@ export function SignedInArea({ areaLabel, navItems, allow, shell = "app", sideba
     return (
       <PortalShell
         areaLabel={sidebarLabel}
+        gate={gate}
         account={
           <Suspense fallback={<span aria-hidden="true" className="h-11 w-24" />}>
             <PortalAccount allow={allow} />
@@ -67,7 +77,7 @@ export function SignedInArea({ areaLabel, navItems, allow, shell = "app", sideba
     );
   }
   return (
-    <AppShell areaLabel={areaLabel} navItems={navItems} actions={<SignOutButton />}>
+    <AppShell areaLabel={areaLabel} navItems={navItems} actions={<SignOutButton />} gate={gate}>
       {gated}
     </AppShell>
   );

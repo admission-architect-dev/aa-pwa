@@ -15,6 +15,8 @@ const ACTIVE = "bg-white/12 text-white";
 type PortalShellProps = {
   /** Small label under the logo, e.g. "Mentor". Students have none. */
   areaLabel?: string;
+  /** Wraps the area label, e.g. to show it only once the role is confirmed (SignedInArea). */
+  gate?: (node: ReactNode) => ReactNode;
   /** Bell and initials; streamed in after the session check. */
   account: ReactNode;
   /** The sidebar's links for this role (PortalSidebarNav), streamed in after the session check. */
@@ -93,13 +95,13 @@ export function PortalSidebarNav({ nav, label = "Student portal" }: { nav: Porta
  * sheet. The menu for the signed-in role (portalNavFor) is passed in, so a parent never sees
  * Applications and a mentor never sees student pages.
  */
-export function PortalShell({ areaLabel, account, sidebarNav, tabBar, signOutDark, children }: PortalShellProps) {
+export function PortalShell({ areaLabel, gate = (node) => node, account, sidebarNav, tabBar, signOutDark, children }: PortalShellProps) {
   return (
     <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[17rem_1fr]">
       <aside className="hidden bg-brand text-on-brand lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto">
         <div className="px-5 pt-6 pb-4">
           <BrandMark tone="dark" />
-          {areaLabel ? <p className="mt-3 text-xs font-bold tracking-[0.1em] text-accent uppercase">{areaLabel}</p> : null}
+          {areaLabel ? gate(<p className="mt-3 text-xs font-bold tracking-[0.1em] text-accent uppercase">{areaLabel}</p>) : null}
         </div>
         <div className="flex flex-1 flex-col">{sidebarNav}</div>
         <div className="px-3 pb-5">{signOutDark}</div>

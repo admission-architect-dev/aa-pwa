@@ -10,6 +10,11 @@ import { PortalTabBar } from "@/components/navigation/portal-tab-bar";
 import { ADMIN_NAV, MENTOR_NAV, MENTOR_TABS, PARENT_TABS, PARTNER_NAV, PORTAL_MORE_NAV, PORTAL_NAV, PORTAL_PRIMARY_NAV, PORTAL_TABS, portalNavFor } from "@/constants/navigation";
 import { initialsOf, PortalAccountView, unreadLabel } from "@/features/auth/components/portal-account";
 
+import { ForRole } from "@/features/auth/components/portal-navigation";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import type { Role } from "@/lib/permissions/roles";
+
+import { AppShell } from "./app-shell";
 import { PortalSidebarNav, PortalSidebarSkeleton, PortalTabBarSkeleton, PortalShell } from "./portal-shell";
 
 const shellFor = (role: string) => {
@@ -222,5 +227,35 @@ describe("portal account", () => {
     expect(view).toContain('aria-label="Notifications, 120 unread"');
     expect(view).toContain(">99+</span>");
     expect(view).toContain("truncate");
+  });
+});
+
+describe("staff menus wait for the role check", () => {
+  const STAFF: ReadonlySet<Role> = new Set<Role>(["admin", "super_admin"]);
+  const signedInAs = (role: Role) => vi.mocked(getCurrentUser).mockResolvedValue({ id: "u1", role } as never);
+
+  it("ForRole shows its children only to an allowed role", async () => {
+    signedInAs("student");
+    expect(await ForRole({ allow: STAFF, children: "Admin menu" })).toBeNull();
+    signedInAs("admin");
+    expect(await ForRole({ allow: STAFF, children: "Admin menu" })).toBe("Admin menu");
+  });
+
+  it("the app shell and portal shell draw no area label or menu until the gate lets them", () => {
+    const hidden = () => null;
+    const app = renderToStaticMarkup(
+      <AppShell areaLabel="Content Studio" navItems={[{ href: "/studio", label: "Studio home" }]} gate={hidden}>
+        <p>page</p>
+      </AppShell>,
+    );
+    expect(app).not.toContain("Studio home");
+    expect(app).not.toContain("Content Studio");
+    expect(app).toContain("page");
+    const portal = renderToStaticMarkup(
+      <PortalShell areaLabel="Admin" gate={hidden} account={null} sidebarNav={null} tabBar={null} signOutDark={null}>
+        <p>page</p>
+      </PortalShell>,
+    );
+    expect(portal).not.toContain("Admin");
   });
 });
