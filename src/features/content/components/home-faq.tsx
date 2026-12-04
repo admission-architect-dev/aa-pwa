@@ -11,7 +11,7 @@ const QUESTIONS = [
   },
   {
     q: "How much do your services cost?",
-    a: "It depends on your destination and how many applications you need. After your free consultation we'll give you a clear price, with no obligation.",
+    a: "It depends on your destination and how many applications you need. After your consultation we'll give you a clear price, with no obligation.",
   },
   { q: "Which countries do you cover?", a: "The UK, USA, Canada, Australia and Europe, with a Global option for other destinations." },
   { q: "I'm under 18. Can I join?", a: "Yes. A parent or guardian approves your account before you can pay, upload documents or join internships." },

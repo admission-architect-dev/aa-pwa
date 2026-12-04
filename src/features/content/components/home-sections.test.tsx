@@ -72,9 +72,9 @@ describe("home page sections (A-Home)", () => {
     expect(html).toContain("Real admissions experience");
   });
 
-  it("says services are priced after the free consultation, with no invented prices", () => {
+  it("says services are priced after the consultation, with no invented prices", () => {
     const html = render(<HomeServices />);
-    expect(html.match(/Priced for you after your free consultation\./g)).toHaveLength(2);
+    expect(html.match(/Priced for you after your consultation\./g)).toHaveLength(2);
     expect(html).not.toMatch(/\[PRICE\]|PKR|Rs\.?\s?\d|\$\d|£\d/);
   });
 
@@ -98,6 +98,8 @@ describe("home page sections (A-Home)", () => {
     const html = render(<HomeFaq />);
     expect(html.match(/<details\b/g)).toHaveLength(6);
     expect(html).toContain("How much do your services cost?");
+    expect(html).toContain("After your consultation we&#x27;ll give you a clear price, with no obligation.");
+    expect(html).not.toContain("free consultation");
     expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(/\[[^\]]*\]/);
   });
 
