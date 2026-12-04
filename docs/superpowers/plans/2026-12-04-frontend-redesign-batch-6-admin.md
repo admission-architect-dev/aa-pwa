@@ -73,12 +73,14 @@ Pages: applications (detail, student), audit, bookings (list, detail), career te
 - The two-step login is checked only by using it (sign-in, then the authenticator step); its code is not changed.
 - No seed change is planned. If a page has no aa_dev data to show, I'll say so in the report instead of adding data.
 
-## Decisions for you (my default in brackets)
+## Decisions (approved 2026-12-04)
 
-1. **Sidebar labels:** keep today's admin labels inside the mockup's groups, rather than the mockup's "Guides & articles" and "Universities & fees". [Keep today's labels]
-2. **Dashboard search:** there is no search across people, orders and applications. The box searches users only and says "Search users". [Users only]
-3. **Recent activity:** show the five newest audit log entries with the action as the audit log writes it (for example `payment.paid`), rather than invented sentences. [Yes, as the audit log writes it]
-4. **Status words on Users:** "pending_verification" becomes "Email not verified", "pending_profile" "Profile not finished", and "pending_guardian_consent" "Waiting for parent" (mockup). [Yes]
+1. **Sidebar labels:** keep today's admin labels inside the mockup's groups. Approved.
+2. **Dashboard search:** users only, labelled "Search users". Approved.
+3. **Recent activity, changed by the reviewer:** show it in plain words. A frontend label map covers the audit actions the code writes today (for example `payment.paid` → "Payment received"); anything not in the map shows the raw code. No server changes. The map gets a test.
+4. **Status words on Users:** "Email not verified", "Profile not finished", "Waiting for parent". Approved.
+
+The left-out items are approved. After the batch, switch `itii.shah01@gmail.com` back to a student in aa_dev.
 
 ## Test account
 
