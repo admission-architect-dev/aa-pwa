@@ -76,13 +76,13 @@ function AboutVisionMission() {
       <div className={clsx(SECTION, "grid gap-10 py-16 md:grid-cols-2 md:py-20")}>
         <div className="flex flex-col gap-3.5">
           <h2 className="text-[0.8125rem] font-extrabold tracking-[0.14em] text-accent uppercase">Our vision</h2>
-          <p className="text-2xl leading-[1.3] font-extrabold text-white sm:text-[1.75rem]">A world where talent, not access, decides who gets to study abroad.</p>
+          <p className="text-2xl leading-[1.3] font-extrabold text-white sm:text-[1.75rem]">A world where no student&apos;s potential is lost to admissions guesswork.</p>
         </div>
         <div className="flex flex-col gap-3.5">
           <h2 className="text-[0.8125rem] font-extrabold tracking-[0.14em] text-accent uppercase">Our mission</h2>
           <p className="text-[1.0625rem] leading-[1.65] text-[#DCE6F0] sm:text-lg">
-            To give every student honest guidance, practical tools and real people beside them, from the first question to
-            the first day on campus, at a cost that doesn&apos;t decide their future for them.
+            To give students the clarity, intelligent tools, and dedicated mentorship they need early on to become the
+            standout candidates top universities look for without gatekeeping or prohibitive costs.
           </p>
         </div>
       </div>
@@ -199,14 +199,14 @@ function AboutCallToAction() {
           {TAGLINE}
         </h2>
         <p className="max-w-[560px] text-[1.0625rem] leading-relaxed text-on-brand-muted">
-          Start your plan for free, or talk to us about partnering, mentoring or joining the team.
+          Start now, or talk to us about partnering, mentoring or joining the team.
         </p>
         <div className="flex flex-wrap justify-center gap-3">
           <Link href={join.href} className={buttonClassName({ variant: "gold", size: "lg" })}>
             {joinLabel(join)}
           </Link>
           <Link href="/contact" className={buttonClassName({ variant: "outline-inverse", size: "lg" })}>
-            Contact us
+            Know more
           </Link>
         </div>
       </div>

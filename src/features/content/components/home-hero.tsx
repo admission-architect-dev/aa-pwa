@@ -7,9 +7,9 @@ import { getJoinLink } from "@/features/auth/server/join-link";
 
 import { BackgroundVideo } from "./background-video";
 
-/** Join button copy: the mockup's "Start your plan, free" while sign-up is open, the waitlist label otherwise. */
+/** Join button copy: "Start now" while sign-up is open, the waitlist label otherwise. */
 export function joinLabel(join: { label: string; signUpOpen: boolean }): string {
-  return join.signUpOpen ? "Start your plan, free" : join.label;
+  return join.signUpOpen ? "Start now" : join.label;
 }
 
 export function HomeHero() {

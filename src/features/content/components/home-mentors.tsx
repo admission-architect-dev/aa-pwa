@@ -39,13 +39,15 @@ export function HomeMentors() {
           </svg>
           <figure className="flex flex-col gap-6">
             <blockquote className="text-[1.375rem] leading-[1.45] font-bold text-white">
-              <p>[A real student or mentor quote goes here, shared with permission.]</p>
+              <p>Every student deserves to know exactly where they stand and what to do next. That&apos;s the promise behind everything we build.</p>
             </blockquote>
             <figcaption className="flex items-center gap-3">
-              <Image src="/images/aa-heroA.jpg" alt="" width={48} height={48} sizes="48px" className="size-12 rounded-full object-cover" />
+              <span className="inline-flex size-14 shrink-0 items-center justify-center rounded-full bg-white ring-2 ring-[#CFA96E]">
+                <Image src="/images/brand/logo-emblem.png" alt="" width={40} height={40} sizes="40px" className="size-10 object-contain" />
+              </span>
               <span>
-                <span className="block font-bold text-white">[Name]</span>
-                <span className="mt-0.5 block text-[0.8125rem] text-on-brand-muted">[Course, University, Country]</span>
+                <span className="block font-bold text-white">The Admission Architect team</span>
+                <span className="mt-0.5 block text-[0.8125rem] text-on-brand-muted">Building futures, together.</span>
               </span>
             </figcaption>
           </figure>

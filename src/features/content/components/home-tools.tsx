@@ -17,8 +17,8 @@ const TOOLS: readonly Tool[] = [
 
 /** Example rows in the finder card. Placeholders until real examples are approved. */
 const FINDER_EXAMPLES = [
-  { course: "[University] · MSc Data Science", fit: "Target", className: "text-accent" },
-  { course: "[University] · MSc Business Analytics", fit: "Safe", className: "text-[#9FD3B4]" },
+  { course: "UK · MSc Data Science", fit: "Target", className: "text-accent" },
+  { course: "Canada · MSc Business Analytics", fit: "Safe", className: "text-[#9FD3B4]" },
 ] as const;
 
 type HomeToolsProps = {
