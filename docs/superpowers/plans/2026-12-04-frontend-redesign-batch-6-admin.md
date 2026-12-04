@@ -23,8 +23,8 @@
 - Header: initials and name, no links (the notifications and profile pages are in the student area), as for mentors and partners.
 - The Content Studio (content editors) keeps its current shell; not in this batch.
 
-- [ ] Tests: every admin menu link appears exactly once across groups and Help; group headings render; tabs plus More cover every link.
-- [ ] Commit `Redesign: admin shell with grouped sidebar`.
+- [x] Tests: every admin menu link appears exactly once across groups and Help; group headings render; tabs plus More cover every link.
+- [x] Commit `Redesign: admin shell with grouped sidebar`.
 
 ## Task 2: Admin dashboard (Admin-Dashboard)
 
@@ -37,8 +37,8 @@
 - The Super Admin card (spending percentages and links) is kept with the same text, restyled as a card. Spending at 80% or more is marked in words as well as colour.
 - Left out (no data for it): "reply due in 2 h", refund request rows and the mockup's smaller tile set.
 
-- [ ] Tests: tiles show numbers and labels; a warning tile says "Needs action"; the attention list shows only those tiles; the empty line when there are none.
-- [ ] Commit `Redesign: admin dashboard`.
+- [x] Tests: tiles show numbers and labels; a warning tile says "Needs action"; the attention list shows only those tiles; the empty line when there are none.
+- [x] Commit `Redesign: admin dashboard`.
 
 ## Task 3: Users (Admin-Users)
 
@@ -52,8 +52,8 @@
 - Left out (the list doesn't have this data, and adding it would be a server change): the Two-step and Under 18 columns, and Previous/Next pages.
 - The user detail page (`/admin/users/[userId]`) gets the shared parts in Task 4. Its role, suspend and two-step reset controls are unchanged.
 
-- [ ] Tests: role and status words; the limit line at 100; the empty state ("No accounts match.").
-- [ ] Commit `Redesign: admin users`.
+- [x] Tests: role and status words; the limit line at 100; the empty state ("No accounts match.").
+- [x] Commit `Redesign: admin users`.
 
 ## Task 4: Every other admin page: shared parts and 390 px fixes
 
@@ -87,3 +87,15 @@ The left-out items are approved. After the batch, switch `itii.shah01@gmail.com`
 - `itii.shah01@gmail.com` is now **admin** in aa_dev (`pnpm make-admin itii.shah01@gmail.com --role admin`, done 2026-12-04; it was a student). It was signed out of 2 devices.
 - The next sign-in asks for the two-step set-up with an authenticator app, because admins need it. Have one ready (Google Authenticator, Microsoft Authenticator or similar).
 - While it's an admin, this account can't open the student pages. To switch it back after the batch: `pnpm make-admin itii.shah01@gmail.com --role student`.
+
+## Result (2026-12-04)
+
+Done on `feat/frontend-redesign-admin`: `7da44cc` shell, `71ea75f` dashboard, `e22a2cd` users, `4cb2ef6` people and services pages, `157abfa` content, money and system pages.
+
+- Shell: admin and super admin get the navy portal frame with the four groups (today's labels); phone tabs Dashboard, Users, Leads, Support, then More. The Content Studio keeps its old shell.
+- Dashboard: the ten existing tiles, "Needs action" in words, Needs attention from the same data, Recent activity in plain words from a frontend label map (`src/features/admin/components/audit-labels.ts`). A test fails if the code writes a fixed audit action the map doesn't cover; dynamic actions not in the map show their raw code. The Audit log page keeps its codes and shows the plain words under each.
+- Users: labelled filters, table from 640 px, cards on phones, roles and statuses in words.
+- Sweep at 390 px over every admin page with data in aa_dev: no sideways scroll; short standalone links fixed to 44 px (support and payments filters, internships links, universities list, back and edit links, report exports, user detail links). Support filters and ticket status and priority now read as words.
+- Left as is: inline links inside a sentence or a text row (the Question bank's "Content Studio" link, the staff-only fee "checked" date links in course cards, which are shared with student pages and only shown to staff).
+- Not browser-checked (no aa_dev records): order detail, service request detail, support question detail, client form detail, application detail, the live session page and the learning space. Their markup wasn't changed in this batch, apart from shared components already checked elsewhere.
+- Two-step login: not changed; used it to sign in.
