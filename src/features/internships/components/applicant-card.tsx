@@ -42,7 +42,7 @@ export function ApplicantCard({ applicant, questions }: { applicant: ApplicantVi
           </h3>
           <p className="text-sm text-ink-muted">Applied {appliedOn(applicant.createdAt)}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           {applicant.under18 ? <StatusPill tone="warning">Under 18</StatusPill> : null}
           <StatusPill tone={APPLICANT_TONES[applicant.status] ?? "neutral"}>{statusWord(applicant.status)}</StatusPill>
         </div>

@@ -179,6 +179,8 @@ describe("portal account", () => {
     expect(initialsOf("  zara  ")).toBe("Z");
     expect(initialsOf("Muhammad Ali Raza Siddiqui")).toBe("MS");
     expect(initialsOf("")).toBe("?");
+    expect(initialsOf("Test Applicant Minor (test)")).toBe("TT");
+    expect(initialsOf("Sara - Ahmed")).toBe("SA");
   });
 
   it("for mentors, shows initials and name with no student-area links", () => {
