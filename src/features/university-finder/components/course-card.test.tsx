@@ -27,13 +27,14 @@ describe("CourseCard", () => {
     const html = renderToStaticMarkup(<CourseCard course={course} fit="target" />);
     expect(html).not.toContain("/fees/msc-data");
     expect(html).not.toContain("2026-11-28");
+    expect(html).not.toContain("28 Nov 2026");
     expect(html).not.toMatch(/fee checked/i);
   });
 
   it("still shows the fee source to staff views that ask for it", () => {
     const html = renderToStaticMarkup(<CourseCard course={course} showFeeSource />);
     expect(html).toContain('href="https://www.test-university.ac.uk/fees/msc-data"');
-    expect(html).toContain("2026-11-28");
+    expect(html).toContain(">28 Nov 2026</a>");
   });
 
   it("writes the fit as a word and shows the yearly fee", () => {
@@ -45,5 +46,12 @@ describe("CourseCard", () => {
 
   it("flags a fee to re-check in words", () => {
     expect(renderToStaticMarkup(<CourseCard course={{ ...course, checkCurrentFee: true } as StudentCourse} />)).toContain("Check current fee");
+  });
+
+  it("shows a neutral 'Fit unknown' pill instead of guessing a fit, and dates as '1 Feb 2027'", () => {
+    const html = renderToStaticMarkup(<CourseCard course={{ ...course, deadline: "2027-02-01" } as StudentCourse} fit="unknown" />);
+    expect(html).toContain("Fit unknown");
+    expect(html).not.toMatch(/>(Target|Reach|Safe)</);
+    expect(html).toContain("1 Feb 2027");
   });
 });

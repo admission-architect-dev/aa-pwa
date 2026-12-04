@@ -3,13 +3,16 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { CounsellorDashboard, StudentDashboard } from "../server/dashboards";
 
-const fixtures = vi.hoisted(() => ({ student: null as unknown as StudentDashboard, counsellor: null as unknown as CounsellorDashboard }));
+const fixtures = vi.hoisted(() => ({ student: null as unknown as StudentDashboard, counsellor: null as unknown as CounsellorDashboard, statuses: [] as string[] }));
 
 vi.mock("../server/dashboards", () => ({
   studentDashboard: async () => fixtures.student,
   parentDashboard: async () => ({ children: [] }),
   counsellorDashboard: async () => fixtures.counsellor,
   adminDashboard: vi.fn(),
+}));
+vi.mock("@/features/applications/server/applications", () => ({
+  listApplications: async () => fixtures.statuses.map((status, index) => ({ id: `a${index}`, status })),
 }));
 vi.mock("@/features/help/components/help-views", () => ({ FirstVisitTour: () => null }));
 vi.mock("@/features/admin/server/reports", () => ({ listAudit: vi.fn() }));
@@ -20,8 +23,9 @@ import { AdminHomeView, AdminUserSearch, CounsellorHome, daysLeftLabel, daysUnti
 
 const user = { id: "u1", role: "student", status: "active", permissions: new Set(), sessionId: "s1" } as never;
 const EMPTY: StudentDashboard = { nextSteps: [], deadlines: [], documents: { approved: 0, required: 0 }, applications: { total: 0, submitted: 0, offers: 0 }, sessions: [], scores: [], internships: [] };
-const render = async (data: StudentDashboard) => {
+const render = async (data: StudentDashboard, statuses: string[] = []) => {
   fixtures.student = data;
+  fixtures.statuses = statuses;
   return renderToStaticMarkup(await StudentHome({ user }));
 };
 
@@ -54,8 +58,19 @@ describe("student dashboard", () => {
     for (const sample of ["[University", "[Mentor name]", "2 of 5 steps", "Statement review", "7.0"]) expect(html).not.toContain(sample);
   });
 
-  it("links the assistant box to the assistant page", async () => {
-    expect(await render(EMPTY)).toMatch(/<a [^>]*href="\/ai-assistant"/);
+  it("asks the assistant with a real box that opens /ai-assistant?q=", async () => {
+    const html = await render(EMPTY);
+    expect(html).toMatch(/<form [^>]*action="\/ai-assistant"/);
+    expect(html).toMatch(/<input [^>]*aria-labelledby="assistant"[^>]*name="q"/);
+    expect(html).toMatch(/<button type="submit"[^>]*>Ask<\/button>/);
+  });
+
+  it("counts applications the same way as the Applications page (offers aren't counted as submitted)", async () => {
+    const html = await render(EMPTY, ["planning", "submitted", "interview", "offer_conditional", "enrolled", "rejected"]);
+    const tile = (label: string) => new RegExp(`<dt[^>]*>${label}</dt><dd[^>]*>([0-9]+)</dd>`).exec(html)?.[1];
+    expect(tile("Tracked")).toBe("6");
+    expect(tile("Submitted")).toBe("2");
+    expect(tile("Offers")).toBe("2");
   });
 });
 

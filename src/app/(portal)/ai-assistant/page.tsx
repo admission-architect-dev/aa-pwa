@@ -12,12 +12,16 @@ export const metadata: Metadata = {
   description: "Ask questions about studying abroad and get answers from our guides, or a labelled general answer.",
 };
 
-async function Chat() {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+async function Chat({ searchParams }: { searchParams: SearchParams }) {
   await requireUser();
-  return <AssistantChat signedIn saveHistory retentionMonths={await getSetting("privacy.userChatMonths")} />;
+  // ?q= from the dashboard's "Ask the assistant" box: it only fills the question box.
+  const { q } = await searchParams;
+  return <AssistantChat signedIn saveHistory initialQuestion={typeof q === "string" ? q : null} retentionMonths={await getSetting("privacy.userChatMonths")} />;
 }
 
-export default function AiAssistantPage() {
+export default function AiAssistantPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <>
       <PageHeader title="AI assistant" description="Answers from our study-abroad guides where we have one, otherwise a general answer that says so." />
@@ -31,7 +35,7 @@ export default function AiAssistantPage() {
       </nav>
       <div className="mt-8">
         <Suspense fallback={<p className="text-ink-muted">Loading the assistant…</p>}>
-          <Chat />
+          <Chat searchParams={searchParams} />
         </Suspense>
       </div>
     </>

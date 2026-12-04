@@ -2,17 +2,20 @@ import type { ReactNode } from "react";
 
 import { StatusPill, type StatusTone } from "@/components/ui/status-pill";
 import { formatMoney } from "@/features/payments/money";
+import { formatDate } from "@/lib/time/format-date";
 
 import { COUNTRY_NAMES, FIT_LABELS, LEVEL_LABELS, MONTHS } from "../constants/university.constants";
 import type { Fit } from "../matching";
 import type { StudentCourse } from "../server/universities";
 
-/** The fit is always written ("Reach", "Target", "Safe"); colour only adds to it. */
+/** The fit is always written ("Reach", "Target", "Safe", "Fit unknown"); colour only adds to it. */
 const FIT_TONES: Record<Fit, StatusTone> = { reach: "warning", target: "neutral", safe: "success" };
+/** Shown when grades couldn't be compared, so the card never guesses "Target". */
+export const FIT_UNKNOWN = "unknown";
 
 type CourseCardProps = {
   course: StudentCourse;
-  fit?: Fit;
+  fit?: Fit | typeof FIT_UNKNOWN;
   reasons?: string[];
   /**
    * Staff views only (admin, studio, counsellor shortlist tools). Students never see where a fee
@@ -32,7 +35,7 @@ export function CourseCard({ course, fit, reasons, showFeeSource = false, childr
       <div className="flex min-w-0 flex-col gap-2">
         <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h3 className="text-lg font-extrabold text-brand">{course.courseName}</h3>
-          {fit ? <StatusPill tone={FIT_TONES[fit]}>{FIT_LABELS[fit]}</StatusPill> : null}
+          {fit === FIT_UNKNOWN ? <StatusPill tone="neutral">Fit unknown</StatusPill> : fit ? <StatusPill tone={FIT_TONES[fit]}>{FIT_LABELS[fit]}</StatusPill> : null}
         </header>
         <p className="text-sm text-ink-muted">
           {course.universityName} · {course.city ? `${course.city}, ` : ""}
@@ -69,7 +72,7 @@ export function CourseCard({ course, fit, reasons, showFeeSource = false, childr
           {course.deadline ? (
             <div>
               <dt className="inline text-ink-muted">Apply by: </dt>
-              <dd className="inline">{course.deadline}</dd>
+              <dd className="inline">{formatDate(course.deadline)}</dd>
             </div>
           ) : null}
           {showFeeSource ? (
@@ -77,7 +80,7 @@ export function CourseCard({ course, fit, reasons, showFeeSource = false, childr
               <dt className="inline text-ink-muted">Fee checked: </dt>
               <dd className="inline">
                 <a href={course.tuition.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">
-                  {course.tuition.verifiedOn}
+                  {formatDate(course.tuition.verifiedOn)}
                 </a>
               </dd>
             </div>

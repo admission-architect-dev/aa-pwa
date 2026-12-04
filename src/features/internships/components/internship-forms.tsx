@@ -197,7 +197,7 @@ export function SubmitWorkForm({ enrolmentId, taskKey, deliverable, fileOptions 
         </label>
       )}
       <div>
-        <Button type="submit" variant="secondary" disabled={pending}>
+        <Button type="submit" disabled={pending}>
           {pending ? "Sending…" : "Submit"}
         </Button>
       </div>
@@ -224,7 +224,7 @@ export function MessageForm({ programmeId, threadKey, label = "Message" }: { pro
         {errors.text ? <span className={ERROR_CLASS}>{errors.text}</span> : null}
       </label>
       <div>
-        <Button type="submit" variant="secondary" disabled={pending}>
+        <Button type="submit" disabled={pending}>
           Send
         </Button>
       </div>

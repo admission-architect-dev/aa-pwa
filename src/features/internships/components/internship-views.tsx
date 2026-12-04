@@ -10,6 +10,7 @@ import { formatMoney } from "@/features/payments/money";
 import type { SessionUser } from "@/lib/auth/session";
 import { op } from "@/lib/db/connect";
 import { getServerDeps } from "@/lib/server-deps";
+import { formatDate, formatDateTime } from "@/lib/time/format-date";
 
 import { FIELD_KEYS, FIELDS } from "../constants";
 import { isManager, orgOf } from "../server/access";
@@ -174,7 +175,7 @@ export async function StudentInternshipsHome({ user, filter }: { user: SessionUs
                 {programme.partnerName} · {programme.fieldLabel} · {programme.durationWeeks} weeks · {programme.weeklyHours} h/week
               </p>
               <p className="text-sm">
-                Starts {programme.startDate} · apply by {programme.deadline} · {programme.fee ? formatMoney(programme.fee.amountMinor, programme.fee.currency) : "Free"}
+                Starts {formatDate(programme.startDate)} · apply by {formatDate(programme.deadline)} · {programme.fee ? formatMoney(programme.fee.amountMinor, programme.fee.currency) : "Free"}
                 {programme.rating !== null ? ` · ★ ${programme.rating}` : ""}
               </p>
             </li>
@@ -197,7 +198,7 @@ export async function StudentProgramme({ user, programmeId }: { user: SessionUse
         </p>
         <p className="mt-2 whitespace-pre-line">{programme.description}</p>
         <dl className="mt-3 grid gap-1 text-sm sm:grid-cols-2">
-          <div>Dates: {programme.startDate} to {programme.endDate}</div>
+          <div>Dates: {formatDate(programme.startDate)} to {formatDate(programme.endDate)}</div>
           <div>Time: {programme.weeklyHours} hours a week for {programme.durationWeeks} weeks</div>
           <div>Seats left: {programme.seatsLeft}</div>
           <div>Fee: {programme.fee ? formatMoney(programme.fee.amountMinor, programme.fee.currency) : "Free"}</div>
@@ -222,7 +223,7 @@ export async function StudentProgramme({ user, programmeId }: { user: SessionUse
               <ul className="list-disc pl-5 text-sm text-ink-muted">
                 {milestone.tasks.map((task) => (
                   <li key={task.title}>
-                    {task.title} (due {task.dueDate})
+                    {task.title} (due {formatDate(task.dueDate)})
                   </li>
                 ))}
               </ul>
@@ -248,7 +249,7 @@ export async function StudentApplication({ user, applicationId }: { user: Sessio
       <p>Status: {STATUS(application.status)}</p>
       {offerOpen ? (
         <p>
-          You have an offer. Reply by {new Date(application.offerExpiresAt!).toUTCString()}.
+          You have an offer. Reply by {formatDateTime(application.offerExpiresAt)} (Pakistan time).
           {application.fee ? ` Accepting takes you to payment (${formatMoney(application.fee.amountMinor, application.fee.currency)}); your place is confirmed once it's paid.` : ""}
         </p>
       ) : null}
@@ -267,7 +268,7 @@ async function Thread({ user, programmeId, threadKey, canPost, title }: { user: 
         {messages.map((message) => (
           <li key={message.id} className={`rounded-lg p-3 text-sm ${message.mine ? "bg-brand-soft" : "bg-surface border border-line"}`}>
             <span className="block font-semibold">
-              {message.authorName} <span className="font-normal text-ink-muted">· {new Date(message.createdAt).toUTCString()}</span>
+              {message.authorName} <span className="font-normal text-ink-muted">· {formatDateTime(message.createdAt)}</span>
             </span>
             <span className="block whitespace-pre-line">{message.text}</span>
             {!message.mine ? <ReportMessageButton messageId={message.id} /> : null}
@@ -293,7 +294,7 @@ export async function StudentEnrolment({ user, enrolmentId }: { user: SessionUse
         </StatusPill>
         <p className="text-xl font-extrabold sm:text-2xl">{view.programme.title}</p>
         <p className="text-sm text-on-brand-muted">
-          {FIELDS[view.programme.field]} · {view.programme.startDate} to {view.endDate} · {view.programme.weeklyHours} hours a week
+          {FIELDS[view.programme.field]} · {formatDate(view.programme.startDate)} to {formatDate(view.endDate)} · {view.programme.weeklyHours} hours a week
         </p>
       </section>
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -316,7 +317,7 @@ export async function StudentEnrolment({ user, enrolmentId }: { user: SessionUse
         </p>
       ) : null}
       <p>
-        <Link href={`/internships/lab/${view.programme._id}`} className="inline-flex min-h-11 items-center font-bold text-link underline">
+        <Link href={`/internships/lab/${view.programme._id}`} className={buttonClassName({ variant: "secondary" })}>
           Learning space and live sessions
         </Link>
       </p>
@@ -325,7 +326,7 @@ export async function StudentEnrolment({ user, enrolmentId }: { user: SessionUse
           {view.tasks.map((task) => (
             <li key={task.key} className={CARD}>
               <p className="font-semibold">
-                {task.title} <span className="font-normal text-ink-muted">· {task.milestone} · due {task.dueDate}{task.required ? "" : " · optional"}</span>
+                {task.title} <span className="font-normal text-ink-muted">· {task.milestone} · due {formatDate(task.dueDate)}{task.required ? "" : " · optional"}</span>
               </p>
               {task.description ? <p className="mt-1 whitespace-pre-line text-sm">{task.description}</p> : null}
               {task.submission ? (
@@ -364,7 +365,7 @@ export async function StudentEnrolment({ user, enrolmentId }: { user: SessionUse
 const ORG_TONES: Partial<Record<string, StatusTone>> = { approved: "success", applied: "warning", under_review: "warning", rejected: "danger", suspended: "danger" };
 
 function dateOnly(value: Date): string {
-  return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Karachi" });
+  return formatDate(value);
 }
 
 export async function PartnerHome({ user }: { user: SessionUser }) {
@@ -520,7 +521,7 @@ export async function ManagedProgramme({ user, programmeId, basePath }: { user: 
           <div className="min-w-0">
             <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em] text-brand sm:text-[2.125rem]">{programme.title}</h1>
             <p className="mt-2 text-sm text-ink-muted">
-              {FIELDS[programme.field as keyof typeof FIELDS] ?? programme.field} · {programme.durationWeeks} weeks · starts {programme.startDate} · {programme.seatsTaken} of {programme.seats} seats taken
+              {FIELDS[programme.field as keyof typeof FIELDS] ?? programme.field} · {programme.durationWeeks} weeks · starts {formatDate(programme.startDate)} · {programme.seatsTaken} of {programme.seats} seats taken
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -534,7 +535,7 @@ export async function ManagedProgramme({ user, programmeId, basePath }: { user: 
         </div>
         <div className={`${CARD} flex flex-col gap-3`}>
           <ProgrammeStatusButtons programmeId={programme._id} status={programme.status} isManager={manager} />
-          <Link href={`${basePath}/${programme._id}/lab`} className="inline-flex min-h-11 items-center font-semibold text-link underline">
+          <Link href={`${basePath}/${programme._id}/lab`} className={`${buttonClassName({ variant: "secondary" })} self-start`}>
             Learning space and live sessions
           </Link>
         </div>
@@ -711,7 +712,7 @@ export async function AdminInternships({ user }: { user: SessionUser }) {
           {minors.map((message) => (
             <li key={message._id} className="rounded-lg border border-line bg-surface p-3">
               <span className="block text-ink-muted">
-                {message.authorName} ({message.authorRole}) · {message.programmeTitle} · {message.createdAt.toISOString().slice(0, 16).replace("T", " ")}
+                {message.authorName} ({message.authorRole}) · {message.programmeTitle} · {formatDateTime(message.createdAt)}
               </span>
               <span className="block whitespace-pre-line">{message.text}</span>
             </li>

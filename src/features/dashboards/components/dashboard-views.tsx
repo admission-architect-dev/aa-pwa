@@ -6,9 +6,12 @@ import { inputClassName } from "@/components/forms/field-styles";
 import { buttonClassName } from "@/components/ui/button";
 import { StatusPill } from "@/components/ui/status-pill";
 import { auditActionLabel, auditActorLabel } from "@/features/admin/components/audit-labels";
+import { summaryCounts } from "@/features/applications/constants";
+import { listApplications } from "@/features/applications/server/applications";
 import { listAudit } from "@/features/admin/server/reports";
 import { DEFAULT_DOCUMENT_TYPES } from "@/features/document-vault/catalogue";
 import { FirstVisitTour } from "@/features/help/components/help-views";
+import { MAX_MESSAGE_CHARS } from "@/features/knowledge-base/constants/assistant.constants";
 import { formatMoney } from "@/features/payments/money";
 import { SCORE_SOURCE_LABELS, type ScoreSource } from "@/features/profiles/constants/profile.constants";
 import { getOwnProfile } from "@/features/profiles/server/profile";
@@ -73,7 +76,9 @@ function DocumentsRing({ approved, required }: { approved: number; required: num
 }
 
 export async function StudentHome({ user }: { user: SessionUser }) {
-  const data = await studentDashboard(user, now());
+  const [data, applications] = await Promise.all([studentDashboard(user, now()), listApplications(user.id, now())]);
+  // Same counting as the Applications page, so the two always agree.
+  const counts = Object.fromEntries(summaryCounts(applications.map((application) => application.status)).map(({ label, value }) => [label, value]));
   const [nextSession, ...laterSessions] = data.sessions;
   return (
     <>
@@ -110,9 +115,9 @@ export async function StudentHome({ user }: { user: SessionUser }) {
           <DashCard id="applications" title="Applications" href="/command-center">
             <dl className="grid grid-cols-3 gap-2 text-center">
               {[
-                ["Tracked", data.applications.total],
-                ["Submitted", data.applications.submitted],
-                [data.applications.offers === 1 ? "Offer" : "Offers", data.applications.offers],
+                ["Tracked", applications.length],
+                ["Submitted", counts.Submitted ?? 0],
+                [counts.Offers === 1 ? "Offer" : "Offers", counts.Offers ?? 0],
               ].map(([label, value]) => (
                 <div key={label} className="rounded-[14px] bg-canvas px-2 py-3">
                   <dt className="text-xs font-bold text-ink-muted">{label}</dt>
@@ -120,7 +125,7 @@ export async function StudentHome({ user }: { user: SessionUser }) {
                 </div>
               ))}
             </dl>
-            {data.applications.total === 0 ? muted("No applications yet. Shortlist universities to start.") : null}
+            {applications.length === 0 ? muted("No applications yet. Shortlist universities to start.") : null}
           </DashCard>
 
           <DashCard id="documents" title="Documents" href="/documents" linkText="Open vault">
@@ -212,14 +217,8 @@ export async function StudentHome({ user }: { user: SessionUser }) {
           <h2 id="assistant" className={CARD_TITLE}>
             Ask the assistant
           </h2>
-          <p className="text-sm text-ink-muted">Questions about visas, costs, tests or applications</p>
-          <Link
-            href="/ai-assistant"
-            className="flex min-h-12 items-center justify-between gap-3 rounded-control border border-field-line bg-surface px-4 text-ink-muted no-underline hover:border-brand"
-          >
-            <span className="truncate">e.g. How much money do I need for a UK visa?</span>
-            <span className="shrink-0 rounded-[10px] bg-brand px-3 py-1.5 text-sm font-bold text-white">Ask</span>
-          </Link>
+          <p id="assistant-hint" className="text-sm text-ink-muted">Questions about visas, costs, tests or applications</p>
+          <AskAssistantForm />
         </section>
       </div>
     </>
@@ -480,6 +479,27 @@ type AdminHomeData = { tiles: readonly AdminTile[]; superAdmin: { spend: { label
 const activityTime = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Karachi" });
 
 /** "Search users" (Admin-Dashboard): the only search that exists; it opens the Users page. */
+/** Opens the assistant with the question already in its box (it isn't sent until the student presses Send). */
+export function AskAssistantForm() {
+  return (
+    <form action="/ai-assistant" className="flex flex-wrap items-stretch gap-2">
+      <input
+        name="q"
+        type="text"
+        required
+        maxLength={MAX_MESSAGE_CHARS}
+        aria-labelledby="assistant"
+        aria-describedby="assistant-hint"
+        placeholder="e.g. How much money do I need for a UK visa?"
+        className={`${inputClassName()} min-w-0 flex-1`}
+      />
+      <button type="submit" className={buttonClassName()}>
+        Ask
+      </button>
+    </form>
+  );
+}
+
 export function AdminUserSearch() {
   return (
     <form action="/admin/users" role="search" className="flex w-full flex-wrap items-end gap-2 sm:w-auto">

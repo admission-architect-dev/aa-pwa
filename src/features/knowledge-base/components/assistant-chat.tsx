@@ -24,9 +24,22 @@ const COUNTER_FROM = MAX_MESSAGE_CHARS - 200;
  */
 const SECURITY_CHECK_PROMPT = "Complete the security check, then press Send.";
 
-export function AssistantChat({ signedIn, topic, saveHistory = false, retentionMonths = 12 }: { signedIn: boolean; topic?: string | null; saveHistory?: boolean; retentionMonths?: number }) {
+/** `initialQuestion` fills the box (e.g. from the dashboard); it is never sent until the student presses Send. */
+export function AssistantChat({
+  signedIn,
+  topic,
+  initialQuestion,
+  saveHistory = false,
+  retentionMonths = 12,
+}: {
+  signedIn: boolean;
+  topic?: string | null;
+  initialQuestion?: string | null;
+  saveHistory?: boolean;
+  retentionMonths?: number;
+}) {
   const interactive = useSyncExternalStore(subscribeNever, () => true, () => false);
-  const [draft, setDraft] = useState(topic ? `Tell me about ${topic}` : "");
+  const [draft, setDraft] = useState(initialQuestion?.trim().slice(0, MAX_MESSAGE_CHARS) || (topic ? `Tell me about ${topic}` : ""));
   const [turns, setTurns] = useState<Turn[]>([]);
   const [asking, setAsking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

@@ -7,8 +7,9 @@ import { getSetting } from "@/features/settings/server/settings";
 import { COUNTRY_NAMES, MONTHS } from "@/features/university-finder/constants/university.constants";
 import type { SessionUser } from "@/lib/auth/session";
 import { getServerDeps } from "@/lib/server-deps";
+import { formatDate, formatDateTime } from "@/lib/time/format-date";
 
-import { type ApplicationStatus, ROUTE_LABELS, STATUS_LABELS } from "../constants";
+import { type ApplicationStatus, ROUTE_LABELS, STATUS_LABELS, summaryCounts } from "../constants";
 import { canManageApplications, getApplication, hasCalendarFeed, listApplications } from "../server/applications";
 import { ApplicationForm, ApproveItemButton, CalendarFeedControls, DeleteApplicationButton } from "./application-forms";
 
@@ -29,22 +30,14 @@ export const STATUS_TONES: Record<ApplicationStatus, StatusTone> = {
   enrolled: "success",
 };
 
-/** Mockup summary tiles: Planning, Documents pending, Submitted, Offers. */
-export function summaryCounts(statuses: readonly ApplicationStatus[]): { label: string; value: number }[] {
-  const count = (...wanted: ApplicationStatus[]) => statuses.filter((status) => wanted.includes(status)).length;
-  return [
-    { label: "Planning", value: count("planning", "ready") },
-    { label: "Documents pending", value: count("documents_pending") },
-    { label: "Submitted", value: count("submitted", "interview") },
-    { label: "Offers", value: count("offer_conditional", "offer_unconditional", "enrolled") },
-  ];
-}
+export { summaryCounts } from "../constants";
 
 function deadlineText(deadline: string | null, daysLeft: number | null, flagged: boolean): string {
   if (!deadline) return "No deadline set";
-  if (flagged) return `${deadline} (entered after it passed)`;
-  if (daysLeft !== null && daysLeft < 0) return `${deadline} (passed)`;
-  return daysLeft === null ? deadline : `${deadline} · ${daysLeft === 0 ? "today" : `${daysLeft} day${daysLeft === 1 ? "" : "s"} left`}`;
+  const day = formatDate(deadline);
+  if (flagged) return `${day} (entered after it passed)`;
+  if (daysLeft !== null && daysLeft < 0) return `${day} (passed)`;
+  return daysLeft === null ? day : `${day} · ${daysLeft === 0 ? "today" : `${daysLeft} day${daysLeft === 1 ? "" : "s"} left`}`;
 }
 
 const SECTION_TITLE = "text-lg font-extrabold text-brand";
@@ -175,7 +168,6 @@ export async function ApplicationDetailView({ user, applicationId, listPath, lis
   if (!detail) notFound();
   const { application, checklist, canApprove } = detail;
   const countries = await getSetting("uni.countries");
-  const timeFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" });
   return (
     <div className="mt-6 flex flex-col gap-6">
       <p>
@@ -230,7 +222,7 @@ export async function ApplicationDetailView({ user, applicationId, listPath, lis
               <span>
                 <span className="block font-bold text-ink">{entry.label}</span>
                 <span className="block text-sm text-ink-muted">
-                  {timeFormat.format(new Date(entry.at))} · {entry.byStudent ? "by the student" : "by a counsellor"}
+                  {formatDateTime(entry.at)} · {entry.byStudent ? "by the student" : "by a counsellor"}
                 </span>
               </span>
             </li>

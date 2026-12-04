@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/feedback/empty-state";
 import { getSetting } from "@/features/settings/server/settings";
 import type { SessionUser } from "@/lib/auth/session";
 import { getServerDeps } from "@/lib/server-deps";
+import { formatDate } from "@/lib/time/format-date";
 
 import { COUNTRY_NAMES } from "../constants/university.constants";
 import { canManageShortlist, getUniversityForStaff, listFavourites, listUniversitiesForStaff, staffShortlist, staleFeeReport } from "../server/universities";
@@ -134,7 +135,7 @@ export async function StaleFeeList({ basePath }: { basePath: string }) {
             {!row.active ? <span className="text-sm text-ink-muted"> (hidden)</span> : null}
           </span>
           <span className="text-sm text-ink-muted">
-            Checked {row.verifiedOn} ·{" "}
+            Checked {formatDate(row.verifiedOn)} ·{" "}
             <a href={row.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">
               source
             </a>
