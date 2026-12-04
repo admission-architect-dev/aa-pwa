@@ -582,7 +582,7 @@ export async function ManagedProgramme({ user, programmeId, basePath }: { user: 
                 <RateInternForm enrolmentId={intern.enrolmentId} />
               </div>
               <details className="mt-3">
-                <summary className="cursor-pointer text-sm font-semibold">Messages</summary>
+                <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-brand">Messages</summary>
                 <Thread user={user} programmeId={programme._id} threadKey={intern.enrolmentId} canPost title="Messages" />
               </details>
             </li>
@@ -656,12 +656,11 @@ export async function AdminInternships({ user }: { user: SessionUser }) {
   const [partners, reports, minors, certificates] = await Promise.all([listPartners(), openReports(), minorMessages(50), listCertificatesForManager()]);
   return (
     <div className="mt-6 flex flex-col gap-10">
-      <p>
-        <Link href="/admin/internships/programmes" className="font-semibold text-brand-strong underline">
+      <p className="flex flex-wrap gap-2">
+        <Link href="/admin/internships/programmes" className={buttonClassName({ variant: "secondary" })}>
           All programmes
         </Link>
-        {" · "}
-        <Link href="/admin/internships/reviews" className="font-semibold text-brand-strong underline">
+        <Link href="/admin/internships/reviews" className={buttonClassName({ variant: "secondary" })}>
           Work waiting for review
         </Link>
       </p>
@@ -672,11 +671,12 @@ export async function AdminInternships({ user }: { user: SessionUser }) {
             const matches = emailMatchesWebsite(partner.contactEmail, partner.website);
             return (
               <li key={partner._id} className={CARD}>
-                <p className="font-semibold">
-                  {partner.legalName} <span className="font-normal text-ink-muted">· {STATUS(partner.status)}</span>
+                <p className="flex flex-wrap items-center gap-2 font-bold text-brand">
+                  {partner.legalName}
+                  <StatusPill tone={ORG_TONES[partner.status] ?? "neutral"}>{STATUS_WORD(partner.status)}</StatusPill>
                 </p>
-                <p className="text-sm">
-                  <a href={partner.website} target="_blank" rel="noopener noreferrer" className="underline">
+                <p className="text-sm break-words">
+                  <a href={partner.website} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-semibold text-link underline">
                     {partner.website}
                   </a>{" "}
                   · {partner.contactName} &lt;{partner.contactEmail}&gt; · reg. {partner.registrationNumber} · {partner.country}
@@ -692,6 +692,7 @@ export async function AdminInternships({ user }: { user: SessionUser }) {
         </ul>
       </Section>
       <Section id="reports" title={`Reported messages (${reports.length})`}>
+        {reports.length === 0 ? <p className="text-sm text-ink-muted">None.</p> : null}
         <ul className="flex flex-col gap-3">
           {reports.map((report) => (
             <li key={report._id} className={CARD}>
@@ -718,11 +719,13 @@ export async function AdminInternships({ user }: { user: SessionUser }) {
         </ul>
       </Section>
       <Section id="certificates" title="Certificates">
+        {certificates.length === 0 ? <p className="text-sm text-ink-muted">None yet.</p> : null}
         <ul className="flex flex-col gap-3">
           {certificates.map((certificate) => (
             <li key={certificate._id} className={CARD}>
-              <p className="font-semibold">
-                {certificate.studentName} · {certificate.programmeTitle} <span className="font-normal text-ink-muted">· {certificate.status}</span>
+              <p className="flex flex-wrap items-center gap-2 font-semibold">
+                {certificate.studentName} · {certificate.programmeTitle}
+                <StatusPill tone={certificate.status === "valid" ? "success" : "danger"}>{STATUS_WORD(certificate.status)}</StatusPill>
               </p>
               {certificate.override ? <p className="text-sm text-danger">Issued with an override: {certificate.override.reason}</p> : null}
               {certificate.status === "valid" && user.permissions.has("certificate:revoke") ? (
