@@ -134,7 +134,14 @@ export const PARENT_TABS: readonly NavItem[] = [
   { href: "/help", label: "Help" },
 ];
 
-export type PortalNav = { primary: readonly NavItem[]; more: readonly NavItem[]; tabs: readonly NavItem[]; phoneMore: readonly NavItem[] };
+export type PortalNav = {
+  primary: readonly NavItem[];
+  /** Headed link groups under the primary list (admin sidebar). */
+  groups?: readonly NavGroup[];
+  more: readonly NavItem[];
+  tabs: readonly NavItem[];
+  phoneMore: readonly NavItem[];
+};
 
 /** A mentor's phone tabs (Mentor-Dashboard); Availability, Sessions and Help go in More. */
 export const MENTOR_TABS: readonly NavItem[] = [
@@ -151,6 +158,12 @@ export const MENTOR_TABS: readonly NavItem[] = [
  * pages (PARTNER_NAV, without Applicants, which opens the programmes list).
  */
 export function portalNavFor(role: string | null | undefined): PortalNav {
+  if (role === "admin" || role === "super_admin") {
+    const primary = ADMIN_NAV.filter((item) => item.href === "/admin/dashboard");
+    const more = ADMIN_NAV.filter((item) => item.href === "/admin/help");
+    const all = [...primary, ...ADMIN_NAV_GROUPS.flatMap((group) => group.items), ...more];
+    return { primary, groups: ADMIN_NAV_GROUPS, more, tabs: ADMIN_TABS, phoneMore: all.filter((item) => !ADMIN_TABS.some((tab) => tab.href === item.href)) };
+  }
   if (role === "mentor") {
     const primary = MENTOR_NAV.filter((item) => item.href !== "/mentor/help");
     const more = MENTOR_NAV.filter((item) => item.href === "/mentor/help");
@@ -189,6 +202,31 @@ export const ADMIN_NAV: readonly NavItem[] = [
   { href: "/admin/audit", label: "Audit log" },
   { href: "/admin/settings", label: "Settings" },
   { href: "/admin/help", label: "Help" },
+];
+
+const adminLink = (href: string): NavItem => {
+  const item = ADMIN_NAV.find((entry) => entry.href === href);
+  if (!item) throw new Error(`Not in ADMIN_NAV: ${href}`);
+  return item;
+};
+
+/**
+ * The admin sidebar's groups (Admin-Dashboard), with today's labels. Together with Dashboard and
+ * Help they cover every ADMIN_NAV link once. Menu only: every page keeps its own permission check.
+ */
+export const ADMIN_NAV_GROUPS: readonly NavGroup[] = [
+  { title: "People", items: ["/admin/users", "/admin/leads", "/admin/support"].map(adminLink) },
+  { title: "Services", items: ["/admin/bookings", "/admin/service-requests", "/admin/internships", "/admin/client-forms"].map(adminLink) },
+  { title: "Content", items: ["/admin/universities", "/admin/courses", "/admin/question-bank", "/admin/content", "/admin/knowledge-base"].map(adminLink) },
+  { title: "Money and system", items: ["/admin/payments", "/admin/reports", "/admin/spend", "/admin/audit", "/admin/settings"].map(adminLink) },
+];
+
+/** An admin's phone tabs; everything else is in More. */
+export const ADMIN_TABS: readonly NavItem[] = [
+  { href: "/admin/dashboard", label: "Dashboard" },
+  { href: "/admin/users", label: "Users" },
+  { href: "/admin/leads", label: "Leads" },
+  { href: "/admin/support", label: "Support" },
 ];
 
 export const MENTOR_NAV: readonly NavItem[] = [

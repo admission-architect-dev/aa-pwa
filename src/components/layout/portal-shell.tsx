@@ -9,6 +9,7 @@ import type { PortalNav } from "@/constants/navigation";
 const PRIMARY_LINK =
   "flex min-h-11 items-center gap-3 rounded-control px-3 text-[0.9375rem] font-semibold text-on-brand-muted no-underline hover:bg-white/8 hover:text-white";
 const MORE_LINK = "flex min-h-11 items-center rounded-control px-3 text-sm font-medium text-on-brand-muted no-underline hover:bg-white/8 hover:text-white";
+const GROUP_LINK = "flex min-h-11 items-center rounded-control px-3 text-[0.9375rem] font-semibold text-on-brand-muted no-underline hover:bg-white/8 hover:text-white";
 const ACTIVE = "bg-white/12 text-white";
 
 type PortalShellProps = {
@@ -45,6 +46,23 @@ export function PortalSidebarNav({ nav, label = "Student portal" }: { nav: Porta
           );
         })}
       </ul>
+      {nav.groups?.map((group) => {
+        const id = `nav-group-${group.title.toLowerCase().replace(/\W+/g, "-")}`;
+        return (
+          <div key={group.title} className="-mt-2">
+            <p id={id} className="px-3 pb-1 text-xs font-bold tracking-[0.1em] text-on-brand-muted uppercase">
+              {group.title}
+            </p>
+            <ul aria-labelledby={id} className="flex flex-col gap-0.5">
+              {group.items.map((item) => (
+                <li key={item.href}>
+                  <NavLink href={item.href} label={item.label} className={GROUP_LINK} activeClassName={ACTIVE} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
       <div>
         <p className="px-3 pb-1 text-xs font-bold tracking-[0.1em] text-on-brand-muted uppercase">More</p>
         <ul className="flex flex-col">

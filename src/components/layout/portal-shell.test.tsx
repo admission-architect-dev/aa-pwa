@@ -7,7 +7,7 @@ vi.mock("@/features/profiles/server/profile", () => ({ getOwnProfile: vi.fn() })
 vi.mock("@/lib/auth/current-user", () => ({ getCurrentUser: vi.fn() }));
 
 import { PortalTabBar } from "@/components/navigation/portal-tab-bar";
-import { MENTOR_NAV, MENTOR_TABS, PARENT_TABS, PARTNER_NAV, PORTAL_MORE_NAV, PORTAL_NAV, PORTAL_PRIMARY_NAV, PORTAL_TABS, portalNavFor } from "@/constants/navigation";
+import { ADMIN_NAV, MENTOR_NAV, MENTOR_TABS, PARENT_TABS, PARTNER_NAV, PORTAL_MORE_NAV, PORTAL_NAV, PORTAL_PRIMARY_NAV, PORTAL_TABS, portalNavFor } from "@/constants/navigation";
 import { initialsOf, PortalAccountView, unreadLabel } from "@/features/auth/components/portal-account";
 
 import { PortalSidebarNav, PortalSidebarSkeleton, PortalTabBarSkeleton, PortalShell } from "./portal-shell";
@@ -165,6 +165,34 @@ describe("partner menu (batch 5; frontend only, pages keep their own checks)", (
   it("sizes the tab bar to its tabs plus More", () => {
     expect(partnerHtml).toContain("grid-template-columns:repeat(4, minmax(0, 1fr))");
     expect(html).toContain("grid-template-columns:repeat(5, minmax(0, 1fr))");
+  });
+});
+
+describe("admin menu (batch 6; frontend only, pages keep their own checks)", () => {
+  const adminNav = portalNavFor("admin");
+  const adminHtml = renderToStaticMarkup(<PortalSidebarNav nav={adminNav} label="Admin" />);
+  const sidebarHrefs = [...adminNav.primary, ...(adminNav.groups ?? []).flatMap((group) => group.items), ...adminNav.more].map((item) => item.href);
+
+  it("puts every admin link in the sidebar exactly once", () => {
+    expect([...sidebarHrefs].sort()).toEqual(ADMIN_NAV.map((item) => item.href).sort());
+  });
+
+  it("shows the mockup's groups with today's labels, and Help under More", () => {
+    expect(adminNav.groups?.map((group) => group.title)).toEqual(["People", "Services", "Content", "Money and system"]);
+    for (const title of ["People", "Services", "Content", "Money and system"]) expect(adminHtml).toContain(`>${title}</p>`);
+    expect(adminHtml).toContain('aria-labelledby="nav-group-money-and-system"');
+    expect(adminNav.more.map((item) => item.label)).toEqual(["Help"]);
+    expect(adminHtml).toContain(">Fees to re-check<");
+  });
+
+  it("gives phones Dashboard, Users, Leads and Support, with every other link in More", () => {
+    expect(adminNav.tabs.map((tab) => tab.label)).toEqual(["Dashboard", "Users", "Leads", "Support"]);
+    const phone = [...adminNav.tabs, ...adminNav.phoneMore].map((item) => item.href).sort();
+    expect(phone).toEqual(ADMIN_NAV.map((item) => item.href).sort());
+  });
+
+  it("gives a super admin the same menu", () => {
+    expect(portalNavFor("super_admin")).toEqual(adminNav);
   });
 });
 
