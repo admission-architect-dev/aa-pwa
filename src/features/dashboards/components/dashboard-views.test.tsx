@@ -12,10 +12,11 @@ vi.mock("../server/dashboards", () => ({
   adminDashboard: vi.fn(),
 }));
 vi.mock("@/features/help/components/help-views", () => ({ FirstVisitTour: () => null }));
+vi.mock("@/features/admin/server/reports", () => ({ listAudit: vi.fn() }));
 vi.mock("@/lib/server-deps", () => ({ getServerDeps: () => ({ clock: { now: () => new Date("2026-12-02T04:00:00Z") } }) }));
 vi.mock("@/features/profiles/server/profile", () => ({ getOwnProfile: async () => ({ name: "Ayesha Khan" }) }));
 
-import { CounsellorHome, daysLeftLabel, daysUntil, DashboardGreeting, documentTitle, greetingFor, replyLabel, StudentHome } from "./dashboard-views";
+import { AdminHomeView, AdminUserSearch, CounsellorHome, daysLeftLabel, daysUntil, DashboardGreeting, documentTitle, greetingFor, replyLabel, StudentHome } from "./dashboard-views";
 
 const user = { id: "u1", role: "student", status: "active", permissions: new Set(), sessionId: "s1" } as never;
 const EMPTY: StudentDashboard = { nextSteps: [], deadlines: [], documents: { approved: 0, required: 0 }, applications: { total: 0, submitted: 0, offers: 0 }, sessions: [], scores: [], internships: [] };
@@ -130,5 +131,64 @@ describe("mentor dashboard (Mentor-Dashboard)", () => {
   it("never shows mockup sample values", async () => {
     const html = await renderMentor(NONE);
     for (const sample of ["[Student", "[Lead name]", "45 min", "Join", "Mark contacted", "Approve<", "shared today"]) expect(html).not.toContain(sample);
+  });
+});
+
+describe("admin dashboard (Admin-Dashboard)", () => {
+  const tiles = [
+    { label: "New enquiries", value: 3, href: "/admin/leads", warn: false },
+    { label: "Support questions open", value: 2, href: "/admin/support", warn: true },
+    { label: "Partners to verify", value: 0, href: "/admin/internships", warn: false },
+  ];
+  const activity = [
+    { id: "a1", at: "2026-12-04T12:20:00Z", actor: "admin 2f1c0b8e-1111", action: "payment.paid" },
+    { id: "a2", at: "2026-12-04T11:05:00Z", actor: "job auth.session-guard", action: "lab.something_new" },
+  ];
+
+  it("shows every tile with its number and link, and says Needs action in words", () => {
+    const html = renderToStaticMarkup(<AdminHomeView tiles={tiles} superAdmin={null} activity={[]} />);
+    for (const tile of tiles) expect(html).toContain(`href="${tile.href}"`);
+    expect(html).toContain(">New enquiries<");
+    expect(html.match(/Needs action/g)).toHaveLength(1);
+  });
+
+  it("lists only the tiles that need action under Needs attention", () => {
+    const html = renderToStaticMarkup(<AdminHomeView tiles={tiles} superAdmin={null} activity={[]} />);
+    const attention = html.slice(html.indexOf("Needs attention"));
+    expect(attention).toContain("2 waiting");
+    expect(attention).not.toContain("3 waiting");
+  });
+
+  it("says when nothing needs attention", () => {
+    const html = renderToStaticMarkup(<AdminHomeView tiles={tiles.map((tile) => ({ ...tile, warn: false }))} superAdmin={null} activity={[]} />);
+    expect(html).toContain("Nothing needs attention right now.");
+  });
+
+  it("shows recent activity in plain words, PKT times, no ids, raw code when unknown", () => {
+    const html = renderToStaticMarkup(<AdminHomeView tiles={tiles} superAdmin={null} activity={activity} />);
+    expect(html).toContain("An admin");
+    expect(html).toContain("Payment received");
+    expect(html).toContain("lab.something_new");
+    expect(html).toContain("17:20");
+    expect(html).not.toContain("2f1c0b8e");
+    expect(html).toContain('href="/admin/audit"');
+  });
+
+  it("hides recent activity for accounts without audit access", () => {
+    const html = renderToStaticMarkup(<AdminHomeView tiles={tiles} superAdmin={null} activity={null} />);
+    expect(html).not.toContain("Recent activity");
+  });
+
+  it("marks super admin spending at 80% or more in words", () => {
+    const html = renderToStaticMarkup(<AdminHomeView tiles={tiles} superAdmin={{ spend: [{ label: "Groq", percent: 85 }, { label: "Email", percent: 10 }] }} activity={null} />);
+    expect(html).toContain("Groq 85% (80% or more)");
+    expect(html).toContain("Email 10%<");
+  });
+
+  it("searches users from the dashboard", () => {
+    const html = renderToStaticMarkup(<AdminUserSearch />);
+    expect(html).toContain('action="/admin/users"');
+    expect(html).toContain('name="q"');
+    expect(html).toContain("Search users");
   });
 });
