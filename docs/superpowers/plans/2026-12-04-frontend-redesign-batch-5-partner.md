@@ -34,8 +34,8 @@
 
 **Files:** `src/constants/navigation.ts` (`portalNavFor("partner")`: primary = Dashboard, Programmes, Submissions; more = Help; tabs = Dashboard, Programmes, Submissions + More. Applicants redirects to Programmes today, so it stays out of the menu), `portal-nav-icons.tsx`, `src/app/(partner)/layout.tsx` (`shell="portal"`, `sidebarLabel="Partner"`), `portal-account.tsx` (partners: initials and name, no student-area links, as for mentors), tests.
 
-- [ ] Tests: partner menu has only partner pages; mentor, student and parent menus unchanged.
-- [ ] Commit `Redesign: partner area uses the portal shell`.
+- [x] Tests: partner menu has only partner pages; mentor, student and parent menus unchanged.
+- [x] Commit `Redesign: partner area uses the portal shell`.
 
 ### Task 2: Programme page (Partner-Programme)
 
@@ -46,8 +46,8 @@
 - Applicant cards: initials, name, "Under 18" pill, status pill, "Applied <date>", then either the safeguarding banner (under 18), the contact details (adult from offer) or "Contact details appear once you make an offer."; answers with their questions; existing actions (Shortlist, Interview, Offer, Reject, Withdraw offer) as buttons.
 - Interns, attendance, announcements, messages: same content in cards.
 
-- [ ] Tests: under-18 card shows the label and note and no email or phone even if the view had one; adult before offer shows the "appear once you make an offer" line; statuses in words.
-- [ ] Commit `Redesign: partner programme page`.
+- [x] Tests: under-18 card shows the label and note and no email or phone even if the view had one; adult before offer shows the "appear once you make an offer" line; statuses in words.
+- [x] Commit `Redesign: partner programme page`.
 
 ### Task 3: Work waiting for review, dashboard and programmes list
 
@@ -56,7 +56,7 @@
 - Review card as in the mockup: week and task, intern, on time or late, revisions used, "Open the submitted file", then Decision, Score /100, Feedback, "Save review" (the existing form and fields).
 - Dashboard and programmes list on the shared cards, empty states kept.
 
-- [ ] Commit `Redesign: partner review queue, dashboard and programmes`.
+- [x] Commit `Redesign: partner review queue, dashboard and programmes`.
 
 ### Task 4: Test data and checks
 
@@ -66,9 +66,9 @@
   - **Under-18 applicant:** a made-up student account aged 16 ("Test Applicant Minor (test)"), status "offered", so the check covers the case where an adult's contact details would show.
   - **Adult applicant:** a made-up student aged 20, status "submitted".
   - Made-up accounts have no password (nobody can sign in to them) and are marked so a re-run replaces them.
-- [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test`.
-- [ ] You sign in as the test partner in the preview pane; I check every partner page at 390 and 1440 px, and that the under-18 card shows no email or phone.
-- [ ] Commit; no push.
+- [x] `pnpm lint`, `pnpm typecheck`, `pnpm test`.
+- [x] You sign in as the test partner in the preview pane; I check every partner page at 390 and 1440 px, and that the under-18 card shows no email or phone.
+- [x] Commit; no push.
 
 ## Mockup parts with no data (left out unless you decide otherwise)
 
@@ -87,3 +87,12 @@
 Notes from the review:
 - The partner agreement and safeguarding code steps stay exactly as they are, shown in the new style, never bypassed in the UI. The seed marks the test organisation's agreement accepted (it is normally accepted when an organisation registers) and leaves the safeguarding code for the partner to accept in the app.
 - A test checks the under-18 card shows "Under 18" and no email or phone.
+
+## Result (2026-12-04)
+
+Done on `feat/frontend-redesign-partner`: `dfbea03` shell, `d9edd5b` programme page, `504d77c` review queue, dashboard and programmes, `98de79a` fixes from the 375/1440 px check.
+
+- Checked in the browser as the test partner at 375 and 1440 px: dashboard, programmes, programme page, submissions, applicants (redirects to programmes). No sideways scroll; every control at least 44 px.
+- Under-18 card on the real page: "Under 18" pill and safeguarding note, no email or phone (seeded phone +447700900123 not on the page). Also covered by `applicant-card.test.tsx`.
+- Seed: the test organisation's partner agreement is marked accepted; the safeguarding code is left for the partner to accept in the app. Made-up applicants have no password.
+- Not browser-checked: the admin views that share these components (`/admin/internships/programmes/[id]`, `/admin/internships/reviews`); same markup, different header link target.
