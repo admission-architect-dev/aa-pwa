@@ -12,7 +12,7 @@ import { prepareUpload } from "@/lib/files/prepare-upload";
 
 import { LANGUAGES } from "../constants/profile.constants";
 import { removePhoto, updatePersonalDetails } from "../server/actions";
-import { CountrySelect } from "./profile-pickers";
+import { CountrySelect } from "@/components/forms/pickers";
 
 type Props = {
   initial: { name: string; phone: string | null; countryCode: string | null; city: string | null; timeZone: string | null; language: string };

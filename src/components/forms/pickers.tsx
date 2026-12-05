@@ -7,7 +7,7 @@ import { buttonClassName } from "@/components/ui/button";
 import { countryCodeFor, countryNameOf, type CountryOption } from "@/lib/countries";
 
 /**
- * Pickers for the profile forms. Each keeps the form's original field: a hidden input with
+ * Pickers for forms (profile, mentor availability). Each keeps the form's original field: a hidden input with
  * the same name and the same value format the text boxes sent, so the server action and its
  * validation messages are unchanged.
  */
@@ -25,11 +25,29 @@ function Datalist({ id, options }: { id: string; options: readonly CountryOption
   );
 }
 
-/** Country of residence: type to search by name; sends the 2-letter code. */
-export function CountrySelect({ name, label, defaultCode, options, error }: { name: string; label: string; defaultCode: string | null; options: readonly CountryOption[]; error?: string }) {
+/**
+ * A searchable dropdown: type to filter the list by name; the hidden field sends the option's
+ * code. Text that matches nothing is sent as typed, so the server's message still applies.
+ */
+export function SearchSelect({
+  name,
+  label,
+  defaultCode,
+  options,
+  error,
+  placeholder,
+  autoComplete = "off",
+}: {
+  name: string;
+  label: string;
+  defaultCode: string | null;
+  options: readonly CountryOption[];
+  error?: string;
+  placeholder: string;
+  autoComplete?: string;
+}) {
   const listId = useId();
-  const [text, setText] = useState(defaultCode ? countryNameOf(defaultCode, options) : "");
-  // A name from the list becomes its code; anything else is sent as typed, so the server's message still applies.
+  const [text, setText] = useState(defaultCode ? (options.find((option) => option.code === defaultCode)?.name ?? defaultCode) : "");
   const value = countryCodeFor(text, options) ?? text.trim();
   return (
     <label className={LABEL_CLASS}>
@@ -39,8 +57,8 @@ export function CountrySelect({ name, label, defaultCode, options, error }: { na
         list={listId}
         value={text}
         onChange={(event) => setText(event.target.value)}
-        autoComplete="country-name"
-        placeholder="Start typing, e.g. Pakistan"
+        autoComplete={autoComplete}
+        placeholder={placeholder}
         aria-invalid={error ? true : undefined}
         className={inputClassName(Boolean(error))}
       />
@@ -49,6 +67,11 @@ export function CountrySelect({ name, label, defaultCode, options, error }: { na
       {error ? <span className={ERROR_CLASS}>{error}</span> : null}
     </label>
   );
+}
+
+/** Country of residence: type to search by name; sends the 2-letter code. */
+export function CountrySelect({ defaultCode, ...props }: { name: string; label: string; defaultCode: string | null; options: readonly CountryOption[]; error?: string }) {
+  return <SearchSelect {...props} defaultCode={defaultCode?.toUpperCase() ?? null} placeholder="Start typing, e.g. Pakistan" autoComplete="country-name" />;
 }
 
 type ChipsProps = {

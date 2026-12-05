@@ -57,7 +57,7 @@ export function DownloadButton({ versionId, label }: { versionId: string; label:
     <span className="inline-flex flex-col">
       <button
         type="button"
-        className="inline-flex min-h-11 items-center text-left font-medium text-link underline disabled:opacity-60"
+        className="inline-flex min-h-11 min-w-11 items-center text-left font-medium text-link underline disabled:opacity-60"
         disabled={pending}
         onClick={() =>
           startTransition(async () => {

@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import { countryOptions } from "@/lib/countries";
 
-import { CountryChips, CountrySelect, TextChips } from "./profile-pickers";
+import { timeZoneOptions } from "@/lib/time/time-zones";
+
+import { CountryChips, CountrySelect, SearchSelect, TextChips } from "./pickers";
 
 const options = countryOptions();
 const hidden = (html: string, name: string) => new RegExp(`<input type="hidden" name="${name}" value="([^"]*)"/>`).exec(html)?.[1];
@@ -46,5 +48,13 @@ describe("profile pickers keep the original fields", () => {
     expect(hidden(html, "majors")).toBe("Computer Science, Data Science");
     expect(html).toContain('aria-label="Remove Data Science"');
     expect(html).not.toMatch(/<input [^>]*disabled=""[^>]*placeholder/);
+  });
+
+  it("time zone: shows a label with the offset and still sends the IANA name", () => {
+    const zones = timeZoneOptions(new Date("2026-12-05T00:00:00Z"));
+    const html = renderToStaticMarkup(<SearchSelect name="timeZone" label="Your time zone" defaultCode="Asia/Karachi" options={zones} placeholder="Start typing" />);
+    expect(html).toMatch(/<input type="text"[^>]*value="Asia\/Karachi \(GMT\+5\)"/);
+    expect(hidden(html, "timeZone")).toBe("Asia/Karachi");
+    expect(html).toContain('<option value="Europe/London (GMT)">');
   });
 });

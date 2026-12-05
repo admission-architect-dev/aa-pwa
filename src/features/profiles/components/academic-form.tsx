@@ -23,7 +23,7 @@ import {
   TARGET_LEVELS,
 } from "../constants/profile.constants";
 import { addTestScore, deleteTestScore, updateAcademicProfile } from "../server/actions";
-import { CountryChips, TextChips } from "./profile-pickers";
+import { CountryChips, TextChips } from "@/components/forms/pickers";
 
 type Academic = {
   currentLevel: string | null;

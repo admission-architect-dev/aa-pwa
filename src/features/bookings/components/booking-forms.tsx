@@ -5,10 +5,16 @@ import { type FormEvent, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
 import { inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
+import { CountryChips, SearchSelect } from "@/components/forms/pickers";
 import { Button } from "@/components/ui/button";
 import { formValues } from "@/features/auth/components/field-errors";
+import type { CountryOption } from "@/lib/countries";
+import type { TimeZoneOption } from "@/lib/time/time-zones";
 
 import { WEEKDAY_LABELS } from "../constants/booking.constants";
+
+/** The server accepts up to 10 countries (mentors.ts). */
+const MAX_DESTINATIONS = 10;
 import { OVERLAP_MESSAGE, overlappingWeekdays, WEEK_ORDER } from "./weekly-hours";
 import {
   addTimeOff,
@@ -222,28 +228,21 @@ const CARD = "flex flex-col gap-4 rounded-[22px] border border-line bg-surface p
 const CARD_TITLE = "text-lg font-extrabold text-brand";
 
 /** "GB" → "United Kingdom"; unknown codes are shown as typed. */
-function countryName(code: string): string {
-  try {
-    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
-
 /** Mentor-Availability: "Profile students see" and "Weekly hours", saved together as before. */
-export function MentorProfileForm({ initial, timeZones }: { initial: { headline: string; bio: string; destinations: string[]; timeZone: string; weeklyRules: Rule[] }; timeZones: readonly string[] }) {
+export function MentorProfileForm({
+  initial,
+  timeZones,
+  countries,
+}: {
+  initial: { headline: string; bio: string; destinations: string[]; timeZone: string; weeklyRules: Rule[] };
+  timeZones: readonly TimeZoneOption[];
+  countries: readonly CountryOption[];
+}) {
   const { message, pending, run } = useRun();
   const [rules, setRules] = useState<Rule[]>(initial.weeklyRules);
-  const [destinations, setDestinations] = useState<string[]>(initial.destinations);
-  const [draft, setDraft] = useState("");
   const [triedWithOverlap, setTriedWithOverlap] = useState(false);
   const overlaps = overlappingWeekdays(rules);
   const update = (index: number, change: Partial<Rule>) => setRules((current) => current.map((rule, i) => (i === index ? { ...rule, ...change } : rule)));
-  const addCountries = () => {
-    const codes = draft.split(",").map((item) => item.trim().toUpperCase()).filter(Boolean);
-    if (codes.length > 0) setDestinations((current) => [...current, ...codes.filter((code) => !current.includes(code))]);
-    setDraft("");
-  };
   return (
     <form
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
@@ -276,48 +275,15 @@ export function MentorProfileForm({ initial, timeZones }: { initial: { headline:
         <h2 id="profile-heading" className={CARD_TITLE}>Profile students see</h2>
         <label className={LABEL_CLASS}>Headline<input name="headline" defaultValue={initial.headline} maxLength={120} className={inputClassName()} /></label>
         <label className={LABEL_CLASS}>About you<textarea name="bio" defaultValue={initial.bio} maxLength={3000} rows={4} className={`${inputClassName()} py-2`} /></label>
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 font-semibold">Countries you advise on</legend>
-          <input type="hidden" name="destinations" value={destinations.join(", ")} />
-          {destinations.length > 0 ? (
-            <ul className="flex flex-wrap gap-2">
-              {destinations.map((code) => (
-                <li key={code} className="inline-flex items-center gap-1 rounded-full bg-brand-soft pl-4 text-sm font-bold text-brand">
-                  {countryName(code)}
-                  <button
-                    type="button"
-                    onClick={() => setDestinations((current) => current.filter((item) => item !== code))}
-                    className="inline-flex size-11 items-center justify-center rounded-full hover:bg-white/60"
-                  >
-                    <span aria-hidden="true">×</span>
-                    <span className="sr-only">Remove {countryName(code)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-ink-muted">No countries yet.</p>
-          )}
-          <div className="flex flex-wrap items-end gap-2">
-            <label className={`${LABEL_CLASS} w-48`}>
-              Add a country (2-letter code)
-              <input
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    addCountries();
-                  }
-                }}
-                maxLength={40}
-                placeholder="GB"
-                className={inputClassName()}
-              />
-            </label>
-            <Button variant="secondary" onClick={addCountries}>+ Add</Button>
-          </div>
-        </fieldset>
+        <CountryChips
+          name="destinations"
+          label="Countries you advise on"
+          hint="Pick up to 10."
+          max={MAX_DESTINATIONS}
+          noun="country"
+          defaultCodes={initial.destinations}
+          options={countries}
+        />
       </section>
 
       <section aria-labelledby="hours-heading" className={CARD}>
@@ -326,11 +292,9 @@ export function MentorProfileForm({ initial, timeZones }: { initial: { headline:
             <h2 id="hours-heading" className={CARD_TITLE}>Weekly hours</h2>
             <p className="text-sm text-ink-muted">In your time zone, on the quarter hour. Students book inside these hours.</p>
           </div>
-          <label className={`${LABEL_CLASS} w-full sm:w-64`}>
-            Your time zone
-            <input name="timeZone" list="mentor-zones" defaultValue={initial.timeZone} className={inputClassName()} />
-            <datalist id="mentor-zones">{timeZones.map((zone) => <option key={zone} value={zone} />)}</datalist>
-          </label>
+          <div className="w-full sm:w-72">
+            <SearchSelect name="timeZone" label="Your time zone" defaultCode={initial.timeZone || "Asia/Karachi"} options={timeZones} placeholder="Start typing, e.g. Karachi" />
+          </div>
         </div>
         <ul className="flex flex-col gap-3">
           {WEEK_ORDER.map((weekday) => {
