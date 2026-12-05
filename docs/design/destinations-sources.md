@@ -22,7 +22,7 @@ Checked 6 December 2026. Re-check every 3 months and whenever a government annou
 - PGWP language CLB 7 for university grads; no field-of-study rule for degrees: https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada/work/after-graduation/eligibility.html
 - Off-campus work 24 hrs/week, unlimited in scheduled breaks: https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada/work/work-off-campus.html
 - Tuition averages CAD 41,746 UG / 24,028 grad (2025/26): https://www150.statcan.gc.ca/n1/daily-quotidien/250910/dq250910d-eng.htm
-- PAL/TAL "usually required", "provided by the DLI": IRCC provincial attestation letter page
+- PAL/TAL "usually required", "provided by the DLI": IRCC provincial attestation letter page: https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada/study-permit/get-documents/provincial-attestation-letter.html
 
 ## Australia
 - 485 length "Usually between 2 and 3 years" and age 35 or under: Home Affairs, 485 Post-Higher Education Work page: https://immi.homeaffairs.gov.au/visas/getting-a-visa/visa-listing/temporary-graduate-485/post-higher-education-work
@@ -34,6 +34,6 @@ Checked 6 December 2026. Re-check every 3 months and whenever a government annou
 - Germany blocked account €11,904 (2026), €992/month: https://www.make-it-in-germany.com/en/study-vocational-training/studying-in-germany/requirements and https://www.daad.de/en/studying-in-germany/living-in-germany/finances/
 - No tuition at most public universities; semester fee €70 to €430; Baden-Württemberg €1,500/semester; Bavaria may charge: DAAD finances page above
 - Work 140 full / 280 half days: https://www.make-it-in-germany.com/en/study-vocational-training/studying-in-germany/work
-- Job-search residence permit "up to 18 months" after graduating: Make it in Germany, Stay in Germany After Graduation page
+- Job-search residence permit "up to 18 months" after graduating: Make it in Germany, Stay in Germany After Graduation page: https://www.make-it-in-germany.com/en/staying-in-germany-after-studies
 - Ireland Stamp 1G: 12 months after level 8; 12 + 12 months after level 9+: https://www.irishimmigration.ie/third-level-graduate-programme/
 - Ireland work 20 hrs term / 40 hrs holidays: https://home-affairs.ec.europa.eu/policies/migration-and-asylum/eu-immigration-portal/student-ireland_en
