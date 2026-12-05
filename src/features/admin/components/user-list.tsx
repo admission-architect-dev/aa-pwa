@@ -36,6 +36,19 @@ const STATUS_TONES: Readonly<Record<AccountStatus, StatusTone>> = {
   deactivated: "neutral",
 };
 
+/** "Student · Active": the role in words and the status pill, as in the users list. */
+export function RoleAndStatus({ role, status }: { role: string; status: string }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      {ROLE_WORDS[role as Role] ?? role}
+      <span aria-hidden="true" className="text-ink-muted">
+        ·
+      </span>
+      <StatusPill tone={STATUS_TONES[status as AccountStatus] ?? "neutral"}>{ACCOUNT_STATUS_WORDS[status as AccountStatus] ?? status}</StatusPill>
+    </span>
+  );
+}
+
 /** The most rows the users search returns (searchUsers limit). */
 export const USER_LIST_LIMIT = 100;
 

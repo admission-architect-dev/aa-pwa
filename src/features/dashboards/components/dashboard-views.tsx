@@ -514,9 +514,27 @@ export function AdminUserSearch() {
   );
 }
 
+/** Tiles that count work someone has to do (not "Sessions today" or "Payments today"). */
+export const WORK_WAITING_TILES: ReadonlySet<string> = new Set([
+  "New enquiries",
+  "Enquiries past 24 hours",
+  "New service requests",
+  "Documents to review",
+  "Support questions open",
+  "Partners to verify",
+  "Programmes to review",
+  "Questions to review",
+]);
+
+/** "Needs attention": every tile with work waiting, the overdue ones (warn) first. */
+export function needsAttention(tiles: readonly AdminTile[]): AdminTile[] {
+  const waiting = tiles.filter((tile) => tile.warn || (WORK_WAITING_TILES.has(tile.label) && tile.value > 0));
+  return [...waiting.filter((tile) => tile.warn), ...waiting.filter((tile) => !tile.warn)];
+}
+
 /** The admin dashboard's content (Admin-Dashboard), from data already loaded. */
 export function AdminHomeView({ tiles, superAdmin, activity }: AdminHomeData) {
-  const attention = tiles.filter((tile) => tile.warn);
+  const attention = needsAttention(tiles);
   return (
     <div className="mt-6 flex flex-col gap-6">
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">

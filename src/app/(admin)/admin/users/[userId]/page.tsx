@@ -5,8 +5,10 @@ import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { UserActions } from "@/features/admin/components/user-actions";
+import { RoleAndStatus } from "@/features/admin/components/user-list";
 import { getUserForAdmin } from "@/features/admin/server/admin-users";
 import { requirePermission } from "@/lib/auth/require";
+import { countryNameOf, countryOptions } from "@/lib/countries";
 
 export const metadata: Metadata = { title: "User" };
 
@@ -20,12 +22,20 @@ async function User({ params }: { params: Promise<{ userId: string }> }) {
   if (!user) notFound();
   return (
     <>
-      <PageHeader title={user.name} description={`${user.email} · ${user.role.replace("_", " ")} · ${user.status.replace(/_/g, " ")}`} />
+      <p className="mb-2">
+        <Link href="/admin/users" className="inline-flex min-h-11 items-center gap-1 font-semibold text-link underline">
+          <span aria-hidden="true">←</span> Back to users
+        </Link>
+      </p>
+      <PageHeader title={user.name} description={user.email} />
+      <p className="mt-2 font-semibold text-ink">
+        <RoleAndStatus role={user.role} status={user.status} />
+      </p>
       <dl className="mt-6 grid max-w-2xl gap-x-6 gap-y-1 sm:grid-cols-[14rem_1fr]">
         <dt className="text-ink-muted">Joined</dt>
         <dd>{dateFormat.format(new Date(user.createdAt))}</dd>
         <dt className="text-ink-muted">Country</dt>
-        <dd>{user.countryCode ?? "–"}</dd>
+        <dd>{user.countryCode ? countryNameOf(user.countryCode, countryOptions()) : "–"}</dd>
         <dt className="text-ink-muted">Phone</dt>
         <dd>{user.phone ?? "–"}</dd>
         <dt className="text-ink-muted">Two-step sign-in</dt>
@@ -79,12 +89,9 @@ async function User({ params }: { params: Promise<{ userId: string }> }) {
           <h2 id="actions" className="mb-3 text-lg font-semibold">
             Account actions
           </h2>
-          <UserActions userId={user.id} status={user.status} role={user.role} canAssignRoles={viewer.permissions.has("role:assign")} pendingDeletion={Boolean(user.deletion)} />
+          <UserActions userId={user.id} name={user.name} status={user.status} role={user.role} canAssignRoles={viewer.permissions.has("role:assign")} pendingDeletion={Boolean(user.deletion)} />
         </section>
       ) : null}
-      <p className="mt-8">
-        <Link href="/admin/users" className="inline-flex min-h-11 items-center font-semibold text-link underline">Back to users</Link>
-      </p>
     </>
   );
 }

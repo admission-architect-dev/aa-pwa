@@ -1,3 +1,6 @@
+import type { Permission } from "@/lib/permissions/permissions";
+import { isRole, permissionsFor } from "@/lib/permissions/roles";
+
 export type NavItem = {
   href: string;
   label: string;
@@ -152,6 +155,22 @@ export const MENTOR_TABS: readonly NavItem[] = [
 ];
 
 /**
+ * Admin pages that need more than an Admin has (the page answers 404 otherwise), so the menu
+ * leaves them out for roles without the permission. Menu only: each page still checks.
+ */
+export const ADMIN_PAGE_PERMISSIONS: Readonly<Record<string, Permission>> = {
+  "/admin/spend": "settings:manage",
+};
+
+function canOpenAdminPage(role: string): (item: NavItem) => boolean {
+  const permissions = isRole(role) ? permissionsFor(role) : new Set<Permission>();
+  return (item) => {
+    const needed = ADMIN_PAGE_PERMISSIONS[item.href];
+    return !needed || permissions.has(needed);
+  };
+}
+
+/**
  * The portal menu for a role (frontend only: every page keeps its own access check).
  * Students get the full menu; parents only Home, Forms to sign, Payments, Notifications, Help,
  * Profile and Settings; mentors only the mentor pages (MENTOR_NAV); partners only the partner
@@ -159,10 +178,12 @@ export const MENTOR_TABS: readonly NavItem[] = [
  */
 export function portalNavFor(role: string | null | undefined): PortalNav {
   if (role === "admin" || role === "super_admin") {
+    const can = canOpenAdminPage(role);
     const primary = ADMIN_NAV.filter((item) => item.href === "/admin/dashboard");
     const more = ADMIN_NAV.filter((item) => item.href === "/admin/help");
-    const all = [...primary, ...ADMIN_NAV_GROUPS.flatMap((group) => group.items), ...more];
-    return { primary, groups: ADMIN_NAV_GROUPS, more, tabs: ADMIN_TABS, phoneMore: all.filter((item) => !ADMIN_TABS.some((tab) => tab.href === item.href)) };
+    const groups = ADMIN_NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter(can) })).filter((group) => group.items.length > 0);
+    const all = [...primary, ...groups.flatMap((group) => group.items), ...more];
+    return { primary, groups, more, tabs: ADMIN_TABS, phoneMore: all.filter((item) => !ADMIN_TABS.some((tab) => tab.href === item.href)) };
   }
   if (role === "mentor") {
     const primary = MENTOR_NAV.filter((item) => item.href !== "/mentor/help");

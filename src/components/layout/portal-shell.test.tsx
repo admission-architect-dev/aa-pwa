@@ -178,8 +178,11 @@ describe("admin menu (batch 6; frontend only, pages keep their own checks)", () 
   const adminHtml = renderToStaticMarkup(<PortalSidebarNav nav={adminNav} label="Admin" />);
   const sidebarHrefs = [...adminNav.primary, ...(adminNav.groups ?? []).flatMap((group) => group.items), ...adminNav.more].map((item) => item.href);
 
-  it("puts every admin link in the sidebar exactly once", () => {
-    expect([...sidebarHrefs].sort()).toEqual(ADMIN_NAV.map((item) => item.href).sort());
+  // Spending needs settings:manage, so a normal admin doesn't see it (it would 404).
+  const adminCanOpen = ADMIN_NAV.filter((item) => item.href !== "/admin/spend").map((item) => item.href).sort();
+
+  it("puts every admin link the admin can open in the sidebar exactly once", () => {
+    expect([...sidebarHrefs].sort()).toEqual(adminCanOpen);
   });
 
   it("shows the mockup's groups with today's labels, and Help under More", () => {
@@ -193,11 +196,15 @@ describe("admin menu (batch 6; frontend only, pages keep their own checks)", () 
   it("gives phones Dashboard, Users, Leads and Support, with every other link in More", () => {
     expect(adminNav.tabs.map((tab) => tab.label)).toEqual(["Dashboard", "Users", "Leads", "Support"]);
     const phone = [...adminNav.tabs, ...adminNav.phoneMore].map((item) => item.href).sort();
-    expect(phone).toEqual(ADMIN_NAV.map((item) => item.href).sort());
+    expect(phone).toEqual(adminCanOpen);
   });
 
-  it("gives a super admin the same menu", () => {
-    expect(portalNavFor("super_admin")).toEqual(adminNav);
+  it("gives a super admin every link, Spending included", () => {
+    const superNav = portalNavFor("super_admin");
+    const sidebar = [...superNav.primary, ...(superNav.groups ?? []).flatMap((group) => group.items), ...superNav.more].map((item) => item.href).sort();
+    const phone = [...superNav.tabs, ...superNav.phoneMore].map((item) => item.href).sort();
+    expect(sidebar).toEqual(ADMIN_NAV.map((item) => item.href).sort());
+    expect(phone).toEqual(ADMIN_NAV.map((item) => item.href).sort());
   });
 });
 

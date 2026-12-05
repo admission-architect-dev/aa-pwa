@@ -19,7 +19,7 @@ vi.mock("@/features/admin/server/reports", () => ({ listAudit: vi.fn() }));
 vi.mock("@/lib/server-deps", () => ({ getServerDeps: () => ({ clock: { now: () => new Date("2026-12-02T04:00:00Z") } }) }));
 vi.mock("@/features/profiles/server/profile", () => ({ getOwnProfile: async () => ({ name: "Ayesha Khan" }) }));
 
-import { AdminHomeView, AdminUserSearch, CounsellorHome, daysLeftLabel, daysUntil, DashboardGreeting, documentTitle, greetingFor, replyLabel, StudentHome } from "./dashboard-views";
+import { AdminHomeView, AdminUserSearch, CounsellorHome, daysLeftLabel, daysUntil, DashboardGreeting, documentTitle, greetingFor, needsAttention, replyLabel, StudentHome } from "./dashboard-views";
 
 const user = { id: "u1", role: "student", status: "active", permissions: new Set(), sessionId: "s1" } as never;
 const EMPTY: StudentDashboard = { nextSteps: [], deadlines: [], documents: { approved: 0, required: 0 }, applications: { total: 0, submitted: 0, offers: 0 }, sessions: [], scores: [], internships: [] };
@@ -167,15 +167,25 @@ describe("admin dashboard (Admin-Dashboard)", () => {
     expect(html.match(/Needs action/g)).toHaveLength(1);
   });
 
-  it("lists only the tiles that need action under Needs attention", () => {
+  it("lists every tile with work waiting under Needs attention, overdue first, not empty ones", () => {
     const html = renderToStaticMarkup(<AdminHomeView tiles={tiles} superAdmin={null} activity={[]} />);
     const attention = html.slice(html.indexOf("Needs attention"));
     expect(attention).toContain("2 waiting");
-    expect(attention).not.toContain("3 waiting");
+    expect(attention).toContain("3 waiting");
+    expect(attention.indexOf("2 waiting")).toBeLessThan(attention.indexOf("3 waiting"));
+    expect(attention).not.toContain("0 waiting");
+  });
+
+  it("needsAttention: documents, support, partners, programmes and questions with work waiting", () => {
+    const all = ["Documents to review", "Support questions open", "Partners to verify", "Programmes to review", "Questions to review", "New enquiries"].map((label) => ({ label, value: 1, href: "/admin", warn: false }));
+    expect(needsAttention(all).map((tile) => tile.label)).toEqual(all.map((tile) => tile.label));
+    expect(needsAttention(all.map((tile) => ({ ...tile, value: 0 })))).toEqual([]);
+    // A count that isn't work (e.g. users) never appears unless it's flagged.
+    expect(needsAttention([{ label: "Users", value: 40, href: "/admin/users", warn: false }])).toEqual([]);
   });
 
   it("says when nothing needs attention", () => {
-    const html = renderToStaticMarkup(<AdminHomeView tiles={tiles.map((tile) => ({ ...tile, warn: false }))} superAdmin={null} activity={[]} />);
+    const html = renderToStaticMarkup(<AdminHomeView tiles={tiles.map((tile) => ({ ...tile, value: 0, warn: false }))} superAdmin={null} activity={[]} />);
     expect(html).toContain("Nothing needs attention right now.");
   });
 
