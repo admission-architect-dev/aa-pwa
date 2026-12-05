@@ -28,7 +28,7 @@ describe("overlapping weekly hours (QA #17, form-side only)", () => {
   });
 });
 
-const zones = timeZoneOptions(new Date("2026-12-05T00:00:00Z"));
+const zones = timeZoneOptions(new Date("2026-12-05T00:00:00Z"), ["Asia/Karachi"]);
 const countries = countryOptions();
 const initial = { headline: "", bio: "", destinations: ["GB"], timeZone: "Asia/Karachi", weeklyRules: [] as { weekday: number; start: string; end: string }[] };
 

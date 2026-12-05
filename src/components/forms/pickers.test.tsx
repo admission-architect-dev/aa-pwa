@@ -51,7 +51,9 @@ describe("profile pickers keep the original fields", () => {
   });
 
   it("time zone: shows a label with the offset and still sends the IANA name", () => {
-    const zones = timeZoneOptions(new Date("2026-12-05T00:00:00Z"));
+    // Fixed date, and the zones passed in explicitly, so it doesn't depend on which zones the
+    // runtime lists (ICU differs between machines and CI).
+    const zones = timeZoneOptions(new Date("2026-12-05T00:00:00Z"), ["Asia/Karachi", "Europe/London"]);
     const html = renderToStaticMarkup(<SearchSelect name="timeZone" label="Your time zone" defaultCode="Asia/Karachi" options={zones} placeholder="Start typing" />);
     expect(html).toMatch(/<input type="text"[^>]*value="Asia\/Karachi \(GMT\+5\)"/);
     expect(hidden(html, "timeZone")).toBe("Asia/Karachi");
