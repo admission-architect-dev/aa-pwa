@@ -1,0 +1,13 @@
+{
+  "_note": "Starter IELTS Speaking Part 2 cue cards, written 2026-12-03 for QA bug #34 (Speaking practice had no Part 2 cards). Original wording in the usual Part 2 format: one task and three or four points to cover. A teacher should review them (risk register R96). Load them in Content Studio > Speaking prompts (part 2, origin in_house), then set each one live.",
+  "cards": [
+    { "topic": "A skill you learned", "question": "Describe a skill you learned that took a long time to master.", "points": ["what the skill is", "how you learned it", "what was difficult about it", "and explain how you feel about it now"] },
+    { "topic": "A helpful person", "question": "Describe a person who helped you make an important decision.", "points": ["who this person is", "what the decision was", "how they helped you", "and explain why their help mattered"] },
+    { "topic": "A place to study", "question": "Describe a place where you like to study or work.", "points": ["where it is", "what it looks like", "when you go there", "and explain why it helps you concentrate"] },
+    { "topic": "A memorable journey", "question": "Describe a journey that you remember well.", "points": ["where you went", "how you travelled", "who you were with", "and explain why you remember it"] },
+    { "topic": "A piece of technology", "question": "Describe a piece of technology you find useful.", "points": ["what it is", "when you started using it", "what you use it for", "and explain how your life would be different without it"] },
+    { "topic": "A goal for the future", "question": "Describe a goal you would like to achieve in the next five years.", "points": ["what the goal is", "why you chose it", "what you need to do to achieve it", "and explain how you will feel when you achieve it"] },
+    { "topic": "A book or film", "question": "Describe a book or film that changed the way you think about something.", "points": ["what it was", "when you read or watched it", "what it was about", "and explain how it changed your thinking"] },
+    { "topic": "A celebration", "question": "Describe a celebration or festival that is important in your country.", "points": ["what it is", "when it takes place", "what people do", "and explain why it is important to people"] }
+  ]
+}
