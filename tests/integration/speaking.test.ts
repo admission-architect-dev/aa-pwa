@@ -67,6 +67,13 @@ describe("SPEAK IELTS speaking", () => {
     await prompts();
   });
 
+  it("QA #5 / AUTH-08: a teen waiting for parent approval can't start or record Speaking practice", async () => {
+    await prompts();
+    const teen = await makeUser("student", { status: "pending_guardian_consent", dateOfBirth: "2011-03-03" });
+    expect(await runAs(startSpeakingDefinition, { mode: "part2" }, teen, deps)).toMatchObject({ ok: false, status: 403, code: "CONSENT_REQUIRED" });
+    expect(await runAs(uploadAnswerDefinition, { attemptId: crypto.randomUUID(), item: "p2q1", body: webm() }, teen, deps)).toMatchObject({ ok: false, status: 403, code: "CONSENT_REQUIRED" });
+  });
+
   it("scores a full test: four criteria, official rounding, transcript and replayable audio", async () => {
     const student = await makeUser("student");
     expect(await runAs(startSpeakingDefinition, { mode: "full" }, student, deps)).toMatchObject({ ok: false, status: 402 });

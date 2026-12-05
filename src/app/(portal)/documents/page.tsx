@@ -8,6 +8,7 @@ import { getChecklist } from "@/features/document-vault/server/documents";
 import { HelpTip } from "@/features/help/components/help-views";
 import { DEFAULT_TIPS } from "@/features/help/help-content";
 import { requireUser } from "@/lib/auth/require";
+import { uploadLimitText } from "@/lib/files/prepare-upload";
 
 export const metadata: Metadata = {
   title: "Documents",
@@ -52,7 +53,7 @@ async function Vault() {
                     {item.need === "required" ? <span className="ml-2 text-sm font-normal text-ink-muted">required</span> : null}
                     {item.sensitivity === "high" ? <span className="ml-2 text-sm font-normal text-ink-muted">· private</span> : null}
                   </p>
-                  <p className="text-sm text-ink-muted">{item.stage} · {item.allowed.join(", ")} up to {item.maxMb} MB</p>
+                  <p className="text-sm text-ink-muted">{item.stage} · {item.allowed.join(", ")} · {uploadLimitText(item.maxMb)}</p>
                 </div>
                 <ul className="mt-3 flex flex-col gap-3">
                   {item.slots.map((slot) => (

@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { GuardDefinition } from "@/lib/access/guard";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
+import { assertGuardianConsent } from "@/lib/auth/guardian-consent";
 import type { SessionUser } from "@/lib/auth/session";
 import { UserModel } from "@/lib/auth/user.model";
 import { AppError } from "@/lib/errors/app-error";
@@ -244,6 +245,8 @@ export const uploadPhotoDefinition = {
   handler: async (input, ctx) => {
     const user = ctx.user;
     if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+    // AUTH-08, QA #5: no uploads until a parent or guardian approves an under-18 account.
+    await assertGuardianConsent(user, ctx.deps);
     if (input.body.length > MAX_PHOTO_BYTES) throw new AppError("FILE_TOO_LARGE", "Photos can be up to 2 MB.");
     const type = detectImageType(input.body);
     if (!type) throw new AppError("VALIDATION_FAILED", "Use a JPEG, PNG or WebP image.", [{ field: "photo", code: "unsupported_type", message: "Use a JPEG, PNG or WebP image." }]);
