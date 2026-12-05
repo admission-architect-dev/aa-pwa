@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { isWaitingForParent } from "@/features/auth/components/needs-approval";
 import { AcademicForm, TestScores } from "@/features/profiles/components/academic-form";
 import { PersonalDetailsForm, PhotoUploader } from "@/features/profiles/components/personal-details-form";
 import { DataExportButton, DeleteAccountForm } from "@/features/profiles/components/privacy-panel";
@@ -55,7 +56,7 @@ async function ProfileContent() {
       )}
 
       <Section id="photo" title="Photo">
-        <PhotoUploader hasPhoto={profile.hasPhoto} />
+        <PhotoUploader hasPhoto={profile.hasPhoto} waitingForParent={isWaitingForParent(user.status)} />
       </Section>
       <Section id="personal" title="Personal details" description={`Signed in as ${profile.email}.`}>
         <PersonalDetailsForm

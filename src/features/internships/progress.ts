@@ -69,3 +69,10 @@ export function certificateBlockedReason(input: { eligible: boolean; hasEvaluati
   if (input.today <= input.endDate) return `Available from the day after the programme ends (${input.endDateLabel}).`;
   return null;
 }
+
+/** A plan week's heading: "Week 2: Research", or just "Week 1" when the title only repeats the week number. */
+export function weekHeading(week: number, title: string): string {
+  const trimmed = title.trim();
+  if (!trimmed || trimmed.toLowerCase().replace(/\s+/g, " ") === `week ${week}`) return `Week ${week}`;
+  return `Week ${week}: ${trimmed}`;
+}

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusPill } from "@/components/ui/status-pill";
+import { isWaitingForParent } from "@/features/auth/components/needs-approval";
 import { DeleteDocumentButton, DownloadButton, ShareToggle, UploadButton } from "@/features/document-vault/components/document-controls";
 import { slotStatus } from "@/features/document-vault/components/document-status";
 import { getChecklist } from "@/features/document-vault/server/documents";
@@ -21,6 +22,7 @@ const sectionId = (section: string) => `section-${section.toLowerCase().replace(
 
 async function Vault() {
   const user = await requireUser();
+  const waiting = isWaitingForParent(user.status);
   const { items, usedBytes, quotaBytes } = await getChecklist(user.id);
   const sections = [...new Set(items.map((item) => item.section))];
   const done = items.filter((item) => item.need === "required" && item.slots[0]?.versions.some((version) => version.scanStatus === "clean")).length;
@@ -115,7 +117,7 @@ async function Vault() {
                               <StatusPill tone={status.tone}>{status.label}</StatusPill>
                             </span>
                             <span className="flex flex-wrap items-center gap-4">
-                              <UploadButton typeKey={item.key} slot={slot.slot} label={slot.versions.length === 0 ? "Upload" : "Upload a new version"} maxMb={item.maxMb} />
+                              <UploadButton typeKey={item.key} slot={slot.slot} label={slot.versions.length === 0 ? "Upload" : "Upload a new version"} maxMb={item.maxMb} waitingForParent={waiting} />
                               {slot.documentId ? <ShareToggle documentId={slot.documentId} shared={slot.shared} /> : null}
                               {slot.documentId ? <DeleteDocumentButton documentId={slot.documentId} /> : null}
                             </span>

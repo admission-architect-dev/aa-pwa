@@ -7,6 +7,7 @@ import { FormAlert } from "@/components/feedback/form-alert";
 import { ERROR_CLASS, inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { fieldErrors, formValues } from "@/features/auth/components/field-errors";
+import { NeedsApprovalNote } from "@/features/auth/components/needs-approval";
 import type { CountryOption } from "@/lib/countries";
 import { prepareUpload } from "@/lib/files/prepare-upload";
 
@@ -98,7 +99,7 @@ export function PersonalDetailsForm({ initial, timeZones, countries }: Props) {
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 
 /** PROF-01 photo: uploaded as raw bytes; the server checks the type and strips metadata. */
-export function PhotoUploader({ hasPhoto }: { hasPhoto: boolean }) {
+export function PhotoUploader({ hasPhoto, waitingForParent = false }: { hasPhoto: boolean; waitingForParent?: boolean }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -160,11 +161,18 @@ export function PhotoUploader({ hasPhoto }: { hasPhoto: boolean }) {
         <div className="flex flex-wrap items-center gap-2">
           {/* The file input is hidden but still focusable; the label is the visible button. */}
           <label
-            aria-disabled={pending || undefined}
-            className={`${buttonClassName({ variant: "secondary" })} cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand ${pending ? "pointer-events-none opacity-60" : ""}`}
+            aria-disabled={pending || waitingForParent || undefined}
+            className={`${buttonClassName({ variant: "secondary" })} has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand ${waitingForParent ? "cursor-not-allowed opacity-60" : pending ? "pointer-events-none opacity-60" : "cursor-pointer"}`}
           >
             {pending ? "Uploading…" : hasPhoto ? "Change photo" : "Upload photo"}
-            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onChange} disabled={pending} className="sr-only" />
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={onChange}
+              disabled={pending || waitingForParent}
+              aria-describedby={waitingForParent ? "photo-approval" : undefined}
+              className="sr-only"
+            />
           </label>
           {hasPhoto ? (
           <Button
@@ -181,6 +189,7 @@ export function PhotoUploader({ hasPhoto }: { hasPhoto: boolean }) {
           </Button>
           ) : null}
         </div>
+        {waitingForParent ? <NeedsApprovalNote id="photo-approval" /> : null}
         <p className="text-sm text-ink-muted">JPEG, PNG or WebP, up to 2 MB (we shrink bigger photos for you). We remove location and camera details from the file.</p>
         {error ? <p role="alert" className={ERROR_CLASS}>{error}</p> : null}
       </div>

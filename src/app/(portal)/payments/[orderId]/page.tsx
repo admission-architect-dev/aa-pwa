@@ -5,6 +5,7 @@ import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { buttonClassName } from "@/components/ui/button";
+import { isWaitingForParent, NeedsApprovalNote } from "@/features/auth/components/needs-approval";
 import { formatDate, OrderStatusBadge } from "@/features/payments/components/order-labels";
 import { formatMoney } from "@/features/payments/money";
 import { getOwnOrder } from "@/features/payments/server/payment-queries";
@@ -41,9 +42,19 @@ async function OrderContent({ params }: { params: Promise<{ orderId: string }> }
         ) : null}
       </dl>
       {order.status === "pending" && order.isPayer && order.gateway ? (
-        <Link href={`/payments/${order.gateway}/${order.id}`} className={`${buttonClassName()} mt-6`}>
-          Continue to payment
-        </Link>
+        isWaitingForParent(user.status) ? (
+          // AUTH-08: shown disabled with the reason; the payment server refuses anyway.
+          <div className="mt-6 flex flex-col items-start gap-1">
+            <span role="link" aria-disabled="true" aria-describedby="pay-approval" className={`${buttonClassName()} cursor-not-allowed opacity-60`}>
+              Continue to payment
+            </span>
+            <NeedsApprovalNote id="pay-approval" />
+          </div>
+        ) : (
+          <Link href={`/payments/${order.gateway}/${order.id}`} className={`${buttonClassName()} mt-6`}>
+            Continue to payment
+          </Link>
+        )
       ) : null}
       {order.status === "failed" ? <p className="mt-6 text-danger">The payment didn&apos;t go through. You can try again from Payments.</p> : null}
       {order.invoices.length > 0 ? (

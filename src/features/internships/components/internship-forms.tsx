@@ -92,7 +92,7 @@ export function ApplyForm({ programmeId, questions, cvOptions }: { programmeId: 
       }}
     >
       <label className={LABEL_CLASS}>
-        Why do you want to join? (at least 50 characters)
+        Your statement (at least 50 characters)
         <textarea name="statement" rows={4} maxLength={3000} className={`${inputClassName(Boolean(errors.statement))} py-2`} />
         {errors.statement ? <span className={ERROR_CLASS}>{errors.statement}</span> : null}
       </label>

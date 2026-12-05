@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { buttonClassName } from "@/components/ui/button";
 import { StatusPill, type StatusTone } from "@/components/ui/status-pill";
+import { isWaitingForParent, NeedsApprovalNote } from "@/features/auth/components/needs-approval";
 import { DocumentModel } from "@/features/document-vault/server/document.model";
 import { formatMoney } from "@/features/payments/money";
 import type { SessionUser } from "@/lib/auth/session";
@@ -13,7 +14,7 @@ import { getServerDeps } from "@/lib/server-deps";
 import { formatDate, formatDateTime } from "@/lib/time/format-date";
 
 import { FIELD_KEYS, FIELDS } from "../constants";
-import { certificateBlockedReason } from "../progress";
+import { certificateBlockedReason, weekHeading } from "../progress";
 import { isManager, orgOf, programmeEndDate, todayIn } from "../server/access";
 import { listCertificatesForManager, listOwnCertificates } from "../server/certificates";
 import { listInterns, listOwnEnrolments, reviewQueue, studentEnrolment } from "../server/delivery";
@@ -230,9 +231,7 @@ export async function StudentProgramme({ user, programmeId }: { user: SessionUse
         <ol className="flex flex-col gap-2">
           {programme.milestones.map((milestone) => (
             <li key={`${milestone.week}-${milestone.title}`}>
-              <span className="font-semibold">
-                Week {milestone.week}: {milestone.title}
-              </span>
+              <span className="font-semibold">{weekHeading(milestone.week, milestone.title)}</span>
               <ul className="list-disc pl-5 text-sm text-ink-muted">
                 {milestone.tasks.map((task) => (
                   <li key={task.title}>
@@ -245,7 +244,16 @@ export async function StudentProgramme({ user, programmeId }: { user: SessionUse
         </ol>
       </Section>
       <Section id="apply" title="Apply">
-        {applied ? <p>You&apos;ve applied. Follow it under <Link href="/internships" className="underline">My applications</Link>.</p> : <ApplyForm programmeId={programme.id} questions={programme.screeningQuestions} cvOptions={cvs} />}
+        {applied ? (
+          <p>You&apos;ve applied. Follow it under <Link href="/internships" className="underline">My applications</Link>.</p>
+        ) : isWaitingForParent(user.status) ? (
+          <div className="flex flex-col gap-1">
+            <p>Once a parent or guardian approves your account, you can apply here.</p>
+            <NeedsApprovalNote id="apply-approval" />
+          </div>
+        ) : (
+          <ApplyForm programmeId={programme.id} questions={programme.screeningQuestions} cvOptions={cvs} />
+        )}
       </Section>
     </div>
   );

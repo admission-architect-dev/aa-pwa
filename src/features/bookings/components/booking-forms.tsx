@@ -62,8 +62,12 @@ const Alert = ({ message }: { message: { tone: "error" | "success"; text: string
 
 // ─── Students ──────────────────────────────────────────────────────────────
 
-/** Books one slot. With a package credit it confirms at once; otherwise it goes to payment. */
-export function BookSlotButton({ mentorId, sessionTypeId, startAt, label, hasCredit }: { mentorId: string; sessionTypeId: string; startAt: string; label: string; hasCredit: boolean }) {
+/**
+ * Books one slot. With a package credit it confirms at once; otherwise it goes to payment.
+ * `describedBy`: when the account is waiting for a parent (AUTH-08) the button is disabled and
+ * points at the page's "Needs a parent's approval first" note; the server refuses anyway.
+ */
+export function BookSlotButton({ mentorId, sessionTypeId, startAt, label, hasCredit, waitingForParent = false, describedBy }: { mentorId: string; sessionTypeId: string; startAt: string; label: string; hasCredit: boolean; waitingForParent?: boolean; describedBy?: string }) {
   const router = useRouter();
   const [key] = useState(() => crypto.randomUUID());
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +76,8 @@ export function BookSlotButton({ mentorId, sessionTypeId, startAt, label, hasCre
     <span className="inline-flex flex-col">
       <Button
         variant="secondary"
-        disabled={pending}
+        disabled={pending || waitingForParent}
+        aria-describedby={waitingForParent ? describedBy : undefined}
         onClick={() =>
           startTransition(async () => {
             const result = await bookSession({ mentorId, sessionTypeId, startAt, idempotencyKey: key, useCredit: hasCredit });
