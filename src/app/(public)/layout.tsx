@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { PublicFooter } from "@/components/layout/public-footer";
 import { PublicHeader } from "@/components/layout/public-header";
+import { ArchieLauncher } from "@/features/knowledge-base/components/archie-launcher";
 
 type PublicLayoutProps = {
   children: ReactNode;
@@ -15,6 +16,7 @@ export default function PublicLayout({ children }: PublicLayoutProps) {
         {children}
       </main>
       <PublicFooter />
+      <ArchieLauncher placement="public" />
     </>
   );
 }

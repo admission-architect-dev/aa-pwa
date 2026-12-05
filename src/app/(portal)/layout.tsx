@@ -3,6 +3,7 @@ import { type ReactNode, Suspense } from "react";
 import { PORTAL_NAV } from "@/constants/navigation";
 import { GuardianBanner } from "@/features/auth/components/guardian-banner";
 import { SignedInArea } from "@/features/auth/components/signed-in-area";
+import { ArchieLauncher } from "@/features/knowledge-base/components/archie-launcher";
 import type { Role } from "@/lib/permissions/roles";
 
 const ALLOWED: ReadonlySet<Role> = new Set<Role>(["student", "parent"]);
@@ -20,6 +21,8 @@ export default function PortalLayout({ children }: LayoutProps) {
         <GuardianBanner />
       </Suspense>
       {children}
+      {/* Inside the student/parent gate, so other roles never get it. */}
+      <ArchieLauncher placement="portal" />
     </SignedInArea>
   );
 }

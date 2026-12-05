@@ -217,7 +217,7 @@ export const NOTIFICATION_TYPES = {
     fields: ["ticketId", "hours"],
     render: (d) => ({
       title: "We've got your question",
-      body: `A counsellor will reply within ${d.hours} hours. You can follow it in the assistant.`,
+      body: `A counsellor will reply within ${d.hours} hours. You can follow it under Ask Archie.`,
       href: `/ai-assistant/tickets/${d.ticketId}`,
     }),
   }),

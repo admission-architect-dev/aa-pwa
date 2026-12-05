@@ -215,7 +215,7 @@ export async function StudentHome({ user }: { user: SessionUser }) {
 
         <section aria-labelledby="assistant" className={`${CARD} flex flex-col gap-3`}>
           <h2 id="assistant" className={CARD_TITLE}>
-            Ask the assistant
+            Ask Archie
           </h2>
           <p id="assistant-hint" className="text-sm text-ink-muted">Questions about visas, costs, tests or applications</p>
           <AskAssistantForm />

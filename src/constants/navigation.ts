@@ -11,7 +11,7 @@ export const PUBLIC_NAV: readonly NavItem[] = [
   { href: "/guides", label: "Guides" },
   { href: "/cost-calculator", label: "Cost calculator" },
   { href: "/ielts-sample", label: "Free IELTS test" },
-  { href: "/assistant", label: "AI assistant" },
+  { href: "/assistant", label: "Ask Archie" },
   { href: "/about", label: "About" },
 ];
 
@@ -26,7 +26,7 @@ export const FOOTER_NAV: readonly NavGroup[] = [
     title: "Services",
     items: [
       { href: "/ielts-sample", label: "Free IELTS reading test" },
-      { href: "/assistant", label: "AI assistant" },
+      { href: "/assistant", label: "Ask Archie" },
       { href: "/contact", label: "Book a free call" },
     ],
   },
@@ -62,7 +62,7 @@ export const PORTAL_NAV: readonly NavItem[] = [
   { href: "/mock-tests", label: "Mock tests" },
   { href: "/test-prep", label: "AI tutor" },
   { href: "/speaking", label: "Speaking practice" },
-  { href: "/ai-assistant", label: "AI assistant" },
+  { href: "/ai-assistant", label: "Ask Archie" },
   { href: "/documents", label: "Documents" },
   { href: "/mentorship", label: "Mentorship" },
   { href: "/internships", label: "Internships" },
@@ -86,7 +86,7 @@ export const PORTAL_PRIMARY_NAV: readonly NavItem[] = [
   { href: "/mock-tests", label: "Test prep" },
   { href: "/mentorship", label: "Mentors" },
   { href: "/internships", label: "Internships" },
-  { href: "/ai-assistant", label: "AI assistant" },
+  { href: "/ai-assistant", label: "Ask Archie" },
 ];
 
 export const PORTAL_MORE_NAV: readonly NavItem[] = [

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { BrandMark } from "@/components/layout/brand-mark";
 import { NavLink } from "@/components/navigation/nav-link";
+import { ArchieMark } from "@/components/brand/archie-mark";
 import { PORTAL_ICONS } from "@/components/navigation/portal-nav-icons";
 import type { PortalNav } from "@/constants/navigation";
 
@@ -42,7 +43,13 @@ export function PortalSidebarNav({ nav, label = "Student portal" }: { nav: Porta
                 label={item.label}
                 className={PRIMARY_LINK}
                 activeClassName={ACTIVE}
-                icon={Icon ? <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.8} /> : undefined}
+                icon={
+                  item.href === "/ai-assistant" ? (
+                    <ArchieMark size={20} tone="light" className="shrink-0" />
+                  ) : Icon ? (
+                    <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.8} />
+                  ) : undefined
+                }
               />
             </li>
           );
@@ -76,7 +83,7 @@ export function PortalSidebarNav({ nav, label = "Student portal" }: { nav: Porta
         </ul>
       </div>
       {nav.primary.some((item) => item.href === "/ai-assistant") ? (
-        // Counsellor questions live under the AI assistant, so this card is for students only.
+        // Counsellor questions live under Ask Archie, so this card is for students only.
         <div className="mt-auto rounded-[18px] bg-white/8 p-4">
           <p className="font-bold text-white">Need a person?</p>
           <p className="mt-1 text-sm text-on-brand-muted">Send your question to a counsellor.</p>

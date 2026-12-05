@@ -92,7 +92,7 @@ export function AssistantChat({
         }
       } catch {
         setDraft(question);
-        setError("We couldn't reach the assistant. Check your connection and try again.");
+        setError("We couldn't reach Archie. Check your connection and try again.");
       } finally {
         setAsking(null);
       }

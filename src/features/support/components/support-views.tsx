@@ -18,7 +18,7 @@ const STAFF_FILTER_WORDS: Readonly<Record<TicketStatus | "all", string>> = { ope
 
 export async function ChatHistory({ user }: { user: SessionUser }) {
   const conversations = await listConversations(user, deps().env);
-  if (conversations.length === 0) return <EmptyState title="No saved chats" description="Chats from the assistant appear here." />;
+  if (conversations.length === 0) return <EmptyState title="No saved chats" description="Your chats with Archie appear here." />;
   return (
     <div className="mt-6 flex flex-col gap-4">
       <ul className="divide-y divide-line rounded-card border border-line bg-surface">

@@ -7,7 +7,7 @@ import { SectionHeader } from "@/components/ui/section-header";
 const QUESTIONS = [
   {
     q: "Is the app free to use?",
-    a: "Yes. Creating an account is free, and so are the university finder, AI assistant, guides, cost calculator and document vault. Our paid services, Signature Admissions and The Architect Programme, add a dedicated team who handle your applications with you.",
+    a: "Yes. Creating an account is free, and so are the university finder, Archie (our AI assistant), guides, cost calculator and document vault. Our paid services, Signature Admissions and The Architect Programme, add a dedicated team who handle your applications with you.",
   },
   {
     q: "How much do your services cost?",
@@ -35,11 +35,11 @@ export function HomeFaq() {
           title="Good to know."
           intro={
             <>
-              Still unsure? Ask the{" "}
+              Still unsure?{" "}
               <Link href="/assistant" className="font-semibold text-link underline underline-offset-2">
-                AI assistant
-              </Link>{" "}
-              or{" "}
+                Ask Archie
+              </Link>
+              , our AI guide, or{" "}
               <Link href="/contact" className="font-semibold text-link underline underline-offset-2">
                 book a free call
               </Link>
