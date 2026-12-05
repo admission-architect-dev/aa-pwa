@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { DateField } from "@/components/forms/date-field";
 import { inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
 import { CountryChips, SearchSelect } from "@/components/forms/pickers";
 import { Button } from "@/components/ui/button";
@@ -368,8 +369,8 @@ export function TimeOffForm() {
       className="grid gap-3 sm:grid-cols-3"
     >
       <div className="sm:col-span-3"><Alert message={message} /></div>
-      <label className={LABEL_CLASS}>From<input name="start" type="datetime-local" required className={inputClassName()} /></label>
-      <label className={LABEL_CLASS}>To<input name="end" type="datetime-local" required className={inputClassName()} /></label>
+      <DateField name="start" label="From" withTime required className="sm:col-span-3" />
+      <DateField name="end" label="To" withTime required className="sm:col-span-3" />
       <label className={LABEL_CLASS}>Note<input name="note" maxLength={200} className={inputClassName()} /></label>
       <div className="sm:col-span-3"><Button type="submit" variant="secondary" disabled={pending}>+ Add time off</Button></div>
     </form>

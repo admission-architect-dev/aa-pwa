@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { computeProgress } from "./progress";
+import { certificateBlockedReason, computeProgress } from "./progress";
 
 const tasks = [
   { key: "t1", dueDate: "2027-01-10", required: true },
@@ -41,5 +41,18 @@ describe("VINT-06 progress", () => {
   it("on-time rate counts only tasks already due or submitted", () => {
     const result = computeProgress({ tasks, submissions: [{ taskKey: "t1", status: "accepted", late: false }, { taskKey: "t2", status: "submitted", late: true }], checkIns: [], attendanceThreshold: 80, today: "2027-01-18" });
     expect(result.onTimePercent).toBe(50);
+  });
+});
+
+describe("certificate button reason (partner review)", () => {
+  const base = { eligible: true, hasEvaluation: true, endDate: "2027-02-28", today: "2027-03-01", endDateLabel: "28 Feb 2027" };
+  it("is available once eligible, evaluated and the programme has ended", () => {
+    expect(certificateBlockedReason(base)).toBeNull();
+  });
+  it("says what's missing, in words", () => {
+    expect(certificateBlockedReason({ ...base, eligible: false, hasEvaluation: false })).toBe("Available once all required tasks are accepted, attendance is met and the evaluation is saved.");
+    expect(certificateBlockedReason({ ...base, eligible: false })).toBe("Available once all required tasks are accepted and attendance is met.");
+    expect(certificateBlockedReason({ ...base, hasEvaluation: false })).toBe("Available once the evaluation is saved.");
+    expect(certificateBlockedReason({ ...base, today: "2027-02-28" })).toBe("Available from the day after the programme ends (28 Feb 2027).");
   });
 });

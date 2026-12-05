@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { DateField } from "@/components/forms/date-field";
 import { ERROR_CLASS, inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
 import { Button } from "@/components/ui/button";
 import { fieldErrors, formValues } from "@/features/auth/components/field-errors";
@@ -275,10 +276,7 @@ export function TestScores({ scores }: { scores: Score[] }) {
           Score
           <input name="score" inputMode="decimal" required className={inputClassName()} />
         </label>
-        <label className={LABEL_CLASS}>
-          Date taken
-          <input name="takenOn" type="date" className={inputClassName()} />
-        </label>
+        <DateField name="takenOn" label="Date taken" years={{ from: new Date().getFullYear() - 10, to: new Date().getFullYear() }} className="sm:col-span-4" />
         <div className="sm:col-span-4">
           <Button type="submit" disabled={pending}>{pending ? "Adding…" : "Add score"}</Button>
           <p className="mt-2 text-sm text-ink-muted">Scores you add are marked self-reported until our team checks your official report.</p>

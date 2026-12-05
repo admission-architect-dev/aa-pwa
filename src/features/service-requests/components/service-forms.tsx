@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { DateField } from "@/components/forms/date-field";
 import { ERROR_CLASS, inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
 import { Button } from "@/components/ui/button";
 import { fieldErrors } from "@/features/auth/components/field-errors";
@@ -42,6 +43,19 @@ export function ServiceRequestForm({ type }: { type: ServiceType }) {
     <form onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2" noValidate>
       {message ? <div className="sm:col-span-2"><FormAlert tone={message.tone}>{message.text}</FormAlert></div> : null}
       {type.fields.map((item) => (
+        item.kind === "date" ? (
+          <DateField
+            key={item.name}
+            name={item.name}
+            label={
+              <>
+                {item.label}
+                {!item.required ? <span className="font-normal text-ink-muted"> (optional)</span> : null}
+              </>
+            }
+            error={errors[item.name]}
+          />
+        ) : (
         <label key={item.name} className={`${LABEL_CLASS} ${item.kind === "textarea" ? "sm:col-span-2" : ""}`}>
           {item.label}
           {!item.required ? <span className="font-normal text-ink-muted"> (optional)</span> : null}
@@ -55,7 +69,7 @@ export function ServiceRequestForm({ type }: { type: ServiceType }) {
           ) : (
             <input
               name={item.name}
-              type={item.kind === "date" ? "date" : item.kind === "time" ? "time" : item.kind === "number" ? "number" : "text"}
+              type={item.kind === "time" ? "time" : item.kind === "number" ? "number" : "text"}
               min={item.kind === "number" ? (item.min ?? undefined) : undefined}
               max={item.kind === "number" ? (item.max ?? undefined) : undefined}
               placeholder={item.kind === "flight" ? "EK001" : undefined}
@@ -64,6 +78,7 @@ export function ServiceRequestForm({ type }: { type: ServiceType }) {
           )}
           {errors[item.name] ? <span className={ERROR_CLASS}>{errors[item.name]}</span> : null}
         </label>
+        )
       ))}
       <div className="sm:col-span-2"><Button type="submit" disabled={pending}>{pending ? "Sending…" : "Send request"}</Button></div>
     </form>

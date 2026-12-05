@@ -13,7 +13,8 @@ import { getServerDeps } from "@/lib/server-deps";
 import { formatDate, formatDateTime } from "@/lib/time/format-date";
 
 import { FIELD_KEYS, FIELDS } from "../constants";
-import { isManager, orgOf } from "../server/access";
+import { certificateBlockedReason } from "../progress";
+import { isManager, orgOf, programmeEndDate, todayIn } from "../server/access";
 import { listCertificatesForManager, listOwnCertificates } from "../server/certificates";
 import { listInterns, listOwnEnrolments, reviewQueue, studentEnrolment } from "../server/delivery";
 import { listApplicants, listOwnApplications } from "../server/intern-applications";
@@ -58,6 +59,18 @@ const PROGRAMME_TONES: Partial<Record<string, StatusTone>> = { published: "succe
 async function ownFiles(userId: string, typeKey: string): Promise<{ id: string; label: string }[]> {
   const documents = await DocumentModel.find({ ownerId: userId, typeKey, latestVersion: op({ $gte: 1 }) }).sort({ slot: 1 }).lean();
   return documents.map((document) => ({ id: document._id, label: `${typeKey === "cv" ? "CV" : "File"} ${document.slot} (version ${document.latestVersion})` }));
+}
+
+/** A titled part of one card (e.g. an intern's Evaluation), one level below the page sections. */
+function CardSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3 border-t border-line pt-4">
+      <h4 id={id} className="text-sm font-bold tracking-wide text-brand uppercase">
+        {title}
+      </h4>
+      {children}
+    </section>
+  );
 }
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
@@ -259,10 +272,11 @@ export async function StudentApplication({ user, applicationId }: { user: Sessio
   );
 }
 
-async function Thread({ user, programmeId, threadKey, canPost, title }: { user: SessionUser; programmeId: string; threadKey: string; canPost: boolean; title: string }) {
+async function Thread({ user, programmeId, threadKey, canPost, title, level = 2 }: { user: SessionUser; programmeId: string; threadKey: string; canPost: boolean; title: string; level?: 2 | 3 }) {
   const messages = (await listThread(user, programmeId, threadKey)) ?? [];
+  const Wrapper = level === 3 ? CardSection : Section;
   return (
-    <Section id={`thread-${threadKey}`} title={title}>
+    <Wrapper id={`thread-${threadKey}`} title={title}>
       {messages.length === 0 ? <p className="text-sm text-ink-muted">No messages yet.</p> : null}
       <ul className="flex flex-col gap-2">
         {messages.map((message) => (
@@ -276,7 +290,7 @@ async function Thread({ user, programmeId, threadKey, canPost, title }: { user: 
         ))}
       </ul>
       {canPost ? <MessageForm programmeId={programmeId} threadKey={threadKey} /> : null}
-    </Section>
+    </Wrapper>
   );
 }
 
@@ -501,6 +515,8 @@ export async function ManagedProgramme({ user, programmeId, basePath }: { user: 
   const manager = isManager(user);
   const editable = (manager ? ["draft", "in_review", "published"] : ["draft", "in_review"]).includes(programme.status);
   const live = interns.filter((intern) => ["enrolled", "active"].includes(intern.status));
+  const endDate = programmeEndDate(programme);
+  const today = todayIn(now());
   const chips = [
     { href: "#applicants", label: `Applicants (${applicants.length})` },
     { href: "#interns", label: `Interns (${interns.length})` },
@@ -563,29 +579,42 @@ export async function ManagedProgramme({ user, programmeId, basePath }: { user: 
         {interns.length === 0 ? <p className="text-sm text-ink-muted">No interns yet.</p> : null}
         <ul className="flex flex-col gap-3">
           {interns.map((intern) => (
-            <li key={intern.enrolmentId} className={CARD}>
-              <p className="flex flex-wrap items-center gap-2 font-semibold">
-                {intern.studentName}
-                <StatusPill tone={ENROLMENT_TONES[intern.status] ?? "neutral"}>{STATUS_WORD(intern.status)}</StatusPill>
-                {intern.progress.atRisk ? <StatusPill tone="danger">At risk</StatusPill> : null}
-              </p>
-              <p className="text-sm">
-                Tasks {intern.progress.acceptedRequired}/{intern.progress.requiredTasks} · attendance {intern.progress.attendancePercent}% · on time {intern.progress.onTimePercent}% · {intern.progress.eligible ? "eligible" : "not eligible yet"} · {intern.hasEvaluation ? "evaluated" : "no evaluation yet"}
-              </p>
-              {["enrolled", "active", "incomplete"].includes(intern.status) ? (
-                <div className="mt-3 flex flex-col gap-4">
-                  {!intern.hasEvaluation && intern.status !== "incomplete" ? <EvaluationForm enrolmentId={intern.enrolmentId} /> : null}
-                  <IssueCertificateButton enrolmentId={intern.enrolmentId} canOverride={user.permissions.has("certificate:revoke")} />
-                  {manager && intern.status !== "incomplete" ? <EnrolmentChangeForm enrolmentId={intern.enrolmentId} /> : null}
-                </div>
-              ) : null}
-              <div className="mt-3">
-                <RateInternForm enrolmentId={intern.enrolmentId} />
+            <li key={intern.enrolmentId} className={`${CARD} flex flex-col gap-4`}>
+              <div>
+                <h3 className="flex flex-wrap items-center gap-2 text-base font-bold text-ink">
+                  {intern.studentName}
+                  <StatusPill tone={ENROLMENT_TONES[intern.status] ?? "neutral"}>{STATUS_WORD(intern.status)}</StatusPill>
+                  {intern.progress.atRisk ? <StatusPill tone="danger">At risk</StatusPill> : null}
+                </h3>
+                <p className="mt-1 text-sm">
+                  Tasks {intern.progress.acceptedRequired}/{intern.progress.requiredTasks} · attendance {intern.progress.attendancePercent}% · on time {intern.progress.onTimePercent}% · {intern.progress.eligible ? "eligible" : "not eligible yet"} · {intern.hasEvaluation ? "evaluated" : "no evaluation yet"}
+                </p>
               </div>
-              <details className="mt-3">
-                <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-brand">Messages</summary>
-                <Thread user={user} programmeId={programme._id} threadKey={intern.enrolmentId} canPost title="Messages" />
-              </details>
+              {["enrolled", "active", "incomplete"].includes(intern.status) ? (
+                <>
+                  <CardSection id={`evaluation-${intern.enrolmentId}`} title="Evaluation">
+                    {intern.hasEvaluation ? (
+                      <p className="text-sm text-ink-muted">Evaluation saved.</p>
+                    ) : intern.status !== "incomplete" ? (
+                      <EvaluationForm enrolmentId={intern.enrolmentId} />
+                    ) : (
+                      <p className="text-sm text-ink-muted">No evaluation for an incomplete internship.</p>
+                    )}
+                  </CardSection>
+                  <CardSection id={`certificate-${intern.enrolmentId}`} title="Certificate">
+                    <IssueCertificateButton
+                      enrolmentId={intern.enrolmentId}
+                      canOverride={user.permissions.has("certificate:revoke")}
+                      blockedReason={certificateBlockedReason({ eligible: intern.progress.eligible, hasEvaluation: intern.hasEvaluation, endDate, today, endDateLabel: formatDate(endDate) })}
+                    />
+                    {manager && intern.status !== "incomplete" ? <EnrolmentChangeForm enrolmentId={intern.enrolmentId} /> : null}
+                  </CardSection>
+                </>
+              ) : null}
+              <CardSection id={`rating-${intern.enrolmentId}`} title="Quick rating">
+                <RateInternForm enrolmentId={intern.enrolmentId} />
+              </CardSection>
+              <Thread user={user} programmeId={programme._id} threadKey={intern.enrolmentId} canPost title="Messages" level={3} />
             </li>
           ))}
         </ul>

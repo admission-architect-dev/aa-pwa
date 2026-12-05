@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { DateField } from "@/components/forms/date-field";
 import { inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
 import { Button } from "@/components/ui/button";
 import { formValues } from "@/features/auth/components/field-errors";
@@ -192,7 +193,7 @@ export function CouponForm() {
         </select>
       </label>
       <label className={LABEL_CLASS}>Minimum order<input name="minOrder" inputMode="decimal" className={inputClassName()} /></label>
-      <label className={LABEL_CLASS}>Last day<input name="endsAt" type="date" className={inputClassName()} /></label>
+      <DateField name="endsAt" label="Last day" />
       <label className={LABEL_CLASS}>Total uses<input name="maxUses" inputMode="numeric" className={inputClassName()} /></label>
       <label className={LABEL_CLASS}>Uses per person<input name="maxUsesPerUser" inputMode="numeric" className={inputClassName()} /></label>
       <label className="flex items-center gap-2 self-end pb-3"><input type="checkbox" name="firstPurchaseOnly" />First purchase only</label>

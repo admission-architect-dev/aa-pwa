@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { DateField } from "@/components/forms/date-field";
 import { inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
 import { Button } from "@/components/ui/button";
 
@@ -39,7 +40,7 @@ export function ModuleForm({ programmeId }: { programmeId: string }) {
         <label className={LABEL_CLASS}>Order<input name="order" inputMode="numeric" defaultValue="0" className={inputClassName()} /></label>
         <label className={LABEL_CLASS}>Type<select name="kind" defaultValue="lesson" className={inputClassName()}>{MODULE_KINDS.map((kind) => <option key={kind}>{kind}</option>)}</select></label>
       </div>
-      <label className={LABEL_CLASS}>Opens at (your time)<input name="unlockAt" type="datetime-local" className={inputClassName()} /></label>
+      <DateField name="unlockAt" label="Opens at (your time)" withTime />
       <label className={LABEL_CLASS}>Video link <span className="font-normal text-ink-muted">(optional, https)</span><input name="videoUrl" type="url" className={inputClassName()} /></label>
       <label className={`${LABEL_CLASS} sm:col-span-2`}>Content<textarea name="body" rows={6} className={`${inputClassName()} py-2`} /></label>
       <div className="sm:col-span-2"><Button type="submit" disabled={pending}>Add module</Button></div>
@@ -68,8 +69,8 @@ export function SessionForm({ programmeId }: { programmeId: string }) {
     <form onSubmit={onSubmit} className="grid gap-3 rounded-card border border-line bg-surface p-4 sm:grid-cols-2">
       {alert ? <div className="sm:col-span-2"><FormAlert tone={alert.tone}>{alert.text}</FormAlert></div> : null}
       <label className={`${LABEL_CLASS} sm:col-span-2`}>Title<input name="title" placeholder="Week 2: loops and lists" className={inputClassName()} /></label>
-      <label className={LABEL_CLASS}>Starts<input name="startAt" type="datetime-local" className={inputClassName()} /></label>
-      <label className={LABEL_CLASS}>Ends<input name="endAt" type="datetime-local" className={inputClassName()} /></label>
+      <DateField name="startAt" label="Starts" withTime />
+      <DateField name="endAt" label="Ends" withTime />
       <label className={LABEL_CLASS}>Language<select name="language" defaultValue="python" className={inputClassName()}>{LAB_LANGUAGES.map((language) => <option key={language}>{language}</option>)}</select></label>
       <label className={LABEL_CLASS}>Video call link (Zoom, Meet or Jitsi)<input name="meetingUrl" type="url" className={inputClassName()} /></label>
       <label className={`${LABEL_CLASS} sm:col-span-2`}>Starter code<textarea name="starterCode" rows={6} spellCheck={false} className={`${inputClassName()} py-2 font-mono text-sm`} /></label>
