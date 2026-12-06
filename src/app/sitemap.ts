@@ -2,9 +2,22 @@ import type { MetadataRoute } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 
+import { DESTINATION_SLUGS, destinationHref } from "@/features/content/constants/destinations";
 import { listSitemapArticles } from "@/features/content/server/content-queries";
 
-const PUBLIC_PATHS = ["/", "/about", "/guides", "/insights", "/cost-calculator", "/ielts-sample", "/assistant", "/contact", "/terms", "/privacy"];
+const PUBLIC_PATHS = [
+  "/",
+  "/about",
+  ...DESTINATION_SLUGS.map(destinationHref),
+  "/guides",
+  "/insights",
+  "/cost-calculator",
+  "/ielts-sample",
+  "/assistant",
+  "/contact",
+  "/terms",
+  "/privacy",
+];
 
 /** Public pages plus published articles. If the database is down, the static pages are still listed. */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

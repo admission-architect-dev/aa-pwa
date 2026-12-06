@@ -14,15 +14,15 @@ const PHOTO_CARDS = [
     src: "/images/aa-mentor2.jpg",
     alt: "Two students talking on campus",
     position: "50% 30%",
-    title: "Students helping students",
-    text: "Mentors who studied abroad themselves, so the advice comes from experience.",
+    title: "Real admissions experience",
+    text: "Mentors with real experience of international admissions, so the advice is practical and current.",
   },
 ] as const;
 
 export function HomeMentors() {
   return (
     <section aria-labelledby="home-mentors-title" className="mx-auto flex max-w-content flex-col gap-10 px-4 py-16 sm:px-6 md:py-22">
-      <SectionHeader id="home-mentors-title" eyebrow="Real people beside you" title="Mentors who have walked the path you're on." />
+      <SectionHeader id="home-mentors-title" eyebrow="Real people beside you" title="Mentors who know the path you're on." />
       <ul className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         {PHOTO_CARDS.map((card) => (
           <li key={card.title} className="relative isolate flex min-h-[380px] items-end overflow-hidden rounded-[28px] sm:min-h-[420px]">

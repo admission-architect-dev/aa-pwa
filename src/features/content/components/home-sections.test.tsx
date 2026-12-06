@@ -56,6 +56,21 @@ describe("home page sections (A-Home)", () => {
     }
   });
 
+  it("describes mentors by their admissions experience, never as having studied abroad (owner, 2026-12-03)", () => {
+    expect(render(<HomeHero />)).toContain("mentors who know international admissions");
+    expect(render(<HomeMentors />)).toContain("Mentors with real experience of international admissions, so the advice is practical and current.");
+    const all = [HomeHero, HomeMadeForYou, HomeDestinations, HomeHowItWorks, HomeTools, HomeMentors, HomeServices, HomeFaq, HomeCallToAction]
+      .map((Section) => render(<Section />))
+      .join("");
+    expect(all).not.toMatch(/studied abroad|done it before|been there|walked the path|students helping students/i);
+  });
+
+  it("uses the approved mentor heading and card title (owner, 2026-12-03)", () => {
+    const html = render(<HomeMentors />);
+    expect(html).toContain("Mentors who know the path you&#x27;re on.");
+    expect(html).toContain("Real admissions experience");
+  });
+
   it("keeps price placeholders visible instead of inventing prices", () => {
     expect(render(<HomeServices />).match(/\[PRICE\]/g)).toHaveLength(2);
   });
@@ -70,10 +85,13 @@ describe("home page sections (A-Home)", () => {
     expect(render(<HomeFaq />).match(/<details\b/g)).toHaveLength(5);
   });
 
-  it("shows five destinations without dead links", () => {
+  it("links each of the five postcards to its destination page", () => {
     const html = render(<HomeDestinations />);
-    for (const name of ["the UK", "the USA", "Canada", "Australia", "Europe"]) expect(html).toContain(`Study in ${name}`);
-    expect(html).not.toContain("<a ");
+    for (const [slug, name] of [["uk", "the UK"], ["usa", "the USA"], ["canada", "Canada"], ["australia", "Australia"], ["europe", "Europe"]]) {
+      expect(html).toMatch(new RegExp(`<a [^>]*href="/study-in/${slug}"[^>]*>.*?Study in ${name}.*?</a>`));
+    }
+    expect(html.match(/<a /g)).toHaveLength(5);
+    expect(html).not.toContain('href="#"');
   });
 
   it("renders the live free-tools block inside the tools section", () => {
