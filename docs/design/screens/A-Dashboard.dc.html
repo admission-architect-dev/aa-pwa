@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Student dashboard, direction A</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1D5687}a:hover{color:#0F3152}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 1260px; background: #F4F7FA; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; color: #0F2238; display: flex; flex-wrap: wrap; align-items: stretch">
+
+  <aside style="flex: 1 1 248px; max-width: 100%; background: #FFFFFF; border-right: 1px solid #E3EAF1; padding: 24px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 8px">
+      <img src="../assets/logo-emblem.png" alt="" style="width: 38px; height: 32px; object-fit: contain">
+      <span style="font-weight: 800; font-size: 14px; letter-spacing: 0.03em; color: #0F3152; line-height: 1.2">THE ADMISSION<br>ARCHITECT</span>
+    </div>
+    <nav aria-label="Student portal" style="display: flex; flex-direction: column; gap: 4px; font-size: 15px; font-weight: 600">
+      <a href="#" style="text-decoration: none; display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px; background: #EAF1F8; color: #0F3152">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>Home</a>
+      <a href="#" style="text-decoration: none; display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px; color: #33475B">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>Applications</a>
+      <a href="#" style="text-decoration: none; display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px; color: #33475B">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>Universities</a>
+      <a href="#" style="text-decoration: none; display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px; color: #33475B">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5"></path></svg>Documents</a>
+      <a href="#" style="text-decoration: none; display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px; color: #33475B">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5l8 4 8-4v14l-8-4z"></path></svg>Test prep</a>
+      <a href="#" style="text-decoration: none; display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px; color: #33475B">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20a6.5 6.5 0 0 1 13 0M17 11a3 3 0 1 0 0-6M21.5 20a5 5 0 0 0-4-4.9"></path></svg>Mentors</a>
+      <a href="#" style="text-decoration: none; display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px; color: #33475B">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"></rect><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>Internships</a>
+      <a href="#" style="text-decoration: none; display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px; color: #33475B">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg>AI assistant</a>
+    </nav>
+    <div style="margin-top: auto; background: #0F3152; border-radius: 16px; padding: 18px; color: #FFFFFF; display: flex; flex-direction: column; gap: 10px">
+      <p style="margin: 0; font-size: 14px; font-weight: 700">Need a person?</p>
+      <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #C9D6E3">Your counsellor usually replies within a day.</p>
+      <a href="#" style="text-decoration: none; font-size: 13px; font-weight: 700; color: #0F3152; background: #CFA96E; padding: 9px 12px; border-radius: 10px; text-align: center">Message counsellor</a>
+    </div>
+  </aside>
+
+  <main style="flex: 999 1 560px; min-width: 0; padding: 32px 40px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap">
+      <div>
+        <p style="margin: 0; font-size: 14px; color: #4A5D70">Wednesday, 2 December</p>
+        <h1 style="margin: 4px 0 0; font-size: 32px; font-weight: 800; letter-spacing: -0.02em; color: #0F3152">Good morning, [First name]</h1>
+      </div>
+      <div style="display: flex; gap: 10px; align-items: center">
+        <button aria-label="Notifications" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #DCE4EC; background: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F3152" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"></path></svg></button>
+        <span style="width: 44px; height: 44px; border-radius: 22px; background: #CFA96E; color: #0F3152; font-weight: 800; display: inline-flex; align-items: center; justify-content: center">FN</span>
+      </div>
+    </div>
+
+    <section style="background: #FFFFFF; border-radius: 22px; border: 1px solid #E3EAF1; padding: 28px; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+        <h2 style="margin: 0; font-size: 20px; font-weight: 800; color: #0F3152">What's next for you</h2>
+        <span style="font-size: 13px; font-weight: 700; color: #4A5D70">2 of 5 steps done</span>
+      </div>
+      <div style="height: 8px; border-radius: 4px; background: #E8EDF2"><div style="width: 40%; height: 8px; border-radius: 4px; background: #1D5687"></div></div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px">
+        <div style="border: 1px solid #EEDFC4; background: #FBF5EA; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+          <span style="align-self: flex-start; font-size: 12px; font-weight: 700; color: #A8231A; background: #FDECEA; padding: 4px 10px; border-radius: 999px">Due in 3 days</span>
+          <p style="margin: 0; font-weight: 700; font-size: 16px; color: #0F3152">Upload your passport</p>
+          <p style="margin: 0; font-size: 14px; color: #4A5D70; line-height: 1.5">Needed before your counsellor can submit applications.</p>
+          <a href="#" style="align-self: flex-start; text-decoration: none; font-weight: 700; font-size: 14px; color: #FFFFFF; background: #0F3152; padding: 10px 16px; border-radius: 10px">Upload now</a>
+        </div>
+        <div style="border: 1px solid #E3EAF1; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+          <span style="align-self: flex-start; font-size: 12px; font-weight: 700; color: #8A5A00; background: #FBF0DC; padding: 4px 10px; border-radius: 999px">This week</span>
+          <p style="margin: 0; font-weight: 700; font-size: 16px; color: #0F3152">Book a statement review</p>
+          <p style="margin: 0; font-size: 14px; color: #4A5D70; line-height: 1.5">A mentor reads your draft and gives line-by-line notes.</p>
+          <a href="#" style="align-self: flex-start; font-weight: 700; font-size: 14px">Choose a time →</a>
+        </div>
+        <div style="border: 1px solid #E3EAF1; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+          <span style="align-self: flex-start; font-size: 12px; font-weight: 700; color: #33475B; background: #EEF2F6; padding: 4px 10px; border-radius: 999px">When ready</span>
+          <p style="margin: 0; font-weight: 700; font-size: 16px; color: #0F3152">Try an IELTS Speaking test</p>
+          <p style="margin: 0; font-size: 14px; color: #4A5D70; line-height: 1.5">11–14 minutes, with an estimated band and feedback.</p>
+          <a href="#" style="align-self: flex-start; font-weight: 700; font-size: 14px">Start practice →</a>
+        </div>
+      </div>
+    </section>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 20px">
+      <section style="background: #FFFFFF; border-radius: 22px; border: 1px solid #E3EAF1; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+        <div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-size: 17px; font-weight: 800; color: #0F3152">Applications</h2><a href="#" style="font-size: 14px; font-weight: 700">View all</a></div>
+        <div style="display: flex; flex-direction: column; gap: 12px; font-size: 14px">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><div><p style="margin: 0; font-weight: 700">[University A]</p><p style="margin: 2px 0 0; color: #4A5D70">MSc Data Science · Sep 2027</p></div><span style="font-size: 12px; font-weight: 700; color: #1C6B3F; background: #E3F3EA; padding: 4px 10px; border-radius: 999px; white-space: nowrap">Submitted</span></div>
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><div><p style="margin: 0; font-weight: 700">[University B]</p><p style="margin: 2px 0 0; color: #4A5D70">MSc Business Analytics · Sep 2027</p></div><span style="font-size: 12px; font-weight: 700; color: #8A5A00; background: #FBF0DC; padding: 4px 10px; border-radius: 999px; white-space: nowrap">Documents</span></div>
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><div><p style="margin: 0; font-weight: 700">[University C]</p><p style="margin: 2px 0 0; color: #4A5D70">MSc AI · Jan 2028</p></div><span style="font-size: 12px; font-weight: 700; color: #33475B; background: #EEF2F6; padding: 4px 10px; border-radius: 999px; white-space: nowrap">Planning</span></div>
+        </div>
+      </section>
+
+      <section style="background: #FFFFFF; border-radius: 22px; border: 1px solid #E3EAF1; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+        <div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-size: 17px; font-weight: 800; color: #0F3152">Documents</h2><a href="#" style="font-size: 14px; font-weight: 700">Open vault</a></div>
+        <div style="display: flex; align-items: center; gap: 18px">
+          <div role="img" aria-label="6 of 10 required documents approved" style="width: 84px; height: 84px; border-radius: 42px; background: conic-gradient(#1D5687 0 60%, #E8EDF2 60% 100%); display: flex; align-items: center; justify-content: center; flex: none"><div style="width: 64px; height: 64px; border-radius: 32px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #0F3152">6/10</div></div>
+          <div style="display: flex; flex-direction: column; gap: 6px; font-size: 14px">
+            <span><b style="color: #1C6B3F">6</b> approved</span>
+            <span><b style="color: #8A5A00">2</b> in review</span>
+            <span><b style="color: #A8231A">2</b> missing</span>
+          </div>
+        </div>
+      </section>
+
+      <section style="background: #0F3152; color: #FFFFFF; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-size: 17px; font-weight: 800">Next session</h2>
+        <p style="margin: 0; font-size: 24px; font-weight: 800">Thu 4 Dec · 4:00 pm</p>
+        <p style="margin: 0; font-size: 14px; color: #C9D6E3">Personal statement review with [Mentor name]</p>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: auto">
+          <a href="#" style="text-decoration: none; font-weight: 700; font-size: 14px; color: #0F3152; background: #CFA96E; padding: 10px 16px; border-radius: 10px">Join call</a>
+          <a href="#" style="text-decoration: none; font-weight: 700; font-size: 14px; color: #FFFFFF; padding: 9px 15px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.35)">Reschedule</a>
+        </div>
+      </section>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px">
+      <section style="background: #FFFFFF; border-radius: 22px; border: 1px solid #E3EAF1; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-size: 17px; font-weight: 800; color: #0F3152">Test scores</h2>
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; text-align: center">
+          <div style="background: #F4F7FA; border-radius: 14px; padding: 14px 6px"><p style="margin: 0; font-size: 12px; color: #4A5D70; font-weight: 700">Listening</p><p style="margin: 6px 0 0; font-size: 22px; font-weight: 800; color: #0F3152">7.0</p></div>
+          <div style="background: #F4F7FA; border-radius: 14px; padding: 14px 6px"><p style="margin: 0; font-size: 12px; color: #4A5D70; font-weight: 700">Reading</p><p style="margin: 6px 0 0; font-size: 22px; font-weight: 800; color: #0F3152">6.5</p></div>
+          <div style="background: #F4F7FA; border-radius: 14px; padding: 14px 6px"><p style="margin: 0; font-size: 12px; color: #4A5D70; font-weight: 700">Writing</p><p style="margin: 6px 0 0; font-size: 22px; font-weight: 800; color: #0F3152">6.0</p></div>
+          <div style="background: #F4F7FA; border-radius: 14px; padding: 14px 6px"><p style="margin: 0; font-size: 12px; color: #4A5D70; font-weight: 700">Speaking</p><p style="margin: 6px 0 0; font-size: 22px; font-weight: 800; color: #0F3152">6.5</p></div>
+        </div>
+        <p style="margin: 0; font-size: 13px; color: #4A5D70">Mock scores are estimates, not official IELTS results.</p>
+      </section>
+      <section style="background: #FFFFFF; border-radius: 22px; border: 1px solid #E3EAF1; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-size: 17px; font-weight: 800; color: #0F3152">Ask the assistant</h2>
+        <label for="a-ask" style="font-size: 14px; color: #4A5D70">Questions about visas, costs, tests or applications</label>
+        <div style="display: flex; gap: 10px">
+          <input id="a-ask" type="text" placeholder="e.g. How much money do I need for a UK visa?" style="flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 13px 14px; border: 1px solid #C9D4DF; border-radius: 12px; color: #0F2238">
+          <button style="font: inherit; font-weight: 700; font-size: 15px; padding: 0 18px; border: 0; border-radius: 12px; background: #0F3152; color: #FFFFFF; cursor: pointer">Ask</button>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1260}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

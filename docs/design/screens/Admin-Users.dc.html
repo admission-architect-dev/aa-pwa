@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin users</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1D5687}a:hover{color:#0F3152}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 1000px; background: #F4F7FA; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; color: #0F2238; display: flex; flex-wrap: wrap; align-items: stretch">
+  <aside style="flex: 1 1 248px; max-width: 100%; background: #0B2540; padding: 24px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px; font-size: 14px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 8px"><span style="width: 40px; height: 40px; border-radius: 10px; background: #FFFFFF; display: inline-flex; align-items: center; justify-content: center"><img src="../assets/logo-emblem.png" alt="" style="width: 32px; height: 27px; object-fit: contain"></span><div><p style="margin: 0; font-weight: 800; font-size: 13px; color: #FFFFFF; letter-spacing: 0.03em">ADMISSION ARCHITECT</p><p style="margin: 2px 0 0; font-size: 12px; color: #CFA96E; font-weight: 700">Admin</p></div></div>
+    <nav aria-label="Admin" style="display: flex; flex-direction: column; gap: 2px; font-weight: 600">
+      <a href="Admin-Dashboard.dc.html" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">Dashboard</a>
+      <p style="margin: 12px 12px 4px; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; color: #8FA3B8">PEOPLE</p>
+      <a href="Admin-Users.dc.html" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; background: rgba(255,255,255,0.12); color: #FFFFFF">Users</a><a href="#" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">Leads</a><a href="#" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">Support questions</a>
+      <p style="margin: 12px 12px 4px; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; color: #8FA3B8">SERVICES · CONTENT · MONEY</p>
+      <a href="#" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">…same groups as the dashboard</a>
+    </nav>
+  </aside>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 32px 40px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <div><h1 style="margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; color: #0F3152">Users</h1><p style="margin: 6px 0 0; font-size: 15px; color: #4A5D70">Students, parents, mentors, partners and staff.</p></div>
+    <form style="display: flex; gap: 10px; flex-wrap: wrap">
+      <label for="us" style="position: absolute; left: -9999px">Search users</label><input id="us" placeholder="Name or email" style="flex: 1 1 260px; font: inherit; font-size: 14px; padding: 11px 14px; border: 1px solid #C9D4DF; border-radius: 10px; background: #FFFFFF">
+      <label for="ur" style="position: absolute; left: -9999px">Role</label><select id="ur" style="font: inherit; font-size: 14px; padding: 11px; border: 1px solid #C9D4DF; border-radius: 10px; background: #FFFFFF"><option>Any role</option></select>
+      <label for="ust" style="position: absolute; left: -9999px">Status</label><select id="ust" style="font: inherit; font-size: 14px; padding: 11px; border: 1px solid #C9D4DF; border-radius: 10px; background: #FFFFFF"><option>Any status</option></select>
+    </form>
+    <section style="background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 22px; overflow: hidden">
+      <div style="overflow-x: auto">
+        <table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 720px">
+          <thead><tr style="background: #F8FAFC; text-align: left; color: #4A5D70; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em"><th scope="col" style="padding: 14px 20px">Person</th><th scope="col" style="padding: 14px 12px">Role</th><th scope="col" style="padding: 14px 12px">Status</th><th scope="col" style="padding: 14px 12px">Joined</th><th scope="col" style="padding: 14px 12px">Two-step</th><th scope="col" style="padding: 14px 20px"></th></tr></thead>
+          <tbody>
+            <tr style="border-top: 1px solid #EEF2F6"><td style="padding: 14px 20px"><div style="display: flex; gap: 12px; align-items: center"><span style="width: 36px; height: 36px; border-radius: 18px; background: #EAF1F8; color: #0F3152; font-weight: 800; font-size: 13px; display: inline-flex; align-items: center; justify-content: center">S1</span><div><p style="margin: 0; font-weight: 700">[Student name]</p><p style="margin: 2px 0 0; color: #4A5D70">student@example.com</p></div></div></td><td style="padding: 14px 12px">Student</td><td style="padding: 14px 12px"><span style="font-size: 12px; font-weight: 700; color: #1C6B3F; background: #E3F3EA; padding: 4px 10px; border-radius: 999px">Active</span></td><td style="padding: 14px 12px">29 Nov 2026</td><td style="padding: 14px 12px; color: #4A5D70">Not set</td><td style="padding: 14px 20px; text-align: right"><a href="#" style="font-weight: 700">Open</a></td></tr>
+            <tr style="border-top: 1px solid #EEF2F6"><td style="padding: 14px 20px"><div style="display: flex; gap: 12px; align-items: center"><span style="width: 36px; height: 36px; border-radius: 18px; background: #FBF0DC; color: #8A5A00; font-weight: 800; font-size: 13px; display: inline-flex; align-items: center; justify-content: center">T1</span><div><p style="margin: 0; font-weight: 700">[Student name] <span style="font-size: 11px; font-weight: 800; color: #8A5A00; background: #FBF0DC; padding: 2px 7px; border-radius: 999px">Under 18</span></p><p style="margin: 2px 0 0; color: #4A5D70">teen@example.com</p></div></div></td><td style="padding: 14px 12px">Student</td><td style="padding: 14px 12px"><span style="font-size: 12px; font-weight: 700; color: #8A5A00; background: #FBF0DC; padding: 4px 10px; border-radius: 999px">Waiting for parent</span></td><td style="padding: 14px 12px">1 Dec 2026</td><td style="padding: 14px 12px; color: #4A5D70">Not set</td><td style="padding: 14px 20px; text-align: right"><a href="#" style="font-weight: 700">Open</a></td></tr>
+            <tr style="border-top: 1px solid #EEF2F6"><td style="padding: 14px 20px"><div style="display: flex; gap: 12px; align-items: center"><img src="../assets/aa-mentor.jpg" alt="" style="width: 36px; height: 36px; border-radius: 18px; object-fit: cover"><div><p style="margin: 0; font-weight: 700">[Mentor name]</p><p style="margin: 2px 0 0; color: #4A5D70">mentor@example.com</p></div></div></td><td style="padding: 14px 12px">Mentor</td><td style="padding: 14px 12px"><span style="font-size: 12px; font-weight: 700; color: #1C6B3F; background: #E3F3EA; padding: 4px 10px; border-radius: 999px">Active</span></td><td style="padding: 14px 12px">30 Nov 2026</td><td style="padding: 14px 12px">On</td><td style="padding: 14px 20px; text-align: right"><a href="#" style="font-weight: 700">Open</a></td></tr>
+            <tr style="border-top: 1px solid #EEF2F6"><td style="padding: 14px 20px"><div style="display: flex; gap: 12px; align-items: center"><span style="width: 36px; height: 36px; border-radius: 18px; background: #0F3152; color: #FFFFFF; font-weight: 800; font-size: 13px; display: inline-flex; align-items: center; justify-content: center">P1</span><div><p style="margin: 0; font-weight: 700">[Partner contact]</p><p style="margin: 2px 0 0; color: #4A5D70">partner@example.com</p></div></div></td><td style="padding: 14px 12px">Partner</td><td style="padding: 14px 12px"><span style="font-size: 12px; font-weight: 700; color: #A8231A; background: #FDECEA; padding: 4px 10px; border-radius: 999px">Suspended</span></td><td style="padding: 14px 12px">30 Nov 2026</td><td style="padding: 14px 12px; color: #4A5D70">Not set</td><td style="padding: 14px 20px; text-align: right"><a href="#" style="font-weight: 700">Open</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; border-top: 1px solid #EEF2F6; font-size: 14px; color: #4A5D70"><span>Showing 1–4 of [n]</span><div style="display: flex; gap: 8px"><button style="font: inherit; font-weight: 700; font-size: 13px; padding: 8px 12px; border-radius: 8px; border: 1px solid #DCE4EC; background: #FFFFFF; color: #0F3152; cursor: pointer">Previous</button><button style="font: inherit; font-weight: 700; font-size: 13px; padding: 8px 12px; border-radius: 8px; border: 1px solid #DCE4EC; background: #FFFFFF; color: #0F3152; cursor: pointer">Next</button></div></div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

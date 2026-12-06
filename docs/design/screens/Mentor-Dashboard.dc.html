@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mentor dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1D5687}a:hover{color:#0F3152}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 1100px; background: #F4F7FA; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; color: #0F2238; display: flex; flex-wrap: wrap; align-items: stretch">
+  <aside style="flex: 1 1 248px; max-width: 100%; background: #0F3152; padding: 24px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 8px"><span style="width: 40px; height: 40px; border-radius: 10px; background: #FFFFFF; display: inline-flex; align-items: center; justify-content: center"><img src="../assets/logo-emblem.png" alt="" style="width: 32px; height: 27px; object-fit: contain"></span><div><p style="margin: 0; font-weight: 800; font-size: 13px; color: #FFFFFF; letter-spacing: 0.03em">ADMISSION ARCHITECT</p><p style="margin: 2px 0 0; font-size: 12px; color: #CFA96E; font-weight: 700">Mentor</p></div></div>
+    <nav aria-label="Mentor portal" style="display: flex; flex-direction: column; gap: 4px; font-size: 15px; font-weight: 600">
+      <a href="Mentor-Dashboard.dc.html" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; background: rgba(255,255,255,0.12); color: #FFFFFF">Dashboard</a>
+      <a href="#" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; color: #C9D6E3">Leads</a>
+      <a href="Mentor-Availability.dc.html" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; color: #C9D6E3">Availability</a>
+      <a href="#" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; color: #C9D6E3">Bookings</a>
+      <a href="#" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; color: #C9D6E3">Sessions</a>
+      <a href="#" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; color: #C9D6E3">Students</a>
+      <a href="#" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; color: #C9D6E3">Help</a>
+    </nav>
+  </aside>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 32px 40px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 22px">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap">
+      <div><p style="margin: 0; font-size: 14px; color: #4A5D70">Wednesday, 2 December</p><h1 style="margin: 4px 0 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; color: #0F3152">Good morning, [Mentor name]</h1></div>
+      <a href="Mentor-Availability.dc.html" style="text-decoration: none; font-weight: 700; font-size: 14px; color: #0F3152; background: #FFFFFF; border: 1px solid #DCE4EC; padding: 11px 16px; border-radius: 12px">Edit availability</a>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 14px">
+      <div style="background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 18px; padding: 18px"><p style="margin: 0; font-size: 13px; font-weight: 700; color: #4A5D70">Sessions today</p><p style="margin: 6px 0 0; font-size: 28px; font-weight: 800; color: #0F3152">2</p></div>
+      <div style="background: #FDECEA; border: 1px solid #F6D3CF; border-radius: 18px; padding: 18px"><p style="margin: 0; font-size: 13px; font-weight: 700; color: #A8231A">Enquiries to answer</p><p style="margin: 6px 0 0; font-size: 28px; font-weight: 800; color: #0F3152">1</p><p style="margin: 2px 0 0; font-size: 12px; color: #A8231A; font-weight: 700">6 h left</p></div>
+      <div style="background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 18px; padding: 18px"><p style="margin: 0; font-size: 13px; font-weight: 700; color: #4A5D70">Documents to approve</p><p style="margin: 6px 0 0; font-size: 28px; font-weight: 800; color: #0F3152">3</p></div>
+      <div style="background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 18px; padding: 18px"><p style="margin: 0; font-size: 13px; font-weight: 700; color: #4A5D70">Your students</p><p style="margin: 6px 0 0; font-size: 28px; font-weight: 800; color: #0F3152">12</p></div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px; align-items: start">
+      <section style="background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-size: 18px; font-weight: 800; color: #0F3152">Today's sessions</h2>
+        <div style="display: flex; gap: 14px; align-items: center; padding: 14px; border-radius: 16px; background: #0F3152; color: #FFFFFF">
+          <div style="text-align: center; min-width: 64px"><p style="margin: 0; font-size: 20px; font-weight: 800">11:00</p><p style="margin: 0; font-size: 12px; color: #C9D6E3">45 min</p></div>
+          <img src="../assets/aa-heroA.jpg" alt="" style="width: 44px; height: 44px; border-radius: 22px; object-fit: cover">
+          <div style="flex: 1"><p style="margin: 0; font-weight: 700">[Student name]</p><p style="margin: 2px 0 0; font-size: 13px; color: #C9D6E3">Personal statement review · UK</p></div>
+          <a href="#" style="text-decoration: none; font-weight: 700; font-size: 14px; color: #0F3152; background: #CFA96E; padding: 10px 16px; border-radius: 10px">Join</a>
+        </div>
+        <div style="display: flex; gap: 14px; align-items: center; padding: 14px; border-radius: 16px; border: 1px solid #E3EAF1">
+          <div style="text-align: center; min-width: 64px"><p style="margin: 0; font-size: 20px; font-weight: 800; color: #0F3152">16:00</p><p style="margin: 0; font-size: 12px; color: #4A5D70">30 min</p></div>
+          <img src="../assets/aa-heroM.jpg" alt="" style="width: 44px; height: 44px; border-radius: 22px; object-fit: cover">
+          <div style="flex: 1"><p style="margin: 0; font-weight: 700">[Student name]</p><p style="margin: 2px 0 0; font-size: 13px; color: #4A5D70">Shortlisting · Canada</p></div>
+          <a href="#" style="font-weight: 700; font-size: 14px">Prepare</a>
+        </div>
+      </section>
+      <section style="background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+        <h2 style="margin: 0; font-size: 18px; font-weight: 800; color: #0F3152">Documents to approve</h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #EEF2F6"><div><p style="margin: 0; font-weight: 700; font-size: 14px">IELTS Report</p><p style="margin: 2px 0 0; font-size: 13px; color: #4A5D70">[Student name] · shared today</p></div><div style="display: flex; gap: 8px"><a href="#" style="font-weight: 700; font-size: 14px; padding: 8px">Open</a><button style="font: inherit; font-weight: 700; font-size: 13px; padding: 8px 12px; border-radius: 8px; border: 0; background: #1C6B3F; color: #FFFFFF; cursor: pointer">Approve</button></div></div>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #EEF2F6"><div><p style="margin: 0; font-weight: 700; font-size: 14px">Personal Statement</p><p style="margin: 2px 0 0; font-size: 13px; color: #4A5D70">[Student name] · yesterday</p></div><div style="display: flex; gap: 8px"><a href="#" style="font-weight: 700; font-size: 14px; padding: 8px">Open</a><button style="font: inherit; font-weight: 700; font-size: 13px; padding: 8px 12px; border-radius: 8px; border: 0; background: #1C6B3F; color: #FFFFFF; cursor: pointer">Approve</button></div></div>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0"><div><p style="margin: 0; font-weight: 700; font-size: 14px">Academic Documents 1</p><p style="margin: 2px 0 0; font-size: 13px; color: #4A5D70">[Student name] · 2 days ago</p></div><div style="display: flex; gap: 8px"><a href="#" style="font-weight: 700; font-size: 14px; padding: 8px">Open</a><button style="font: inherit; font-weight: 700; font-size: 13px; padding: 8px 12px; border-radius: 8px; border: 0; background: #1C6B3F; color: #FFFFFF; cursor: pointer">Approve</button></div></div>
+      </section>
+      <section style="background: #FFFFFF; border: 1px solid #F6D3CF; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-size: 18px; font-weight: 800; color: #0F3152">New enquiry</h2><span style="font-size: 12px; font-weight: 700; color: #A8231A; background: #FDECEA; padding: 4px 10px; border-radius: 999px">Reply within 6 h</span></div>
+        <p style="margin: 0; font-weight: 700">[Lead name] · wants Master's in the UK, Sep 2027</p>
+        <p style="margin: 0; font-size: 14px; color: #4A5D70; line-height: 1.55">“I have a 3.2 CGPA in computer science and want to know which universities fit my budget.”</p>
+        <div style="display: flex; gap: 8px"><a href="#" style="text-decoration: none; font-weight: 700; font-size: 14px; color: #FFFFFF; background: #0F3152; padding: 10px 16px; border-radius: 10px">Reply</a><a href="#" style="font-weight: 700; font-size: 14px; padding: 10px 6px">Mark contacted</a></div>
+      </section>
+      <section style="background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+        <h2 style="margin: 0; font-size: 18px; font-weight: 800; color: #0F3152">Student deadlines (next 14 days)</h2>
+        <div style="display: flex; justify-content: space-between; font-size: 14px; padding: 8px 0; border-bottom: 1px solid #EEF2F6"><span>[Student] · [University B]</span><span style="color: #A8231A; font-weight: 700">In 9 days</span></div>
+        <div style="display: flex; justify-content: space-between; font-size: 14px; padding: 8px 0"><span>[Student] · [University D]</span><span style="font-weight: 700">In 13 days</span></div>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

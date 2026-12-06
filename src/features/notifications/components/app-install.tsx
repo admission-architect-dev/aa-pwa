@@ -7,11 +7,28 @@ import { Button } from "@/components/ui/button";
 
 import { subscribePush, unsubscribePush } from "../server/actions";
 
-/** Registers the service worker once per page load (SRD 5.6). Rendered in the root layout. */
+type ServiceWorkerHost = Pick<ServiceWorkerContainer, "register" | "getRegistrations">;
+
+/**
+ * Production: registers the service worker (SRD 5.6), exactly as before.
+ * Development: never registers it, and removes one left by an earlier dev visit. The worker serves
+ * /_next/static/ cache-first, which is right for production's content-hashed files but kept stale
+ * CSS in `next dev`, where file names don't change when their content does.
+ */
+export async function syncServiceWorker(nodeEnv: string | undefined, host: ServiceWorkerHost): Promise<void> {
+  if (nodeEnv === "development") {
+    const registrations = await host.getRegistrations();
+    await Promise.all(registrations.map((registration) => registration.unregister()));
+    return;
+  }
+  await host.register("/sw.js", { scope: "/" });
+}
+
+/** Runs syncServiceWorker once per page load. Rendered in the root layout. */
 export function ServiceWorkerRegistration() {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
-    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => undefined);
+    syncServiceWorker(process.env.NODE_ENV, navigator.serviceWorker).catch(() => undefined);
   }, []);
   return null;
 }

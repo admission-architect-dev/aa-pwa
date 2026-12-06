@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mentor availability</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1D5687}a:hover{color:#0F3152}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 1000px; background: #F4F7FA; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; color: #0F2238; display: flex; flex-wrap: wrap; align-items: stretch">
+  <aside style="flex: 1 1 248px; max-width: 100%; background: #0F3152; padding: 24px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 8px"><span style="width: 40px; height: 40px; border-radius: 10px; background: #FFFFFF; display: inline-flex; align-items: center; justify-content: center"><img src="../assets/logo-emblem.png" alt="" style="width: 32px; height: 27px; object-fit: contain"></span><div><p style="margin: 0; font-weight: 800; font-size: 13px; color: #FFFFFF; letter-spacing: 0.03em">ADMISSION ARCHITECT</p><p style="margin: 2px 0 0; font-size: 12px; color: #CFA96E; font-weight: 700">Mentor</p></div></div>
+    <nav aria-label="Mentor portal" style="display: flex; flex-direction: column; gap: 4px; font-size: 15px; font-weight: 600">
+      <a href="Mentor-Dashboard.dc.html" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; color: #C9D6E3">Dashboard</a>
+      <a href="#" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; color: #C9D6E3">Leads</a>
+      <a href="Mentor-Availability.dc.html" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; background: rgba(255,255,255,0.12); color: #FFFFFF">Availability</a>
+      <a href="#" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; color: #C9D6E3">Bookings</a>
+      <a href="#" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; color: #C9D6E3">Sessions</a>
+      <a href="#" style="text-decoration: none; padding: 11px 12px; border-radius: 12px; color: #C9D6E3">Students</a>
+    </nav>
+  </aside>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 32px 40px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 22px">
+    <div><h1 style="margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; color: #0F3152">Availability</h1><p style="margin: 6px 0 0; font-size: 15px; color: #4A5D70">Your profile, weekly hours and time off. Students book inside these hours.</p></div>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px; align-items: start">
+      <section style="background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+        <h2 style="margin: 0; font-size: 18px; font-weight: 800; color: #0F3152">Profile students see</h2>
+        <div style="display: flex; gap: 16px; align-items: center"><img src="../assets/aa-mentor.jpg" alt="" style="width: 72px; height: 72px; border-radius: 36px; object-fit: cover"><button style="font: inherit; font-weight: 700; font-size: 14px; padding: 10px 14px; border-radius: 10px; border: 1px solid #B9C7D4; background: #FFFFFF; color: #0F3152; cursor: pointer">Change photo</button></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><label for="h" style="font-size: 14px; font-weight: 600">Headline</label><input id="h" value="UK master's admissions · personal statements" style="font: inherit; font-size: 15px; padding: 12px; border: 1px solid #C9D4DF; border-radius: 10px"></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><label for="ab" style="font-size: 14px; font-weight: 600">About you</label><textarea id="ab" rows="4" style="font: inherit; font-size: 15px; padding: 12px; border: 1px solid #C9D4DF; border-radius: 10px; resize: vertical">[A short, friendly introduction.]</textarea></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 14px; font-weight: 600">Countries you advise on</span><div style="display: flex; gap: 8px; flex-wrap: wrap"><span style="font-size: 13px; font-weight: 700; padding: 7px 12px; border-radius: 999px; background: #EAF1F8; color: #0F3152">United Kingdom ×</span><span style="font-size: 13px; font-weight: 700; padding: 7px 12px; border-radius: 999px; background: #EAF1F8; color: #0F3152">Ireland ×</span><span style="font-size: 13px; font-weight: 700; padding: 7px 12px; border-radius: 999px; border: 1px dashed #B9C7D4; color: #4A5D70">+ Add</span></div></div>
+      </section>
+      <section style="background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap"><h2 style="margin: 0; font-size: 18px; font-weight: 800; color: #0F3152">Weekly hours</h2><span style="font-size: 13px; color: #4A5D70">Time zone: Asia/Karachi</span></div>
+        <div style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF2F6"><span style="width: 48px; font-weight: 700">Mon</span><span style="font-size: 14px; padding: 8px 12px; border-radius: 10px; background: #EAF1F8; color: #0F3152; font-weight: 600">09:00 – 17:00</span><a href="#" style="margin-left: auto; font-size: 14px; font-weight: 700">+ Add</a></div>
+        <div style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF2F6"><span style="width: 48px; font-weight: 700">Tue</span><span style="font-size: 14px; padding: 8px 12px; border-radius: 10px; background: #EAF1F8; color: #0F3152; font-weight: 600">09:00 – 17:00</span><a href="#" style="margin-left: auto; font-size: 14px; font-weight: 700">+ Add</a></div>
+        <div style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF2F6; flex-wrap: wrap"><span style="width: 48px; font-weight: 700">Wed</span><span style="font-size: 14px; padding: 8px 12px; border-radius: 10px; background: #EAF1F8; color: #0F3152; font-weight: 600">09:00 – 12:00</span><span style="font-size: 14px; padding: 8px 12px; border-radius: 10px; background: #FDECEA; color: #A8231A; font-weight: 600; border: 1px solid #F6D3CF">11:00 – 14:00</span><span style="font-size: 13px; color: #A8231A; font-weight: 700; flex-basis: 100%; padding-left: 60px">These hours overlap. Change one before saving.</span></div>
+        <div style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF2F6"><span style="width: 48px; font-weight: 700">Thu</span><span style="font-size: 14px; color: #4A5D70">Not available</span><a href="#" style="margin-left: auto; font-size: 14px; font-weight: 700">+ Add</a></div>
+        <div style="display: flex; align-items: center; gap: 12px; padding: 10px 0"><span style="width: 48px; font-weight: 700">Fri</span><span style="font-size: 14px; padding: 8px 12px; border-radius: 10px; background: #EAF1F8; color: #0F3152; font-weight: 600">14:00 – 18:00</span><a href="#" style="margin-left: auto; font-size: 14px; font-weight: 700">+ Add</a></div>
+        <button style="align-self: flex-start; font: inherit; font-weight: 700; font-size: 15px; padding: 12px 20px; border-radius: 12px; border: 0; background: #0F3152; color: #FFFFFF; cursor: pointer">Save profile and hours</button>
+      </section>
+      <section style="background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-size: 18px; font-weight: 800; color: #0F3152">Time off</h2>
+        <p style="margin: 0; font-size: 14px; color: #4A5D70">Students can't book during these times. Booked sessions are not cancelled.</p>
+        <div style="display: flex; justify-content: space-between; font-size: 14px; padding: 10px 14px; border-radius: 12px; background: #F4F7FA"><span style="font-weight: 600">24 Dec – 2 Jan · Holidays</span><a href="#" style="font-weight: 700">Remove</a></div>
+        <button style="align-self: flex-start; font: inherit; font-weight: 700; font-size: 14px; padding: 10px 16px; border-radius: 10px; border: 1px solid #B9C7D4; background: #FFFFFF; color: #0F3152; cursor: pointer">+ Add time off</button>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
