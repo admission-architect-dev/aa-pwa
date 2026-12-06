@@ -11,7 +11,9 @@ const PRIMARY_LINK =
 const MORE_LINK = "flex min-h-11 items-center rounded-control px-3 text-sm font-medium text-on-brand-muted no-underline hover:bg-white/8 hover:text-white";
 const ACTIVE = "bg-white/12 text-white";
 
-type StudentShellProps = {
+type PortalShellProps = {
+  /** Small label under the logo, e.g. "Mentor". Students have none. */
+  areaLabel?: string;
   /** Bell and initials; streamed in after the session check. */
   account: ReactNode;
   /** The sidebar's links for this role (PortalSidebarNav), streamed in after the session check. */
@@ -24,9 +26,9 @@ type StudentShellProps = {
 };
 
 /** The sidebar's link lists for one role's menu (portalNavFor). */
-export function PortalSidebarNav({ nav }: { nav: PortalNav }) {
+export function PortalSidebarNav({ nav, label = "Student portal" }: { nav: PortalNav; label?: string }) {
   return (
-    <nav aria-label="Student portal" className="flex flex-1 flex-col gap-6 px-3 pb-4">
+    <nav aria-label={label} className="flex flex-1 flex-col gap-6 px-3 pb-4">
       <ul className="flex flex-col gap-0.5">
         {nav.primary.map((item) => {
           const Icon = PORTAL_ICONS[item.href];
@@ -68,16 +70,18 @@ export function PortalSidebarNav({ nav }: { nav: PortalNav }) {
 }
 
 /**
- * Student portal frame (A-Dashboard, A-Phone): a navy sidebar from the large breakpoint,
- * and on phones a top bar plus a bottom tab bar with a More sheet. The menu for the
- * signed-in role (portalNavFor) is passed in, so a parent never sees Applications.
+ * Portal frame for students, parents and mentors (A-Dashboard, A-Phone, Mentor-Dashboard): a navy
+ * sidebar from the large breakpoint, and on phones a top bar plus a bottom tab bar with a More
+ * sheet. The menu for the signed-in role (portalNavFor) is passed in, so a parent never sees
+ * Applications and a mentor never sees student pages.
  */
-export function StudentShell({ account, sidebarNav, tabBar, signOutDark, children }: StudentShellProps) {
+export function PortalShell({ areaLabel, account, sidebarNav, tabBar, signOutDark, children }: PortalShellProps) {
   return (
     <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[17rem_1fr]">
       <aside className="hidden bg-brand text-on-brand lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto">
         <div className="px-5 pt-6 pb-4">
           <BrandMark tone="dark" />
+          {areaLabel ? <p className="mt-3 text-xs font-bold tracking-[0.1em] text-accent uppercase">{areaLabel}</p> : null}
         </div>
         <div className="flex flex-1 flex-col">{sidebarNav}</div>
         <div className="px-3 pb-5">{signOutDark}</div>

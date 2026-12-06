@@ -24,10 +24,12 @@ type PortalTabBarProps = {
   more: readonly NavItem[];
   /** Sign out, at the bottom of the More sheet. */
   signOut: ReactNode;
+  /** Accessible name of the tab bar, e.g. "Mentor". */
+  label?: string;
 };
 
 /** Phone navigation (A-Phone): four tabs and a More sheet. Hidden from the large breakpoint. */
-export function PortalTabBar({ tabs, more, signOut }: PortalTabBarProps) {
+export function PortalTabBar({ tabs, more, signOut, label = "Student portal" }: PortalTabBarProps) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const current = activeTab(pathname, tabs);
@@ -69,7 +71,7 @@ export function PortalTabBar({ tabs, more, signOut }: PortalTabBarProps) {
         <div className="mt-2 border-t border-line pt-2">{signOut}</div>
       </div>
 
-      <nav aria-label="Student portal" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
+      <nav aria-label={label} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
         <ul className="grid grid-cols-5">
           {tabs.map((tab) => {
             const Icon = PORTAL_ICONS[tab.href];

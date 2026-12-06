@@ -7,28 +7,40 @@ vi.mock("@/features/profiles/server/profile", () => ({ getOwnProfile: vi.fn() })
 vi.mock("@/lib/auth/current-user", () => ({ getCurrentUser: vi.fn() }));
 
 import { PortalTabBar } from "@/components/navigation/portal-tab-bar";
-import { PARENT_TABS, PORTAL_MORE_NAV, PORTAL_NAV, PORTAL_PRIMARY_NAV, PORTAL_TABS, portalNavFor } from "@/constants/navigation";
+import { MENTOR_NAV, MENTOR_TABS, PARENT_TABS, PORTAL_MORE_NAV, PORTAL_NAV, PORTAL_PRIMARY_NAV, PORTAL_TABS, portalNavFor } from "@/constants/navigation";
 import { initialsOf, PortalAccountView, unreadLabel } from "@/features/auth/components/portal-account";
 
-import { PortalSidebarNav, PortalSidebarSkeleton, PortalTabBarSkeleton, StudentShell } from "./student-shell";
+import { PortalSidebarNav, PortalSidebarSkeleton, PortalTabBarSkeleton, PortalShell } from "./portal-shell";
 
 const shellFor = (role: string) => {
   const nav = portalNavFor(role);
   return renderToStaticMarkup(
-    <StudentShell
+    <PortalShell
       account={<span>ACCOUNT</span>}
       sidebarNav={<PortalSidebarNav nav={nav} />}
       tabBar={<PortalTabBar tabs={nav.tabs} more={nav.phoneMore} signOut={<button type="button">Sign out light</button>} />}
       signOutDark={<button type="button">Sign out dark</button>}
     >
       <p>PAGE</p>
-    </StudentShell>,
+    </PortalShell>,
   );
 };
 const html = shellFor("student");
 const parentHtml = shellFor("parent");
+const mentorNav = portalNavFor("mentor");
+const mentorHtml = renderToStaticMarkup(
+  <PortalShell
+    areaLabel="Mentor"
+    account={<span>ACCOUNT</span>}
+    sidebarNav={<PortalSidebarNav nav={mentorNav} label="Mentor" />}
+    tabBar={<PortalTabBar tabs={mentorNav.tabs} more={mentorNav.phoneMore} signOut={<button type="button">Sign out light</button>} label="Mentor" />}
+    signOutDark={<button type="button">Sign out dark</button>}
+  >
+    <p>PAGE</p>
+  </PortalShell>,
+);
 
-describe("StudentShell", () => {
+describe("PortalShell", () => {
   it("reaches every existing portal page from the sidebar or the More list", () => {
     const shellHrefs = new Set([...PORTAL_PRIMARY_NAV, ...PORTAL_MORE_NAV].map((item) => item.href));
     for (const item of PORTAL_NAV) expect(shellHrefs.has(item.href), item.href).toBe(true);
@@ -100,6 +112,34 @@ describe("role-aware portal menu (frontend only; pages keep their own checks)", 
   });
 });
 
+describe("mentor menu (batch 4; frontend only, pages keep requirePermission)", () => {
+  it("has exactly the MENTOR_NAV pages, with Help under More", () => {
+    const hrefs = new Set([...mentorNav.primary, ...mentorNav.more, ...mentorNav.tabs, ...mentorNav.phoneMore].map((item) => item.href));
+    expect([...hrefs].sort()).toEqual(MENTOR_NAV.map((item) => item.href).sort());
+    expect(mentorNav.more.map((item) => item.label)).toEqual(["Help"]);
+    for (const item of MENTOR_NAV) expect(mentorHtml).toContain(`href="${item.href}"`);
+  });
+
+  it("never links to student or parent pages", () => {
+    for (const hidden of ["/dashboard\"", "/command-center", "/documents", "/payments", "/ai-assistant", "/notifications", "/profile", "/settings", "/help\""]) {
+      expect(mentorHtml).not.toContain(`href="${hidden}`);
+    }
+    expect(mentorHtml).not.toContain("Ask a counsellor");
+  });
+
+  it("has the Dashboard, Leads, Bookings and Students tabs, and Availability, Sessions and Help in More", () => {
+    expect(mentorNav.tabs.map((tab) => tab.label)).toEqual(["Dashboard", "Leads", "Bookings", "Students"]);
+    expect(mentorNav.tabs).toBe(MENTOR_TABS);
+    expect(mentorNav.phoneMore.map((item) => item.label)).toEqual(["Availability", "Sessions", "Help"]);
+  });
+
+  it("names the area Mentor, in the sidebar label and the navigation landmarks", () => {
+    expect(mentorHtml).toMatch(/>Mentor<\/p>/);
+    expect(mentorHtml.match(/<nav aria-label="Mentor"/g)).toHaveLength(2);
+    expect(html).not.toContain('aria-label="Mentor"');
+  });
+});
+
 describe("portal account", () => {
   it("says the unread count in words", () => {
     expect(unreadLabel(0)).toBe("Notifications, none unread");
@@ -111,6 +151,12 @@ describe("portal account", () => {
     expect(initialsOf("  zara  ")).toBe("Z");
     expect(initialsOf("Muhammad Ali Raza Siddiqui")).toBe("MS");
     expect(initialsOf("")).toBe("?");
+  });
+
+  it("for mentors, shows initials and name with no student-area links", () => {
+    const view = renderToStaticMarkup(<PortalAccountView name="Sara Malik" unread={0} linked={false} />);
+    expect(view).toContain(">SM</span>");
+    expect(view).not.toContain("href=");
   });
 
   it("caps the badge at 99+ but keeps the full count for screen readers", () => {

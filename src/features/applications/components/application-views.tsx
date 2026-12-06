@@ -170,7 +170,7 @@ export async function ApplicationList({ user, studentId, detailBasePath, showCal
 }
 
 /** One application: checklist (APP-02), edit form, status history (APP-01). */
-export async function ApplicationDetailView({ user, applicationId, listPath }: { user: SessionUser; applicationId: string; listPath: string }) {
+export async function ApplicationDetailView({ user, applicationId, listPath, listLabel = "All applications" }: { user: SessionUser; applicationId: string; listPath: string; listLabel?: string }) {
   const detail = await getApplication(user, applicationId);
   if (!detail) notFound();
   const { application, checklist, canApprove } = detail;
@@ -180,7 +180,7 @@ export async function ApplicationDetailView({ user, applicationId, listPath }: {
     <div className="mt-6 flex flex-col gap-6">
       <p>
         <Link href={listPath} className="inline-flex min-h-11 items-center text-sm font-bold text-link underline-offset-2 hover:underline">
-          ← All applications
+          ← {listLabel}
         </Link>
       </p>
       <div className={`${PANEL} flex flex-wrap items-center justify-between gap-3 p-5`}>

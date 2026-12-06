@@ -1,21 +1,21 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import type { StudentDashboard } from "../server/dashboards";
+import type { CounsellorDashboard, StudentDashboard } from "../server/dashboards";
 
-const fixtures = vi.hoisted(() => ({ student: null as unknown as StudentDashboard }));
+const fixtures = vi.hoisted(() => ({ student: null as unknown as StudentDashboard, counsellor: null as unknown as CounsellorDashboard }));
 
 vi.mock("../server/dashboards", () => ({
   studentDashboard: async () => fixtures.student,
   parentDashboard: async () => ({ children: [] }),
-  counsellorDashboard: vi.fn(),
+  counsellorDashboard: async () => fixtures.counsellor,
   adminDashboard: vi.fn(),
 }));
 vi.mock("@/features/help/components/help-views", () => ({ FirstVisitTour: () => null }));
 vi.mock("@/lib/server-deps", () => ({ getServerDeps: () => ({ clock: { now: () => new Date("2026-12-02T04:00:00Z") } }) }));
 vi.mock("@/features/profiles/server/profile", () => ({ getOwnProfile: async () => ({ name: "Ayesha Khan" }) }));
 
-import { daysLeftLabel, DashboardGreeting, greetingFor, StudentHome } from "./dashboard-views";
+import { CounsellorHome, daysLeftLabel, daysUntil, DashboardGreeting, documentTitle, greetingFor, replyLabel, StudentHome } from "./dashboard-views";
 
 const user = { id: "u1", role: "student", status: "active", permissions: new Set(), sessionId: "s1" } as never;
 const EMPTY: StudentDashboard = { nextSteps: [], deadlines: [], documents: { approved: 0, required: 0 }, applications: { total: 0, submitted: 0, offers: 0 }, sessions: [], scores: [], internships: [] };
@@ -45,7 +45,7 @@ describe("student dashboard", () => {
 
   it("shows deadlines as words, never colour alone", async () => {
     const html = await render({ ...EMPTY, deadlines: [{ label: "Uni deadline", date: "2026-12-05", href: "/command-center/x", daysLeft: 3 }] });
-    expect(html).toContain("In 3 days");
+    expect(html).toContain("3 days left");
   });
 
   it("never shows mockup sample values", async () => {
@@ -67,6 +67,68 @@ describe("greeting", () => {
 
   it("picks the greeting by hour and days-left words", () => {
     expect([greetingFor(9), greetingFor(13), greetingFor(20)]).toEqual(["Good morning", "Good afternoon", "Good evening"]);
-    expect([daysLeftLabel(0), daysLeftLabel(1), daysLeftLabel(5)]).toEqual(["Today", "Tomorrow", "In 5 days"]);
+    expect([daysLeftLabel(0), daysLeftLabel(1), daysLeftLabel(5)]).toEqual(["Today", "1 day left", "5 days left"]);
+  });
+});
+
+describe("mentor dashboard (Mentor-Dashboard)", () => {
+  const NONE: CounsellorDashboard = { students: [], leads: [], today: [], documentsToReview: [], deadlines: [] };
+  const renderMentor = async (data: CounsellorDashboard) => {
+    fixtures.counsellor = data;
+    return renderToStaticMarkup(await CounsellorHome({ user: { ...(user as object), role: "mentor" } as never }));
+  };
+
+  it("shows an empty state in every card for a mentor with nothing yet", async () => {
+    const html = await renderMentor(NONE);
+    for (const text of ["No sessions today.", "No new enquiries assigned to you.", "Nothing waiting for you.", "No deadlines in the next 14 days.", "Students appear here after their first session with you."]) {
+      expect(html).toContain(text);
+    }
+    for (const label of ["Sessions today", "Enquiries to answer", "Documents to approve", "Your students"]) expect(html).toContain(label);
+  });
+
+  it("counts the tiles from the lists, and caps at 20+ where the list is capped", async () => {
+    const leads = Array.from({ length: 20 }, (_, index) => ({ id: `l${index}`, name: `Lead ${index}`, hoursLeft: 10 + index }));
+    const html = await renderMentor({ ...NONE, leads, students: [{ id: "s1", name: "Bilal", inactive: true }] });
+    expect(html).toContain(">20+</p>");
+    expect(html).toContain("1 inactive for 30+ days");
+    expect(html).toContain("Inactive 30+ days");
+  });
+
+  it("writes reply times and deadlines in words", async () => {
+    const html = await renderMentor({
+      ...NONE,
+      leads: [{ id: "l1", name: "Hina", hoursLeft: 6 }],
+      deadlines: [{ applicationId: "a1", studentName: "Bilal", universityName: "Northgate", deadline: "2026-12-11" }],
+    });
+    expect(html).toContain("Reply within 6 h");
+    expect(html).toContain("10 days left"); // to 23:59 PKT on 11 Dec, like the applications page
+    expect(html).toContain('href="/mentor/leads/l1"');
+    expect(html).toContain('href="/mentor/applications/a1"');
+    expect(replyLabel(0)).toEqual({ text: "Reply overdue", tone: "danger" });
+    expect(replyLabel(3).tone).toBe("danger");
+  });
+
+  it("links sessions to their booking and documents to the student, with catalogue titles", async () => {
+    const html = await renderMentor({
+      ...NONE,
+      today: [{ id: "b1", name: "Personal statement review", startAt: "2026-12-02T06:00:00.000Z", withName: "Bilal" }],
+      documentsToReview: [{ documentId: "d1", studentId: "s1", studentName: "Bilal", typeKey: "proof-of-address" }],
+    });
+    expect(html).toContain('href="/mentor/bookings/b1"');
+    expect(html).toContain(">11:00</span>");
+    expect(html).toContain("Proof of Address");
+    expect(html).toContain('href="/mentor/students/s1"');
+    expect(documentTitle("custom-thing")).toBe("Custom thing");
+  });
+
+  it("counts days left like the applications page: up to 23:59 Pakistan time on the deadline day", () => {
+    expect(daysUntil("2026-12-02", new Date("2026-12-02T04:00:00Z"))).toBe(1);
+    expect(daysUntil("2026-12-12", new Date("2026-12-03T22:00:00Z"))).toBe(9); // 03:00 on 4 Dec in Karachi
+    expect(daysLeftLabel(daysUntil("2026-12-02", new Date("2026-12-02T04:00:00Z")))).toBe("1 day left");
+  });
+
+  it("never shows mockup sample values", async () => {
+    const html = await renderMentor(NONE);
+    for (const sample of ["[Student", "[Lead name]", "45 min", "Join", "Mark contacted", "Approve<", "shared today"]) expect(html).not.toContain(sample);
   });
 });

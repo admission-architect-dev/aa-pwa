@@ -2,7 +2,9 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { EmptyState } from "@/components/feedback/empty-state";
+import { buttonClassName } from "@/components/ui/button";
 import { StatusPill } from "@/components/ui/status-pill";
+import { DEFAULT_DOCUMENT_TYPES } from "@/features/document-vault/catalogue";
 import { FirstVisitTour } from "@/features/help/components/help-views";
 import { formatMoney } from "@/features/payments/money";
 import { SCORE_SOURCE_LABELS, type ScoreSource } from "@/features/profiles/constants/profile.constants";
@@ -14,24 +16,6 @@ import { adminDashboard, counsellorDashboard, parentDashboard, studentDashboard 
 
 const now = () => getServerDeps().clock.now();
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Karachi" });
-
-function Panel({ id, title, href, linkText, children }: { id: string; title: string; href?: string; linkText?: string; children: ReactNode }) {
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id={id} className="text-lg font-semibold">
-          {title}
-        </h2>
-        {href ? (
-          <Link href={href} className="text-sm font-semibold text-brand-strong underline">
-            {linkText ?? "See all"}
-          </Link>
-        ) : null}
-      </div>
-      {children}
-    </section>
-  );
-}
 
 const muted = (text: string) => <p className="text-sm text-ink-muted">{text}</p>;
 
@@ -59,11 +43,13 @@ function DashCard({ id, title, href, linkText, className, children }: { id: stri
   );
 }
 
-/** "In 3 days" / "Today" / "Tomorrow", always in words. */
+/**
+ * Days left in words, worded like the applications page. daysLeft counts up to the end of the
+ * deadline day (23:59 Pakistan time), so on the deadline day itself it is 1: "1 day left".
+ */
 export function daysLeftLabel(daysLeft: number): string {
   if (daysLeft <= 0) return "Today";
-  if (daysLeft === 1) return "Tomorrow";
-  return `In ${daysLeft} days`;
+  return `${daysLeft} day${daysLeft === 1 ? "" : "s"} left`;
 }
 
 /** Documents ring: the share is drawn, and the same numbers are written beside it. */
@@ -296,92 +282,187 @@ export function greetingFor(hour: number): string {
   return "Good evening";
 }
 
-export async function DashboardGreeting({ user }: { user: SessionUser }) {
+export async function DashboardGreeting({ user, action }: { user: SessionUser; action?: ReactNode }) {
   const [profile, today] = [await getOwnProfile(user), now()];
   const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Asia/Karachi" }).format(today));
   const date = today.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Karachi" });
   const firstName = profile.name.trim().split(/\s+/)[0] ?? "";
   return (
-    <header className="flex flex-col gap-1">
-      <p className="text-sm font-semibold text-ink-muted">{date}</p>
-      <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em] text-brand sm:text-[2.125rem]">
-        {greetingFor(hour)}
-        {firstName ? `, ${firstName}` : ""}
-      </h1>
+    <header className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-col gap-1">
+        <p className="text-sm font-semibold text-ink-muted">{date}</p>
+        <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em] text-brand sm:text-[2.125rem]">
+          {greetingFor(hour)}
+          {firstName ? `, ${firstName}` : ""}
+        </h1>
+      </div>
+      {action}
     </header>
   );
 }
 
-// ─── Counsellor ────────────────────────────────────────────────────────────
+// ─── Counsellor (Mentor-Dashboard) ─────────────────────────────────────────
+
+const LIST_CAP = 20; // counsellorDashboard returns at most 20 of each list
+const countText = (items: readonly unknown[]) => (items.length >= LIST_CAP ? `${LIST_CAP}+` : String(items.length));
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Karachi" });
+const DOCUMENT_TITLES = new Map(DEFAULT_DOCUMENT_TYPES.map((type) => [type.key, type.title]));
+
+/** The catalogue title for a document type, e.g. "passport" → "Passport". */
+export function documentTitle(typeKey: string): string {
+  const title = DOCUMENT_TITLES.get(typeKey);
+  if (title) return title;
+  const words = typeKey.replace(/-/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** Days left to a YYYY-MM-DD deadline, counted like the applications page: up to 23:59 Pakistan time. */
+export function daysUntil(deadline: string, now: Date): number {
+  return Math.ceil((Date.parse(`${deadline}T23:59:00+05:00`) - now.getTime()) / 86_400_000);
+}
+
+/** An enquiry's reply time, always in words. */
+export function replyLabel(hoursLeft: number): { text: string; tone: "danger" | "warning" } {
+  if (hoursLeft <= 0) return { text: "Reply overdue", tone: "danger" };
+  return { text: `Reply within ${hoursLeft} h`, tone: hoursLeft <= 4 ? "danger" : "warning" };
+}
+
+const deadlineTone = (days: number) => (days <= 3 ? "danger" : days <= 7 ? "warning" : "neutral");
+
+function Tile({ label, value, note }: { label: string; value: string; note?: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-[18px] border border-line bg-surface p-4">
+      <p className="text-sm font-semibold text-ink-muted">{label}</p>
+      <p className="text-[1.75rem] leading-none font-extrabold text-brand">{value}</p>
+      {note}
+    </div>
+  );
+}
+
+const ROW = "flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line pt-3 first:border-0 first:pt-0";
 
 export async function CounsellorHome({ user }: { user: SessionUser }) {
-  const data = await counsellorDashboard(user, now());
+  const today = now();
+  const data = await counsellorDashboard(user, today);
+  const soonest = data.leads[0];
+  const inactive = data.students.filter((student) => student.inactive).length;
   return (
     <>
       <FirstVisitTour user={user} />
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <Panel id="leads" title="New enquiries" href="/mentor/leads">
-          {data.leads.length === 0 ? muted("No new enquiries assigned to you.") : null}
-          <ul className="flex flex-col gap-1 text-sm">
-            {data.leads.map((lead) => (
-              <li key={lead.id} className="flex justify-between gap-2">
-                <Link href={`/mentor/leads/${lead.id}`} className="underline">
-                  {lead.name}
-                </Link>
-                <span className={lead.hoursLeft <= 4 ? "font-semibold text-danger" : "text-ink-muted"}>{lead.hoursLeft <= 0 ? "overdue" : `${lead.hoursLeft} h left`}</span>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-        <Panel id="today" title="Today's sessions" href="/mentor/bookings">
-          {data.today.length === 0 ? muted("Nothing today.") : null}
-          <ul className="flex flex-col gap-1 text-sm">
-            {data.today.map((session) => (
-              <li key={session.id}>
-                {when(session.startAt)} · {session.name} with {session.withName}
-              </li>
-            ))}
-          </ul>
-        </Panel>
-        <Panel id="documents" title="Documents to approve">
-          {data.documentsToReview.length === 0 ? muted("Nothing waiting.") : null}
-          <ul className="flex flex-col gap-1 text-sm">
-            {data.documentsToReview.map((document) => (
-              <li key={document.documentId}>
-                <Link href={`/mentor/students/${document.studentId}`} className="underline">
-                  {document.studentName}
-                </Link>{" "}
-                · {document.typeKey.replace(/-/g, " ")}
-              </li>
-            ))}
-          </ul>
-        </Panel>
-        <Panel id="deadlines" title="Application deadlines (next 14 days)">
-          {data.deadlines.length === 0 ? muted("None coming up.") : null}
-          <ul className="flex flex-col gap-1 text-sm">
-            {data.deadlines.map((deadline) => (
-              <li key={deadline.applicationId}>
-                <Link href={`/mentor/applications/${deadline.applicationId}`} className="underline">
-                  {deadline.studentName}: {deadline.universityName}
-                </Link>{" "}
-                · {deadline.deadline}
-              </li>
-            ))}
-          </ul>
-        </Panel>
-        <Panel id="students" title={`Your students (${data.students.length})`} href="/mentor/students">
-          {data.students.length === 0 ? muted("Students appear here after their first session with you.") : null}
-          <ul className="flex flex-col gap-1 text-sm">
-            {data.students.map((student) => (
-              <li key={student.id}>
-                <Link href={`/mentor/students/${student.id}`} className="underline">
-                  {student.name}
-                </Link>
-                {student.inactive ? <span className="ml-1 text-ink-muted">· inactive for 30+ days</span> : null}
-              </li>
-            ))}
-          </ul>
-        </Panel>
+      <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Tile label="Sessions today" value={countText(data.today)} />
+        <Tile
+          label="Enquiries to answer"
+          value={countText(data.leads)}
+          note={soonest ? <StatusPill tone={replyLabel(soonest.hoursLeft).tone} className="self-start">{replyLabel(soonest.hoursLeft).text}</StatusPill> : null}
+        />
+        <Tile label="Documents to approve" value={countText(data.documentsToReview)} />
+        <Tile label="Your students" value={String(data.students.length)} note={inactive > 0 ? <p className="text-sm text-ink-muted">{inactive} inactive for 30+ days</p> : null} />
+      </div>
+
+      <div className="mt-5 grid gap-5 lg:grid-cols-2">
+        <DashCard id="today" title="Today's sessions" href="/mentor/bookings" linkText="All bookings">
+          {data.today.length === 0 ? (
+            muted("No sessions today.")
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {data.today.map((session) => (
+                <li key={session.id} className={ROW}>
+                  <span className="flex items-center gap-3">
+                    <span className="min-w-14 font-extrabold text-brand">{timeOf(session.startAt)}</span>
+                    <span>
+                      <span className="block font-bold text-ink">{session.withName || "Student"}</span>
+                      <span className="block text-sm text-ink-muted">{session.name}</span>
+                    </span>
+                  </span>
+                  <Link href={`/mentor/bookings/${session.id}`} className={CARD_LINK}>
+                    Open booking<span className="sr-only">: {session.name}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </DashCard>
+
+        <DashCard id="leads" title="New enquiries" href="/mentor/leads">
+          {data.leads.length === 0 ? (
+            muted("No new enquiries assigned to you.")
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {data.leads.map((lead) => {
+                const reply = replyLabel(lead.hoursLeft);
+                return (
+                  <li key={lead.id} className={ROW}>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-ink">{lead.name}</span>
+                      <StatusPill tone={reply.tone}>{reply.text}</StatusPill>
+                    </span>
+                    <Link href={`/mentor/leads/${lead.id}`} className={buttonClassName({ variant: "secondary" })}>
+                      Reply<span className="sr-only"> to {lead.name}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </DashCard>
+
+        <DashCard id="documents" title="Documents to approve">
+          {data.documentsToReview.length === 0 ? (
+            muted("Nothing waiting for you.")
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {data.documentsToReview.map((document) => (
+                <li key={document.documentId} className={ROW}>
+                  <span>
+                    <span className="block font-bold text-ink">{documentTitle(document.typeKey)}</span>
+                    <span className="block text-sm text-ink-muted">{document.studentName}</span>
+                  </span>
+                  <Link href={`/mentor/students/${document.studentId}`} className={CARD_LINK}>
+                    Open<span className="sr-only">: {documentTitle(document.typeKey)} for {document.studentName}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </DashCard>
+
+        <DashCard id="deadlines" title="Student deadlines (next 14 days)">
+          {data.deadlines.length === 0 ? (
+            muted("No deadlines in the next 14 days.")
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {data.deadlines.map((deadline) => {
+                const days = daysUntil(deadline.deadline, today);
+                return (
+                  <li key={deadline.applicationId} className={ROW}>
+                    <Link href={`/mentor/applications/${deadline.applicationId}`} className="min-h-11 content-center font-semibold text-link underline-offset-2 hover:underline">
+                      {deadline.studentName} · {deadline.universityName}
+                    </Link>
+                    <StatusPill tone={deadlineTone(days)}>{daysLeftLabel(days)}</StatusPill>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </DashCard>
+
+        <DashCard id="students" title={`Your students (${data.students.length})`} href="/mentor/students" className="lg:col-span-2">
+          {data.students.length === 0 ? (
+            muted("Students appear here after their first session with you.")
+          ) : (
+            <ul className="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
+              {data.students.map((student) => (
+                <li key={student.id} className="flex min-h-11 flex-wrap items-center gap-2">
+                  <Link href={`/mentor/students/${student.id}`} className="inline-flex min-h-11 items-center font-semibold text-link underline-offset-2 hover:underline">
+                    {student.name}
+                  </Link>
+                  {student.inactive ? <StatusPill tone="neutral">Inactive 30+ days</StatusPill> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </DashCard>
       </div>
     </>
   );

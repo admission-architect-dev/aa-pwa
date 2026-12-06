@@ -11,7 +11,7 @@ import { getServerDeps } from "@/lib/server-deps";
 
 import { LEAD_SOURCES, LEAD_STATUSES } from "../constants/lead.constants";
 import { listLeadsFor, listLeadsSchema, type LeadStaffView } from "../server/lead-staff";
-import { formatLeadDate, LeadStatusBadge } from "./lead-labels";
+import { formatLeadDate, LeadStatusBadge, leadSourceLabel } from "./lead-labels";
 
 const SEE_EXPORT: ReadonlySet<Role> = new Set<Role>(["admin", "super_admin"]);
 
@@ -34,13 +34,14 @@ function inboxHref(basePath: string, params: { status?: string; source?: string;
   return text ? `${basePath}?${text}` : basePath;
 }
 
-function FilterLink({ href, active, label }: { href: string; active: boolean; label: string }) {
+function FilterLink({ href, active, label, capitalize = false }: { href: string; active: boolean; label: string; capitalize?: boolean }) {
   return (
     <Link
       href={href}
       aria-current={active ? "true" : undefined}
       className={clsx(
-        "whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium capitalize no-underline",
+        "inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-4 text-sm font-semibold no-underline",
+        capitalize && "capitalize",
         active ? "bg-brand-soft text-brand-strong" : "text-ink-muted hover:bg-canvas hover:text-ink",
       )}
     >
@@ -55,9 +56,9 @@ function LeadRow({ lead, basePath }: { lead: LeadStaffView; basePath: string }) 
       <Link href={`${basePath}/${lead.id}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-ink no-underline hover:bg-canvas">
         <span className="min-w-0">
           <span className="block font-semibold">{lead.name}</span>
-          <span className="block truncate text-sm text-ink-muted">
+          <span className="block text-sm text-ink-muted [overflow-wrap:anywhere]">
             {lead.email} · {lead.destination}
-            {lead.level ? ` · ${lead.level}` : ""} · <span className="capitalize">{lead.source}</span>
+            {lead.level ? ` · ${lead.level}` : ""} · {leadSourceLabel(lead.source)}
           </span>
         </span>
         <span className="flex items-center gap-3 text-sm text-ink-muted">
@@ -88,34 +89,34 @@ export async function LeadInbox({ basePath, searchParams }: { basePath: string; 
 
   return (
     <div className="mt-6 flex flex-col gap-4">
-      <nav aria-label="Filter by status" className="flex gap-1 overflow-x-auto">
+      <nav aria-label="Filter by status" className="flex flex-wrap gap-1">
         <FilterLink href={inboxHref(basePath, { source: query.source })} active={!query.status} label="All" />
         {LEAD_STATUSES.map((status) => (
-          <FilterLink key={status} href={inboxHref(basePath, { status, source: query.source })} active={query.status === status} label={status} />
+          <FilterLink key={status} href={inboxHref(basePath, { status, source: query.source })} active={query.status === status} label={status} capitalize />
         ))}
       </nav>
-      <nav aria-label="Filter by source" className="flex gap-1 overflow-x-auto">
+      <nav aria-label="Filter by source" className="flex flex-wrap gap-1">
         <FilterLink href={inboxHref(basePath, { status: query.status })} active={!query.source} label="All sources" />
         {LEAD_SOURCES.map((source) => (
-          <FilterLink key={source} href={inboxHref(basePath, { status: query.status, source })} active={query.source === source} label={source} />
+          <FilterLink key={source} href={inboxHref(basePath, { status: query.status, source })} active={query.source === source} label={leadSourceLabel(source)} />
         ))}
       </nav>
       {page.items.length === 0 ? (
         <EmptyState title="No leads here" description="New enquiries and waitlist sign-ups will appear in this list." />
       ) : (
-        <ul className="divide-y divide-line rounded-card border border-line bg-surface">
+        <ul className="divide-y divide-line overflow-hidden rounded-[22px] border border-line bg-surface">
           {page.items.map((lead) => (
             <LeadRow key={lead.id} lead={lead} basePath={basePath} />
           ))}
         </ul>
       )}
       {SEE_EXPORT.has(user.role) ? (
-        <a href="/api/v1/admin/leads/export" className="self-start text-sm font-semibold">
+        <a href="/api/v1/admin/leads/export" className="inline-flex min-h-11 items-center self-start text-sm font-semibold">
           Download marketing list (CSV)
         </a>
       ) : null}
       {page.nextCursor ? (
-        <Link href={inboxHref(basePath, { status: query.status, source: query.source, cursor: page.nextCursor })} className="self-start text-sm font-semibold">
+        <Link href={inboxHref(basePath, { status: query.status, source: query.source, cursor: page.nextCursor })} className="inline-flex min-h-11 items-center self-start text-sm font-semibold">
           Older leads
         </Link>
       ) : null}

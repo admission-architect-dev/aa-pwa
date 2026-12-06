@@ -136,12 +136,25 @@ export const PARENT_TABS: readonly NavItem[] = [
 
 export type PortalNav = { primary: readonly NavItem[]; more: readonly NavItem[]; tabs: readonly NavItem[]; phoneMore: readonly NavItem[] };
 
+/** A mentor's phone tabs (Mentor-Dashboard); Availability, Sessions and Help go in More. */
+export const MENTOR_TABS: readonly NavItem[] = [
+  { href: "/mentor/dashboard", label: "Dashboard" },
+  { href: "/mentor/leads", label: "Leads" },
+  { href: "/mentor/bookings", label: "Bookings" },
+  { href: "/mentor/students", label: "Students" },
+];
+
 /**
  * The portal menu for a role (frontend only: every page keeps its own access check).
  * Students get the full menu; parents only Home, Forms to sign, Payments, Notifications, Help,
- * Profile and Settings.
+ * Profile and Settings; mentors only the mentor pages (MENTOR_NAV).
  */
 export function portalNavFor(role: string | null | undefined): PortalNav {
+  if (role === "mentor") {
+    const primary = MENTOR_NAV.filter((item) => item.href !== "/mentor/help");
+    const more = MENTOR_NAV.filter((item) => item.href === "/mentor/help");
+    return { primary, more, tabs: MENTOR_TABS, phoneMore: [...primary, ...more].filter((item) => !MENTOR_TABS.some((tab) => tab.href === item.href)) };
+  }
   const parent = role === "parent";
   const primary = parent ? PARENT_PRIMARY_NAV : PORTAL_PRIMARY_NAV;
   const more = parent ? PARENT_MORE_NAV : PORTAL_MORE_NAV;

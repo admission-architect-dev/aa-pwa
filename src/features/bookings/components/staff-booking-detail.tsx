@@ -39,7 +39,7 @@ export async function StaffBookingDetail({ params, backHref }: { params: Promise
           <NoteForm bookingId={booking.id} initial={booking.note} />
         </section>
       ) : null}
-      <p className="mt-8"><Link href={backHref}>Back to bookings</Link></p>
+      <p className="mt-8"><Link href={backHref} className="inline-flex min-h-11 items-center text-sm font-bold text-link underline-offset-2 hover:underline">Back to bookings</Link></p>
     </>
   );
 }
