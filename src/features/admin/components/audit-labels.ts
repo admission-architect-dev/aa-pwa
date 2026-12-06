@@ -65,6 +65,7 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   "guard.spike_alert": "Usage spike alert",
   "guardian.consent_declined": "Parent declined consent",
   "guardian.consent_given": "Parent gave consent",
+  "guardian.consent_not_needed": "Turned 18: parent approval no longer needed",
   "guardian.invited": "Parent invited",
   "help.guide_uploaded": "Help guide uploaded",
   "help.tip_saved": "Help tip saved",
