@@ -31,6 +31,7 @@ import {
   ROUTES,
   STATUS_LABELS,
 } from "../constants";
+import { type StatusChange, studentStatusProblem } from "../status-rules";
 import { ApplicationModel, type ApplicationRecord, CalendarFeedModel } from "./application.model";
 
 type AppDeps = Pick<ServerDeps, "env" | "clock" | "email">;
@@ -89,12 +90,25 @@ export function checklistStatus(line: ApplicationRecord["checklist"][number], do
   return line.approvedAt ? "approved" : "uploaded";
 }
 
-async function checklistViews(application: ApplicationRecord): Promise<ChecklistView[]> {
+async function checklistViews(application: Pick<ApplicationRecord, "studentId" | "checklist">): Promise<ChecklistView[]> {
   const documents = await DocumentModel.find({ ownerId: application.studentId, typeKey: op({ $in: application.checklist.map((line) => line.typeKey) }) }).lean<DocumentRecord[]>();
   return application.checklist.map((line) => {
     const document = documents.find((candidate) => candidate.typeKey === line.typeKey && candidate.slot === line.slot);
     return { typeKey: line.typeKey, slot: line.slot, title: line.title, status: checklistStatus(line, document), documentId: document?._id ?? null };
   });
+}
+
+/** QA #20: every checklist line has a file uploaded (approved or not). */
+async function allDocumentsUploaded(studentId: string, checklist: ApplicationRecord["checklist"]): Promise<boolean> {
+  return (await checklistViews({ studentId, checklist })).every((line) => line.status !== "missing");
+}
+
+/** QA #20: students follow the status order; counsellors and assigned mentors may correct anything. */
+async function assertStatusChange(user: SessionUser, studentId: string, change: Omit<StatusChange, "documentsUploaded">, checklist: ApplicationRecord["checklist"]): Promise<void> {
+  if (change.from === change.to || (await isCounsellor(user, studentId))) return;
+  const documentsUploaded = await allDocumentsUploaded(studentId, checklist);
+  const problem = studentStatusProblem({ ...change, documentsUploaded });
+  if (problem) throw new AppError("BUSINESS_RULE_VIOLATION", problem, [{ field: "status", code: "status_not_allowed", message: problem }]);
 }
 
 // ─── Create and update (APP-01) ────────────────────────────────────────────
@@ -171,6 +185,8 @@ export const createApplicationDefinition = {
       if (!course) throw new AppError("NOT_FOUND", "Course not found.");
     }
     const country = course?.country ?? input.country;
+    const checklist = await checklistTemplate(country, studentId, course?.level ?? null);
+    await assertStatusChange(user, studentId, { from: null, to: status, imported: input.imported }, checklist);
     const [created] = await ApplicationModel.create([
       {
         studentId,
@@ -187,7 +203,7 @@ export const createApplicationDefinition = {
         history: [{ status, at: now, by: user.id }],
         feePaid: input.feePaid,
         decisionNote: input.decisionNote,
-        checklist: await checklistTemplate(country, studentId, course?.level ?? null),
+        checklist,
         remindersSent: deadlineAt && !deadlineFlagged ? passedThresholds(deadlineAt, now) : [...REMINDER_DAYS],
         createdBy: user.id,
         createdAt: now,
@@ -215,6 +231,7 @@ export const updateApplicationDefinition = {
     const user = signedIn(ctx.user);
     const before = await applicationFor(user, input.applicationId);
     const status = parseStatus(input.status);
+    await assertStatusChange(user, before.studentId, { from: before.status, to: status, imported: false }, before.checklist);
     const now = ctx.deps.clock.now();
     const set: Record<string, unknown> = {
       universityName: input.universityName,
