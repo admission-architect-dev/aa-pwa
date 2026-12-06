@@ -202,7 +202,8 @@ export const uploadDocumentDefinition = {
   handler: async (input, ctx) => {
     const user = ctx.user;
     if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
-    if (!["student", "parent"].includes(user.role)) throw new AppError("FORBIDDEN", "Only students upload to their vault.");
+    // QA #38: the vault is the student's; parents sign forms instead.
+    if (user.role !== "student") throw new AppError("FORBIDDEN", "Only students upload to their vault.");
     await assertGuardianConsent(user, ctx.deps);
     const definition = await typeFor(input.type);
     if (input.slot > definition.slots) throw new AppError("VALIDATION_FAILED", "There's no such slot for this document.");
