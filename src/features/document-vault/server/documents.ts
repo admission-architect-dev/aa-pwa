@@ -212,7 +212,7 @@ export const uploadDocumentDefinition = {
  * bytes came in the request (small files) or from R2 after a direct upload (QA #29).
  */
 async function storeDocument(user: SessionUser, input: { type: string; slot: number; name?: string; body: Uint8Array }, ctx: GuardContext): Promise<{ documentId: string; version: number }> {
-    if (!["student", "parent"].includes(user.role)) throw new AppError("FORBIDDEN", "Only students upload to their vault.");
+    if (user.role !== "student") throw new AppError("FORBIDDEN", "Only students upload to their vault.");
     await assertGuardianConsent(user, ctx.deps);
     const definition = await typeFor(input.type);
     if (input.slot > definition.slots) throw new AppError("VALIDATION_FAILED", "There's no such slot for this document.");
@@ -310,7 +310,7 @@ export const startDirectUploadDefinition = {
   handler: async (input, ctx) => {
     const user = ctx.user;
     if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
-    if (!["student", "parent"].includes(user.role)) throw new AppError("FORBIDDEN", "Only students upload to their vault.");
+    if (user.role !== "student") throw new AppError("FORBIDDEN", "Only students upload to their vault.");
     await assertGuardianConsent(user, ctx.deps);
     const r2 = r2Backend();
     if (!r2) throw new AppError("INVALID_STATE", "Direct uploads aren't available. Try a file under 4 MB.");
