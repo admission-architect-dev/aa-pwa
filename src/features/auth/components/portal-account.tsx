@@ -6,11 +6,15 @@ import { getOwnProfile } from "@/features/profiles/server/profile";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import type { Role } from "@/lib/permissions/roles";
 
-/** "Ayesha Khan" → "AK"; one word → its first letter; empty → "?". */
+/** "Ayesha Khan" → "AK"; one word → its first letter; words without letters ("(test)", "-") are skipped; none → "?". */
 export function initialsOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return "?";
-  const letters = words.length === 1 ? words[0]!.slice(0, 1) : `${words[0]!.slice(0, 1)}${words.at(-1)!.slice(0, 1)}`;
+  const firsts = name
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.match(/\p{L}/u)?.[0])
+    .filter((letter): letter is string => Boolean(letter));
+  if (firsts.length === 0) return "?";
+  const letters = firsts.length === 1 ? firsts[0]! : `${firsts[0]!}${firsts.at(-1)!}`;
   return letters.toUpperCase();
 }
 
@@ -67,7 +71,7 @@ export function PortalAccountView({ name, unread, linked = true }: { name: strin
 export async function PortalAccount({ allow }: { allow: ReadonlySet<Role> }) {
   const user = await getCurrentUser();
   if (!user || !allow.has(user.role)) return null;
-  if (user.role === "mentor") {
+  if (user.role === "mentor" || user.role === "partner") {
     const profile = await getOwnProfile(user);
     return <PortalAccountView name={profile.name} unread={0} linked={false} />;
   }

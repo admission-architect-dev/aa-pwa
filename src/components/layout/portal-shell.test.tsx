@@ -7,7 +7,7 @@ vi.mock("@/features/profiles/server/profile", () => ({ getOwnProfile: vi.fn() })
 vi.mock("@/lib/auth/current-user", () => ({ getCurrentUser: vi.fn() }));
 
 import { PortalTabBar } from "@/components/navigation/portal-tab-bar";
-import { MENTOR_NAV, MENTOR_TABS, PARENT_TABS, PORTAL_MORE_NAV, PORTAL_NAV, PORTAL_PRIMARY_NAV, PORTAL_TABS, portalNavFor } from "@/constants/navigation";
+import { MENTOR_NAV, MENTOR_TABS, PARENT_TABS, PARTNER_NAV, PORTAL_MORE_NAV, PORTAL_NAV, PORTAL_PRIMARY_NAV, PORTAL_TABS, portalNavFor } from "@/constants/navigation";
 import { initialsOf, PortalAccountView, unreadLabel } from "@/features/auth/components/portal-account";
 
 import { PortalSidebarNav, PortalSidebarSkeleton, PortalTabBarSkeleton, PortalShell } from "./portal-shell";
@@ -140,6 +140,34 @@ describe("mentor menu (batch 4; frontend only, pages keep requirePermission)", (
   });
 });
 
+describe("partner menu (batch 5; frontend only, pages keep their own checks)", () => {
+  const partnerNav = portalNavFor("partner");
+  const partnerHtml = renderToStaticMarkup(
+    <PortalShell
+      areaLabel="Partner"
+      account={<span>ACCOUNT</span>}
+      sidebarNav={<PortalSidebarNav nav={partnerNav} label="Partner" />}
+      tabBar={<PortalTabBar tabs={partnerNav.tabs} more={partnerNav.phoneMore} signOut={<button type="button">Sign out light</button>} label="Partner" />}
+      signOutDark={<button type="button">Sign out dark</button>}
+    >
+      <p>PAGE</p>
+    </PortalShell>,
+  );
+
+  it("has only partner pages: Dashboard, Programmes, Submissions, and Help under More", () => {
+    const hrefs = new Set([...partnerNav.primary, ...partnerNav.more, ...partnerNav.tabs, ...partnerNav.phoneMore].map((item) => item.href));
+    for (const href of hrefs) expect(PARTNER_NAV.some((item) => item.href === href), href).toBe(true);
+    expect(partnerNav.primary.map((item) => item.label)).toEqual(["Dashboard", "Programmes", "Submissions"]);
+    expect(partnerNav.more.map((item) => item.label)).toEqual(["Help"]);
+    for (const hidden of ["/dashboard\"", "/mentor/", "/command-center", "/notifications", "/profile"]) expect(partnerHtml).not.toContain(`href="${hidden}`);
+  });
+
+  it("sizes the tab bar to its tabs plus More", () => {
+    expect(partnerHtml).toContain("grid-template-columns:repeat(4, minmax(0, 1fr))");
+    expect(html).toContain("grid-template-columns:repeat(5, minmax(0, 1fr))");
+  });
+});
+
 describe("portal account", () => {
   it("says the unread count in words", () => {
     expect(unreadLabel(0)).toBe("Notifications, none unread");
@@ -151,6 +179,8 @@ describe("portal account", () => {
     expect(initialsOf("  zara  ")).toBe("Z");
     expect(initialsOf("Muhammad Ali Raza Siddiqui")).toBe("MS");
     expect(initialsOf("")).toBe("?");
+    expect(initialsOf("Test Applicant Minor (test)")).toBe("TT");
+    expect(initialsOf("Sara - Ahmed")).toBe("SA");
   });
 
   it("for mentors, shows initials and name with no student-area links", () => {

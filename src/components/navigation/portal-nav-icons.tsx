@@ -37,4 +37,7 @@ export const PORTAL_ICONS: Readonly<Record<string, LucideIcon>> = {
   "/mentor/bookings": CalendarCheck,
   "/mentor/sessions": Video,
   "/mentor/students": Users,
+  "/partner/dashboard": LayoutDashboard,
+  "/partner/programmes": Briefcase,
+  "/partner/submissions": ClipboardList,
 };

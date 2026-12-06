@@ -72,7 +72,7 @@ export function PortalTabBar({ tabs, more, signOut, label = "Student portal" }: 
       </div>
 
       <nav aria-label={label} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
-        <ul className="grid grid-cols-5">
+        <ul className="grid" style={{ gridTemplateColumns: `repeat(${tabs.length + 1}, minmax(0, 1fr))` }}>
           {tabs.map((tab) => {
             const Icon = PORTAL_ICONS[tab.href];
             const active = current === tab.href;

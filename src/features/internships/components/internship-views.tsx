@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 
 import { EmptyState } from "@/components/feedback/empty-state";
+import { buttonClassName } from "@/components/ui/button";
 import { StatusPill, type StatusTone } from "@/components/ui/status-pill";
 import { DocumentModel } from "@/features/document-vault/server/document.model";
 import { formatMoney } from "@/features/payments/money";
@@ -20,7 +21,6 @@ import { listThread, minorMessages, openReports } from "../server/messages";
 import { browseProgrammes, emailMatchesWebsite, getPublicProgramme, hasSafeguarding, listManagedProgrammes, listPartners } from "../server/programmes";
 import {
   AddMemberForm,
-  ApplicantActions,
   ApplyForm,
   CheckInForm,
   CloseReportForm,
@@ -41,6 +41,7 @@ import {
   SafeguardingButton,
   SubmitWorkForm,
 } from "./internship-forms";
+import { ApplicantCard } from "./applicant-card";
 import { ProgrammeForm } from "./programme-form";
 
 const now = () => getServerDeps().clock.now();
@@ -51,6 +52,7 @@ const CARD = "rounded-card border border-line bg-surface p-4";
 /** Pill colours for the enrolled view; the status word is always shown with them. */
 const ENROLMENT_TONES: Partial<Record<string, StatusTone>> = { enrolled: "neutral", active: "success", completed: "success", incomplete: "danger", withdrawn: "neutral" };
 const SUBMISSION_TONES: Partial<Record<string, StatusTone>> = { submitted: "warning", accepted: "success", revision_requested: "danger", rejected: "danger" };
+const PROGRAMME_TONES: Partial<Record<string, StatusTone>> = { published: "success", in_progress: "success", completed: "success", cancelled: "danger" };
 
 async function ownFiles(userId: string, typeKey: string): Promise<{ id: string; label: string }[]> {
   const documents = await DocumentModel.find({ ownerId: userId, typeKey, latestVersion: op({ $gte: 1 }) }).sort({ slot: 1 }).lean();
@@ -359,38 +361,71 @@ export async function StudentEnrolment({ user, enrolmentId }: { user: SessionUse
 
 // ─── Partners and programme managers ───────────────────────────────────────
 
+const ORG_TONES: Partial<Record<string, StatusTone>> = { approved: "success", applied: "warning", under_review: "warning", rejected: "danger", suspended: "danger" };
+
+function dateOnly(value: Date): string {
+  return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Karachi" });
+}
+
 export async function PartnerHome({ user }: { user: SessionUser }) {
   const org = await orgOf(user);
   if (!org) {
     return (
-      <div className="mt-6 flex flex-col gap-4">
+      <div className={`${CARD} mt-6 flex flex-col gap-4 sm:p-6`}>
         <p>Register your organisation to offer virtual internships. We verify every partner (website, email domain and a short video call) before programmes go live.</p>
         <RegisterPartnerForm />
       </div>
     );
   }
+  const safeguarded = hasSafeguarding(org, user.id);
   return (
-    <div className="mt-6 flex flex-col gap-8">
-      <div className={CARD}>
-        <p className="font-semibold">{org.legalName}</p>
-        <p className="text-sm text-ink-muted">
-          Status: {STATUS(org.status)} · {org.website} · {org.memberIds.length} member{org.memberIds.length === 1 ? "" : "s"}
-        </p>
-        {org.status !== "approved" ? <p className="mt-2 text-sm">You can prepare programmes now. They go live after we approve your organisation.</p> : null}
+    <div className="mt-6 flex flex-col gap-6">
+      <div className={`${CARD} sm:p-5`}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold text-brand">{org.legalName}</h2>
+            <p className="text-sm break-words text-ink-muted">
+              {org.website} · {org.memberIds.length} member{org.memberIds.length === 1 ? "" : "s"}
+            </p>
+          </div>
+          <StatusPill tone={ORG_TONES[org.status] ?? "neutral"}>{STATUS_WORD(org.status)}</StatusPill>
+        </div>
+        {org.status !== "approved" ? <p className="mt-3 text-sm">You can prepare programmes now. They go live after we approve your organisation.</p> : null}
       </div>
-      <Section id="safeguarding" title="Safeguarding">
-        {hasSafeguarding(org, user.id) ? (
-          <p className="text-sm">You&apos;ve accepted the safeguarding code. Messages with interns under 18 are visible to Admission Architect&apos;s programme managers, and personal phone numbers or emails can&apos;t be shared with them.</p>
-        ) : (
-          <>
-            <p className="text-sm">Before working with interns under 18, accept the code: keep all contact on the platform, never ask for or share personal phone numbers, emails or social media, and report any concern to the programme manager.</p>
-            <SafeguardingButton />
-          </>
-        )}
-      </Section>
-      <Section id="members" title="Supervisors">
+      <section aria-labelledby="agreements" className={`${CARD} sm:p-5`}>
+        <h2 id="agreements" className="text-lg font-bold text-brand">
+          Agreements
+        </h2>
+        <ol className="mt-3 flex flex-col divide-y divide-line">
+          <li className="flex flex-wrap items-start justify-between gap-3 py-3">
+            <div className="min-w-0">
+              <p className="font-semibold">Partner agreement</p>
+              <p className="text-sm text-ink-muted">{org.agreement ? `Accepted for your organisation on ${dateOnly(org.agreement.acceptedAt)}.` : "No acceptance on file."}</p>
+            </div>
+            <StatusPill tone={org.agreement ? "success" : "warning"}>{org.agreement ? "Accepted" : "Not accepted"}</StatusPill>
+          </li>
+          <li id="safeguarding" className="flex flex-col gap-3 py-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <p className="font-semibold">Safeguarding code</p>
+              <StatusPill tone={safeguarded ? "success" : "warning"}>{safeguarded ? "Accepted" : "Not accepted yet"}</StatusPill>
+            </div>
+            {safeguarded ? (
+              <p className="text-sm">You&apos;ve accepted the safeguarding code. Messages with interns under 18 are visible to Admission Architect&apos;s programme managers, and personal phone numbers or emails can&apos;t be shared with them.</p>
+            ) : (
+              <>
+                <p className="text-sm">Before working with interns under 18, accept the code: keep all contact on the platform, never ask for or share personal phone numbers, emails or social media, and report any concern to the programme manager.</p>
+                <SafeguardingButton />
+              </>
+            )}
+          </li>
+        </ol>
+      </section>
+      <section aria-labelledby="members" className={`${CARD} sm:p-5`}>
+        <h2 id="members" className="mb-3 text-lg font-bold text-brand">
+          Supervisors
+        </h2>
         <AddMemberForm orgId={org._id} />
-      </Section>
+      </section>
     </div>
   );
 }
@@ -399,27 +434,35 @@ export async function ManagedProgrammes({ user, basePath }: { user: SessionUser;
   const programmes = await listManagedProgrammes(user);
   const org = isManager(user) ? null : await orgOf(user);
   return (
-    <div className="mt-6 flex flex-col gap-10">
+    <div className="mt-6 flex flex-col gap-8">
       {programmes.length === 0 ? <EmptyState title="No programmes yet" description="Create a draft below." /> : null}
-      <ul className="divide-y divide-line rounded-card border border-line bg-surface">
-        {programmes.map((programme) => (
-          <li key={programme._id} className="flex flex-wrap justify-between gap-2 px-4 py-3">
-            <Link href={`${basePath}/${programme._id}`} className="font-semibold underline">
-              {programme.title}
-            </Link>
-            <span className="text-sm text-ink-muted">
-              {programme.partnerName} · {STATUS(programme.status)} · {programme.seatsTaken}/{programme.seats} seats
-            </span>
-          </li>
-        ))}
-      </ul>
+      {programmes.length > 0 ? (
+        <ul className="flex flex-col gap-3">
+          {programmes.map((programme) => (
+            <li key={programme._id}>
+              <Link href={`${basePath}/${programme._id}`} className={`${CARD} flex min-h-11 flex-wrap items-center justify-between gap-3 no-underline hover:border-brand`}>
+                <span className="min-w-0">
+                  <span className="block font-bold text-brand underline">{programme.title}</span>
+                  <span className="block text-sm text-ink-muted">
+                    {programme.partnerName} · {programme.seatsTaken} of {programme.seats} seats taken
+                  </span>
+                </span>
+                <StatusPill tone={PROGRAMME_TONES[programme.status] ?? "neutral"}>{STATUS_WORD(programme.status)}</StatusPill>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {org || isManager(user) ? (
         isManager(user) ? (
           <p className="text-sm text-ink-muted">Partners create programmes; programme managers review, publish and run them here.</p>
         ) : (
-          <Section id="new-programme" title="New programme">
+          <section aria-labelledby="new-programme" className={`${CARD} sm:p-5`}>
+            <h2 id="new-programme" className="mb-3 text-lg font-bold text-brand">
+              New programme
+            </h2>
             <ProgrammeForm detailBasePath={basePath} />
-          </Section>
+          </section>
         )
       ) : (
         <p>Register your organisation on the dashboard first.</p>
@@ -457,63 +500,73 @@ export async function ManagedProgramme({ user, programmeId, basePath }: { user: 
   const manager = isManager(user);
   const editable = (manager ? ["draft", "in_review", "published"] : ["draft", "in_review"]).includes(programme.status);
   const live = interns.filter((intern) => ["enrolled", "active"].includes(intern.status));
+  const chips = [
+    { href: "#applicants", label: `Applicants (${applicants.length})` },
+    { href: "#interns", label: `Interns (${interns.length})` },
+    ...(live.length > 0 ? [{ href: "#attendance", label: "Attendance" }] : []),
+    { href: "#thread-announce", label: "Announcements" },
+  ];
   return (
-    <div className="mt-6 flex flex-col gap-10">
-      <div className={CARD}>
-        <p className="text-sm text-ink-muted">
-          Status: <span className="font-semibold text-ink">{STATUS(programme.status)}</span> · {programme.seatsTaken}/{programme.seats} seats · starts {programme.startDate}
-        </p>
-        <div className="mt-3">
-          <ProgrammeStatusButtons programmeId={programme._id} status={programme.status} isManager={manager} />
+    <div className="flex flex-col gap-8">
+      <header className="flex flex-col gap-4">
+        <nav aria-label="Breadcrumb" className="text-sm">
+          <Link href={basePath} className="inline-flex min-h-11 items-center font-semibold text-link underline">
+            Programmes
+          </Link>
+          <span aria-hidden="true" className="mx-2 text-ink-muted">/</span>
+          <span className="text-ink-muted">{programme.title}</span>
+        </nav>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em] text-brand sm:text-[2.125rem]">{programme.title}</h1>
+            <p className="mt-2 text-sm text-ink-muted">
+              {FIELDS[programme.field as keyof typeof FIELDS] ?? programme.field} · {programme.durationWeeks} weeks · starts {programme.startDate} · {programme.seatsTaken} of {programme.seats} seats taken
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill tone={PROGRAMME_TONES[programme.status] ?? "neutral"}>{STATUS_WORD(programme.status)}</StatusPill>
+            {editable ? (
+              <a href="#edit" className={buttonClassName({ variant: "secondary" })}>
+                Edit programme
+              </a>
+            ) : null}
+          </div>
         </div>
-        <p className="mt-3">
-          <Link href={`${basePath}/${programme._id}/lab`} className="font-semibold text-brand-strong underline">
+        <div className={`${CARD} flex flex-col gap-3`}>
+          <ProgrammeStatusButtons programmeId={programme._id} status={programme.status} isManager={manager} />
+          <Link href={`${basePath}/${programme._id}/lab`} className="inline-flex min-h-11 items-center font-semibold text-link underline">
             Learning space and live sessions
           </Link>
-        </p>
-      </div>
+        </div>
+        <nav aria-label="On this page">
+          <ul className="flex flex-wrap gap-2">
+            {chips.map((chip) => (
+              <li key={chip.href}>
+                <a href={chip.href} className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 text-sm font-semibold text-brand no-underline hover:bg-canvas">
+                  {chip.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </header>
       <Section id="applicants" title={`Applicants (${applicants.length})`}>
         {applicants.length === 0 ? <p className="text-sm text-ink-muted">No applications yet.</p> : null}
         <ul className="flex flex-col gap-3">
           {applicants.map((applicant) => (
-            <li key={applicant.id} className={CARD}>
-              <p className="font-semibold">
-                {applicant.studentName} <span className="font-normal text-ink-muted">· {STATUS(applicant.status)}</span>
-                {applicant.under18 ? <span className="ml-2 rounded bg-warning/15 px-2 py-0.5 text-xs font-semibold text-ink">Under 18</span> : null}
-              </p>
-              {applicant.under18 ? (
-                <p className="text-sm text-ink-muted">
-                  Safeguarding: this applicant is under 18 (or their age isn&apos;t on file). Their personal email and phone stay private. Keep all contact in Admission Architect messages, where programme managers can see it, and never ask for or share personal numbers, emails or social media.
-                </p>
-              ) : applicant.email ? (
-                <p className="text-sm">
-                  {applicant.email}
-                  {applicant.phone ? ` · ${applicant.phone}` : ""}
-                </p>
-              ) : (
-                <p className="text-sm text-ink-muted">Contact details appear once you make an offer.</p>
-              )}
-              <p className="mt-2 whitespace-pre-line text-sm">{applicant.statement}</p>
-              {applicant.answers.map((answer, index) => (
-                <p key={index} className="mt-1 text-sm">
-                  <span className="font-semibold">{programme.screeningQuestions[index]}</span> {answer}
-                </p>
-              ))}
-              {applicant.cvDocumentId ? <p className="mt-1 text-sm text-ink-muted">CV attached in the student&apos;s vault.</p> : null}
-              <div className="mt-3">
-                <ApplicantActions applicationId={applicant.id} status={applicant.status} />
-              </div>
-            </li>
+            <ApplicantCard key={applicant.id} applicant={applicant} questions={programme.screeningQuestions} />
           ))}
         </ul>
       </Section>
       <Section id="interns" title={`Interns (${interns.length})`}>
+        {interns.length === 0 ? <p className="text-sm text-ink-muted">No interns yet.</p> : null}
         <ul className="flex flex-col gap-3">
           {interns.map((intern) => (
             <li key={intern.enrolmentId} className={CARD}>
-              <p className="font-semibold">
-                {intern.studentName} <span className="font-normal text-ink-muted">· {STATUS(intern.status)}</span>
-                {intern.progress.atRisk ? <span className="ml-2 text-sm text-danger">At risk</span> : null}
+              <p className="flex flex-wrap items-center gap-2 font-semibold">
+                {intern.studentName}
+                <StatusPill tone={ENROLMENT_TONES[intern.status] ?? "neutral"}>{STATUS_WORD(intern.status)}</StatusPill>
+                {intern.progress.atRisk ? <StatusPill tone="danger">At risk</StatusPill> : null}
               </p>
               <p className="text-sm">
                 Tasks {intern.progress.acceptedRequired}/{intern.progress.requiredTasks} · attendance {intern.progress.attendancePercent}% · on time {intern.progress.onTimePercent}% · {intern.progress.eligible ? "eligible" : "not eligible yet"} · {intern.hasEvaluation ? "evaluated" : "no evaluation yet"}
@@ -556,28 +609,40 @@ export async function ReviewQueue({ user }: { user: SessionUser }) {
   if (queue.length === 0) return <EmptyState title="Nothing to review" description="New submissions appear here." />;
   const maxRevisions = 2;
   return (
-    <ul className="mt-6 flex flex-col gap-3">
+    <ul className="mt-6 flex flex-col gap-4">
       {queue.map((submission) => {
         const latest = submission.attempts.at(-1);
         return (
-          <li key={submission._id} className={CARD}>
-            <p className="font-semibold">
-              {submission.taskTitle} <span className="font-normal text-ink-muted">· {submission.studentName} · {submission.programmeTitle}</span>
-            </p>
-            <p className="text-sm">
-              {STATUS(submission.status)}
-              {submission.late ? <span className="ml-2 font-semibold text-danger">Late</span> : null} · revisions used {submission.revisions}
+          <li key={submission._id} className={`${CARD} sm:p-5`}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="font-bold text-brand">{submission.taskTitle}</h2>
+                <p className="text-sm text-ink-muted">
+                  {submission.studentName} · {submission.programmeTitle}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <StatusPill tone={SUBMISSION_TONES[submission.status] ?? "neutral"}>{STATUS_WORD(submission.status)}</StatusPill>
+                <StatusPill tone={submission.late ? "danger" : "success"}>{submission.late ? "Late" : "On time"}</StatusPill>
+              </div>
+            </div>
+            <p className="mt-2 text-sm text-ink-muted">
+              Revisions used: {submission.revisions} of {maxRevisions}
             </p>
             {latest?.url ? (
-              <p className="text-sm">
-                <a href={latest.url} target="_blank" rel="noopener noreferrer" className="underline">
+              <p className="mt-3 text-sm break-all">
+                <a href={latest.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-semibold text-link underline">
                   {latest.url}
                 </a>
               </p>
             ) : null}
-            {latest?.text ? <p className="mt-1 whitespace-pre-line text-sm">{latest.text}</p> : null}
-            {latest?.documentId ? <SubmissionFileButton submissionId={submission._id} /> : null}
-            <div className="mt-3">
+            {latest?.text ? <p className="mt-3 rounded-control bg-canvas p-3 text-sm whitespace-pre-line">{latest.text}</p> : null}
+            {latest?.documentId ? (
+              <div className="mt-3">
+                <SubmissionFileButton submissionId={submission._id} />
+              </div>
+            ) : null}
+            <div className="mt-4 border-t border-line pt-4">
               <ReviewForm submissionId={submission._id} canRevise={submission.revisions < maxRevisions} />
             </div>
           </li>
