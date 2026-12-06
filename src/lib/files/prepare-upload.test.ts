@@ -27,6 +27,9 @@ describe("DOC-01, QA bug #29: phone photos are shrunk in the browser to fit the 
   it("QA #29: the page states the real limit, not the document type's 10 MB", () => {
     expect(uploadLimitText(10)).toBe("files up to 4 MB (we shrink bigger photos for you)");
     expect(uploadLimitText(2)).toBe("files up to 2 MB (we shrink bigger photos for you)");
+    // R110: with direct uploads to R2, the document type's own limit applies.
+    expect(uploadLimitText(10, true)).toBe("files up to 10 MB (we shrink bigger photos for you)");
+    expect(uploadLimitBytes(10, true)).toBe(10 * 1024 * 1024);
   });
 
   it("sends a small file unchanged", async () => {

@@ -9,14 +9,14 @@ import { Button } from "@/components/ui/button";
 import { NeedsApprovalNote } from "@/features/auth/components/needs-approval";
 import { HOST_TOO_LARGE_MESSAGE, prepareUpload, uploadLimitBytes } from "@/lib/files/prepare-upload";
 
-import { deleteDocument, getDocumentLink, reviewDocument, shareDocument } from "../server/actions";
+import { deleteDocument, finishDirectUpload, getDocumentLink, reviewDocument, shareDocument, startDirectUpload } from "../server/actions";
 
 /**
  * DOC-01: sends the file as raw bytes; the server checks its real type, size and for viruses.
  * `waitingForParent`: an under-18 account without approval yet (AUTH-08): the button is shown
  * disabled with the reason next to it; the server refuses the upload anyway.
  */
-export function UploadButton({ typeKey, slot, label, maxMb, waitingForParent = false }: { typeKey: string; slot: number; label: string; maxMb: number; waitingForParent?: boolean }) {
+export function UploadButton({ typeKey, slot, label, maxMb, waitingForParent = false, direct = false }: { typeKey: string; slot: number; label: string; maxMb: number; waitingForParent?: boolean; direct?: boolean }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -26,9 +26,21 @@ export function UploadButton({ typeKey, slot, label, maxMb, waitingForParent = f
     if (!file) return;
     setError(null);
     startTransition(async () => {
-      // QA bug #29: shrink large phone photos to fit the host's request limit; the server still checks everything.
-      const prepared = await prepareUpload(file, uploadLimitBytes(maxMb));
+      // QA bug #29: shrink large phone photos to fit; the server still checks everything.
+      const prepared = await prepareUpload(file, uploadLimitBytes(maxMb, direct));
       if (!prepared.ok) return setError(prepared.message);
+      if (direct) {
+        // R110: past Vercel's 4.5 MB limit, the file goes straight to storage with a one-time link,
+        // then the server reads it back and runs the same checks before keeping it.
+        const started = await startDirectUpload({ type: typeKey, slot, name: prepared.name.slice(0, 200), size: prepared.body.size });
+        if (!started.ok) return setError(started.error.message);
+        const sent = await fetch(started.data.url, { method: "PUT", body: prepared.body }).catch(() => null);
+        if (!sent?.ok) return setError("Upload failed. Check your connection and try again.");
+        const finished = await finishDirectUpload({ uploadId: started.data.uploadId });
+        if (!finished.ok) setError(finished.error.message);
+        router.refresh();
+        return;
+      }
       const query = new URLSearchParams({ type: typeKey, slot: String(slot), name: prepared.name.slice(0, 200) });
       const response = await fetch(`/api/v1/documents?${query.toString()}`, { method: "POST", body: prepared.body });
       if (!response.ok) {

@@ -97,6 +97,31 @@ The same as staging step 6, but named `aa-production-scheduler`, with `APP_URL` 
 1. **Make yourself Super Admin**, as in staging step 5.2, but in the `aa_production` database.
 2. **Google sign-in**: add `https://theadmissionarchitect.com/api/auth/callback/google` to the Google client's redirect URIs.
 
+## 8b. File storage (Cloudflare R2, QA #29)
+
+Without this, files are stored inside the database (512 MB in total on the free tier) and uploads are limited to 4 MB by Vercel. With it, new files go to R2 (free up to 10 GB) and documents up to their own limit (10 MB) upload straight from the browser. Files already in the database keep working.
+
+1. Cloudflare dashboard → **R2 Object Storage** → **Create bucket**: name `aa-pwa-files`, location **Asia-Pacific** (automatic is fine). Leave public access **off**.
+2. In the bucket → **Settings** → **CORS policy** → **Add CORS policy**, and paste:
+
+   ```json
+   [{ "AllowedOrigins": ["https://theadmissionarchitect.com"], "AllowedMethods": ["PUT"], "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600 }]
+   ```
+
+3. Same page → **Object lifecycle rules** → **Add rule**: prefix `incoming/`, delete objects after **1 day** (abandoned uploads).
+4. R2 overview → **Manage API tokens** → **Create API token**: permission **Object Read & Write**, **Apply to specific buckets only**: `aa-pwa-files`, TTL as you like. Copy the **Access Key ID** and **Secret Access Key** once.
+5. In Vercel → project → **Environment Variables** (Production):
+
+   | Name | Value | Type |
+   |---|---|---|
+   | `R2_ACCOUNT_ID` | the 32-character Account ID on the R2 overview page | Config |
+   | `R2_BUCKET` | `aa-pwa-files` | Config |
+   | `R2_ACCESS_KEY_ID` | from step 4 | Secret |
+   | `R2_SECRET_ACCESS_KEY` | from step 4 | Secret |
+
+   Set all four or none: the app refuses to start with only some.
+6. Deploy. The content security policy then allows uploads to your own R2 account only.
+
 ## 9. Check it works
 
 Work through `docs/DEPLOY_CHECKLIST.md` and the smoke test in `docs/STAGING_SETUP.md` step 7. In production, also check that pages **don't** send `X-Robots-Tag: noindex`, and that online checkout is off (bank transfer only at launch).
