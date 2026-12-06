@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 
 import { EmptyState } from "@/components/feedback/empty-state";
+import { StatusPill, type StatusTone } from "@/components/ui/status-pill";
 import { DocumentModel } from "@/features/document-vault/server/document.model";
 import { formatMoney } from "@/features/payments/money";
 import type { SessionUser } from "@/lib/auth/session";
@@ -44,7 +45,12 @@ import { ProgrammeForm } from "./programme-form";
 
 const now = () => getServerDeps().clock.now();
 const STATUS = (value: string) => value.replace(/_/g, " ");
+/** Status as a capitalised word for pills ("Active", "Revision requested"). */
+const STATUS_WORD = (value: string) => { const text = STATUS(value); return text.charAt(0).toUpperCase() + text.slice(1); };
 const CARD = "rounded-card border border-line bg-surface p-4";
+/** Pill colours for the enrolled view; the status word is always shown with them. */
+const ENROLMENT_TONES: Partial<Record<string, StatusTone>> = { enrolled: "neutral", active: "success", completed: "success", incomplete: "danger", withdrawn: "neutral" };
+const SUBMISSION_TONES: Partial<Record<string, StatusTone>> = { submitted: "warning", accepted: "success", revision_requested: "danger", rejected: "danger" };
 
 async function ownFiles(userId: string, typeKey: string): Promise<{ id: string; label: string }[]> {
   const documents = await DocumentModel.find({ ownerId: userId, typeKey, latestVersion: op({ $gte: 1 }) }).sort({ slot: 1 }).lean();
@@ -278,16 +284,37 @@ export async function StudentEnrolment({ user, enrolmentId }: { user: SessionUse
   const live = ["enrolled", "active"].includes(view.enrolment.status);
   const { progress } = view;
   return (
-    <div className="mt-6 flex flex-col gap-10">
-      <div className={`${CARD} grid gap-2 text-sm sm:grid-cols-4`}>
-        <span>Tasks accepted: {progress.acceptedRequired} of {progress.requiredTasks}</span>
-        <span>Attendance: {progress.attendancePercent}% (need {view.programme.attendancePercent}%)</span>
-        <span>On time: {progress.onTimePercent}%</span>
-        <span>Status: {STATUS(view.enrolment.status)}</span>
-        {progress.atRisk ? <span className="font-semibold text-danger sm:col-span-4">You&apos;re falling behind. Talk to your supervisor this week.</span> : null}
-      </div>
+    <div className="mt-6 flex flex-col gap-8">
+      <section aria-label="Programme" className="flex flex-col gap-2 rounded-[22px] bg-brand p-5 text-white sm:p-6">
+        <StatusPill tone={ENROLMENT_TONES[view.enrolment.status] ?? "neutral"} className="self-start">
+          {STATUS_WORD(view.enrolment.status)}
+        </StatusPill>
+        <p className="text-xl font-extrabold sm:text-2xl">{view.programme.title}</p>
+        <p className="text-sm text-on-brand-muted">
+          {FIELDS[view.programme.field]} · {view.programme.startDate} to {view.endDate} · {view.programme.weeklyHours} hours a week
+        </p>
+      </section>
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { label: "Tasks accepted", value: `${progress.acceptedRequired} of ${progress.requiredTasks}`, note: null },
+          { label: "Attendance", value: `${progress.attendancePercent}%`, note: `${view.programme.attendancePercent}% needed` },
+          { label: "On time", value: `${progress.onTimePercent}%`, note: null },
+          { label: "Status", value: STATUS_WORD(view.enrolment.status), note: null },
+        ].map((tile) => (
+          <div key={tile.label} className="rounded-[18px] border border-line bg-surface px-4 py-3">
+            <dt className="text-sm font-bold text-ink-muted">{tile.label}</dt>
+            <dd className="text-xl font-extrabold text-brand">{tile.value}</dd>
+            {tile.note ? <dd className="text-xs text-ink-muted">{tile.note}</dd> : null}
+          </div>
+        ))}
+      </dl>
+      {progress.atRisk ? (
+        <p role="status" className="rounded-[18px] border border-danger/40 bg-danger-soft px-4 py-3 font-semibold text-danger">
+          You&apos;re falling behind. Talk to your supervisor this week.
+        </p>
+      ) : null}
       <p>
-        <Link href={`/internships/lab/${view.programme._id}`} className="font-semibold text-brand-strong underline">
+        <Link href={`/internships/lab/${view.programme._id}`} className="inline-flex min-h-11 items-center font-bold text-link underline">
           Learning space and live sessions
         </Link>
       </p>
@@ -300,8 +327,8 @@ export async function StudentEnrolment({ user, enrolmentId }: { user: SessionUse
               </p>
               {task.description ? <p className="mt-1 whitespace-pre-line text-sm">{task.description}</p> : null}
               {task.submission ? (
-                <p className="mt-2 text-sm">
-                  Status: <span className="font-semibold">{STATUS(task.submission.status)}</span>
+                <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                  <StatusPill tone={SUBMISSION_TONES[task.submission.status] ?? "neutral"}>{STATUS_WORD(task.submission.status)}</StatusPill>
                   {task.submission.late ? " · late" : ""}
                   {task.submission.review ? ` · ${task.submission.review.score !== null ? `${task.submission.review.score}/100 · ` : ""}${task.submission.review.feedback}` : ""}
                 </p>
@@ -316,7 +343,11 @@ export async function StudentEnrolment({ user, enrolmentId }: { user: SessionUse
         </ul>
       </Section>
       <Thread user={user} programmeId={view.programme._id} threadKey="announce" canPost={false} title="Announcements" />
-      <Thread user={user} programmeId={view.programme._id} threadKey={view.enrolment._id} canPost={live} title="Messages with your supervisor" />
+      <div className="flex flex-col gap-2">
+        <Thread user={user} programmeId={view.programme._id} threadKey={view.enrolment._id} canPost={live} title="Messages with your supervisor" />
+        {/* Accurate: the partner's staff and programme managers can read this thread (threadAccess). */}
+        <p className="text-sm text-ink-muted">Keep contact here. Programme managers can see these messages.</p>
+      </div>
       {["completed", "incomplete"].includes(view.enrolment.status) ? (
         <Section id="rate" title="Rate the programme">
           <RateProgrammeForm enrolmentId={view.enrolment._id} />

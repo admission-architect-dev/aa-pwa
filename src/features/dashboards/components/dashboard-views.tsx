@@ -2,8 +2,11 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { EmptyState } from "@/components/feedback/empty-state";
+import { StatusPill } from "@/components/ui/status-pill";
 import { FirstVisitTour } from "@/features/help/components/help-views";
 import { formatMoney } from "@/features/payments/money";
+import { SCORE_SOURCE_LABELS, type ScoreSource } from "@/features/profiles/constants/profile.constants";
+import { getOwnProfile } from "@/features/profiles/server/profile";
 import type { SessionUser } from "@/lib/auth/session";
 import { getServerDeps } from "@/lib/server-deps";
 
@@ -34,90 +37,201 @@ const muted = (text: string) => <p className="text-sm text-ink-muted">{text}</p>
 
 // ─── Student ───────────────────────────────────────────────────────────────
 
+const CARD = "rounded-[22px] border border-line bg-surface p-5 sm:p-6";
+const CARD_TITLE = "text-lg font-extrabold text-brand";
+const CARD_LINK = "inline-flex min-h-11 items-center text-sm font-bold text-link underline-offset-2 hover:underline";
+
+function DashCard({ id, title, href, linkText, className, children }: { id: string; title: string; href?: string; linkText?: string; className?: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className={`${CARD} flex flex-col gap-3 ${className ?? ""}`}>
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <h2 id={id} className={CARD_TITLE}>
+          {title}
+        </h2>
+        {href ? (
+          <Link href={href} className={CARD_LINK}>
+            {linkText ?? "View all"}
+          </Link>
+        ) : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** "In 3 days" / "Today" / "Tomorrow", always in words. */
+export function daysLeftLabel(daysLeft: number): string {
+  if (daysLeft <= 0) return "Today";
+  if (daysLeft === 1) return "Tomorrow";
+  return `In ${daysLeft} days`;
+}
+
+/** Documents ring: the share is drawn, and the same numbers are written beside it. */
+function DocumentsRing({ approved, required }: { approved: number; required: number }) {
+  const percent = required > 0 ? Math.round((approved / required) * 100) : 0;
+  return (
+    <div
+      role="img"
+      aria-label={`${approved} of ${required} required documents approved`}
+      className="grid size-24 shrink-0 place-items-center rounded-full"
+      style={{ background: `conic-gradient(var(--color-link) ${percent}%, var(--color-line) 0)` }}
+    >
+      <span aria-hidden="true" className="grid size-[4.5rem] place-items-center rounded-full bg-surface text-lg font-extrabold text-brand">
+        {approved}/{required}
+      </span>
+    </div>
+  );
+}
+
 export async function StudentHome({ user }: { user: SessionUser }) {
   const data = await studentDashboard(user, now());
+  const [nextSession, ...laterSessions] = data.sessions;
   return (
     <>
       <FirstVisitTour user={user} />
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <Panel id="next" title="Next steps">
+      <div className="mt-6 flex flex-col gap-5">
+        <section aria-labelledby="next" className={`${CARD} flex flex-col gap-4`}>
+          <h2 id="next" className={CARD_TITLE}>
+            What&apos;s next for you
+          </h2>
           {data.nextSteps.length === 0 ? (
             muted("You're on track. Keep an eye on your deadlines.")
           ) : (
-            <ol className="flex flex-col gap-2">
-              {data.nextSteps.map((step) => (
+            <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {data.nextSteps.map((step, index) => (
                 <li key={step.href}>
-                  <Link href={step.href} className="font-semibold underline">
-                    {step.label}
+                  <Link
+                    href={step.href}
+                    className={`group flex h-full min-h-11 items-start gap-3 rounded-[18px] border p-4 no-underline transition-colors hover:border-brand ${index === 0 ? "border-accent-line bg-accent-soft" : "border-line bg-canvas"}`}
+                  >
+                    <span aria-hidden="true" className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">
+                      {index + 1}
+                    </span>
+                    <span className="font-bold text-brand">
+                      {step.label} <span aria-hidden="true" className="text-gold-ink">→</span>
+                    </span>
                   </Link>
                 </li>
               ))}
             </ol>
           )}
-        </Panel>
-        <Panel id="deadlines" title="Deadlines" href="/command-center">
-          {data.deadlines.length === 0 ? muted("No deadlines in the next 60 days.") : null}
-          <ul className="flex flex-col gap-2 text-sm">
-            {data.deadlines.map((deadline) => (
-              <li key={`${deadline.href}-${deadline.date}`} className="flex justify-between gap-2">
-                <Link href={deadline.href} className="underline">
-                  {deadline.label}
-                </Link>
-                <span className={deadline.daysLeft <= 7 ? "font-semibold text-danger" : "text-ink-muted"}>{deadline.daysLeft === 0 ? "today" : `${deadline.daysLeft} days`}</span>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-        <Panel id="documents" title="Documents" href="/documents">
-          <p>
-            <span className="text-2xl font-semibold">
-              {data.documents.approved}/{data.documents.required}
-            </span>{" "}
-            required documents approved
-          </p>
-        </Panel>
-        <Panel id="applications" title="Applications" href="/command-center">
-          <p className="text-sm">
-            {data.applications.total} tracked · {data.applications.submitted} submitted · {data.applications.offers} offer{data.applications.offers === 1 ? "" : "s"}
-          </p>
-        </Panel>
-        <Panel id="sessions" title="Upcoming sessions" href="/mentorship">
-          {data.sessions.length === 0 ? muted("No sessions booked.") : null}
-          <ul className="flex flex-col gap-1 text-sm">
-            {data.sessions.map((session) => (
-              <li key={session.id}>
-                {when(session.startAt)} · {session.name} with {session.withName}
-              </li>
-            ))}
-          </ul>
-        </Panel>
-        <Panel id="scores" title="Test scores" href="/mock-tests">
-          {data.scores.length === 0 ? muted("No scores yet. Try a mock test.") : null}
-          <ul className="flex flex-col gap-1 text-sm">
-            {data.scores.map((score) => (
-              <li key={score.exam}>
-                {score.exam}: <span className="font-semibold">{score.score}</span> <span className="text-ink-muted">({score.source.replace("_", " ")})</span>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-        {data.internships.length > 0 ? (
-          <Panel id="internships" title="Internships" href="/internships">
-            <ul className="flex flex-col gap-1 text-sm">
-              {data.internships.map((internship) => (
-                <li key={internship.id}>
-                  <Link href={`/internships/enrolments/${internship.id}`} className="underline">
-                    {internship.title}
-                  </Link>{" "}
-                  · {internship.completion}% done{internship.atRisk ? <span className="ml-1 font-semibold text-danger">· falling behind</span> : null}
+        </section>
+
+        <div className="grid gap-5 lg:grid-cols-3">
+          <DashCard id="applications" title="Applications" href="/command-center">
+            <dl className="grid grid-cols-3 gap-2 text-center">
+              {[
+                ["Tracked", data.applications.total],
+                ["Submitted", data.applications.submitted],
+                [data.applications.offers === 1 ? "Offer" : "Offers", data.applications.offers],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-[14px] bg-canvas px-2 py-3">
+                  <dt className="text-xs font-bold text-ink-muted">{label}</dt>
+                  <dd className="text-2xl font-extrabold text-brand">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            {data.applications.total === 0 ? muted("No applications yet. Shortlist universities to start.") : null}
+          </DashCard>
+
+          <DashCard id="documents" title="Documents" href="/documents" linkText="Open vault">
+            <div className="flex items-center gap-4">
+              <DocumentsRing approved={data.documents.approved} required={data.documents.required} />
+              <p className="text-sm text-ink-muted">
+                <span className="font-bold text-ink">
+                  {data.documents.approved} of {data.documents.required}
+                </span>{" "}
+                required documents approved
+              </p>
+            </div>
+          </DashCard>
+
+          <DashCard id="sessions" title={nextSession ? "Next session" : "Sessions"} href="/mentorship" linkText={nextSession ? "All sessions" : "Book a session"}>
+            {nextSession ? (
+              <>
+                <p className="text-sm font-bold text-gold-ink">{when(nextSession.startAt)}</p>
+                <p className="font-bold text-brand">
+                  {nextSession.name} with {nextSession.withName}
+                </p>
+                {laterSessions.length > 0 ? (
+                  <ul className="flex flex-col gap-1 border-t border-line pt-2 text-sm text-ink-muted">
+                    {laterSessions.map((session) => (
+                      <li key={session.id}>
+                        {when(session.startAt)} · {session.name}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </>
+            ) : (
+              muted("No sessions booked.")
+            )}
+          </DashCard>
+        </div>
+
+        <div className="grid gap-5 lg:grid-cols-2">
+          <DashCard id="deadlines" title="Deadlines" href="/command-center">
+            {data.deadlines.length === 0 ? muted("No deadlines in the next 60 days.") : null}
+            <ul className="flex flex-col divide-y divide-line">
+              {data.deadlines.map((deadline) => (
+                <li key={`${deadline.href}-${deadline.date}`} className="flex items-center justify-between gap-3 py-1">
+                  <Link href={deadline.href} className="inline-flex min-h-11 items-center font-semibold text-brand underline-offset-2 hover:underline">
+                    {deadline.label}
+                  </Link>
+                  <StatusPill tone={deadline.daysLeft <= 7 ? "danger" : "neutral"}>{daysLeftLabel(deadline.daysLeft)}</StatusPill>
                 </li>
               ))}
             </ul>
-          </Panel>
+          </DashCard>
+
+          <DashCard id="scores" title="Test scores" href="/mock-tests" linkText="Practise">
+            {data.scores.length === 0 ? muted("No scores yet. Try a mock test.") : null}
+            {data.scores.length > 0 ? (
+              <ul className="grid grid-cols-2 gap-2">
+                {data.scores.map((score) => (
+                  <li key={score.exam} className="rounded-[14px] bg-canvas p-3">
+                    <p className="text-xs font-bold text-ink-muted">{score.exam}</p>
+                    <p className="text-2xl font-extrabold text-brand">{score.score}</p>
+                    <p className="text-xs text-ink-muted">{SCORE_SOURCE_LABELS[score.source as ScoreSource] ?? score.source}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <p className="text-xs text-ink-muted">Mock scores are estimates, not official results.</p>
+          </DashCard>
+        </div>
+
+        {data.internships.length > 0 ? (
+          <DashCard id="internships" title="Internships" href="/internships">
+            <ul className="flex flex-col divide-y divide-line">
+              {data.internships.map((internship) => (
+                <li key={internship.id} className="flex flex-wrap items-center justify-between gap-2 py-1">
+                  <Link href={`/internships/enrolments/${internship.id}`} className="inline-flex min-h-11 items-center font-semibold text-brand underline-offset-2 hover:underline">
+                    {internship.title}
+                  </Link>
+                  <span className="flex items-center gap-2 text-sm text-ink-muted">
+                    {internship.completion}% done
+                    {internship.atRisk ? <StatusPill tone="danger">Falling behind</StatusPill> : null}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </DashCard>
         ) : null}
-        <Panel id="assistant" title="Questions?" href="/ai-assistant" linkText="Ask the AI assistant">
-          {muted("Answers from our published guides, or a labelled general answer, any time. A counsellor can take over when you need a person.")}
-        </Panel>
+
+        <section aria-labelledby="assistant" className={`${CARD} flex flex-col gap-3`}>
+          <h2 id="assistant" className={CARD_TITLE}>
+            Ask the assistant
+          </h2>
+          <p className="text-sm text-ink-muted">Questions about visas, costs, tests or applications</p>
+          <Link
+            href="/ai-assistant"
+            className="flex min-h-12 items-center justify-between gap-3 rounded-control border border-field-line bg-surface px-4 text-ink-muted no-underline hover:border-brand"
+          >
+            <span className="truncate">e.g. How much money do I need for a UK visa?</span>
+            <span className="shrink-0 rounded-[10px] bg-brand px-3 py-1.5 text-sm font-bold text-white">Ask</span>
+          </Link>
+        </section>
       </div>
     </>
   );
@@ -131,40 +245,70 @@ export async function ParentHome({ user }: { user: SessionUser }) {
   return (
     <>
       <FirstVisitTour user={user} />
-      <div className="mt-6 flex flex-col gap-6">
+      <div className="mt-6 flex flex-col gap-5">
         {data.children.map((child) => (
-          <section key={child.id} aria-label={child.name} className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
-            <h2 className="text-lg font-semibold">{child.name}</h2>
-            <p className="text-sm">
-              Applications: {child.applications.total} tracked · {child.applications.submitted} submitted · {child.applications.offers} offers
-            </p>
-            <div>
-              <h3 className="font-semibold">Upcoming sessions</h3>
-              {child.sessions.length === 0 ? muted("None booked.") : null}
-              <ul className="text-sm">
-                {child.sessions.map((session) => (
-                  <li key={session.id}>
-                    {when(session.startAt)} · {session.name} with {session.withName}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <h3 className="font-semibold">Payments</h3>
-              {child.payments.length === 0 ? muted("None yet.") : null}
-              <ul className="text-sm">
-                {child.payments.map((payment) => (
-                  <li key={payment.id}>
-                    {payment.paidAt} · {payment.label} · {formatMoney(payment.totalMinor, payment.currency)}
-                  </li>
-                ))}
-              </ul>
+          <section key={child.id} aria-label={child.name} className={`${CARD} flex flex-col gap-4`}>
+            <h2 className={CARD_TITLE}>{child.name}</h2>
+            <div className="grid gap-4 lg:grid-cols-3">
+              <div>
+                <h3 className="text-sm font-bold text-ink-muted">Applications</h3>
+                <p className="mt-1 text-sm">
+                  {child.applications.total} tracked · {child.applications.submitted} submitted · {child.applications.offers} offers
+                </p>
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-ink-muted">Upcoming sessions</h3>
+                {child.sessions.length === 0 ? muted("None booked.") : null}
+                <ul className="mt-1 text-sm">
+                  {child.sessions.map((session) => (
+                    <li key={session.id}>
+                      {when(session.startAt)} · {session.name} with {session.withName}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-ink-muted">Payments</h3>
+                {child.payments.length === 0 ? muted("None yet.") : null}
+                <ul className="mt-1 text-sm">
+                  {child.payments.map((payment) => (
+                    <li key={payment.id}>
+                      {payment.paidAt} · {payment.label} · {formatMoney(payment.totalMinor, payment.currency)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
           </section>
         ))}
         {muted("You see progress, sessions and payments. Your child's private chats, notes and documents stay private.")}
       </div>
     </>
+  );
+}
+
+// ─── Greeting (dashboard header) ───────────────────────────────────────────
+
+/** "Good morning" / "Good afternoon" / "Good evening" for an hour in Pakistan time. */
+export function greetingFor(hour: number): string {
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+export async function DashboardGreeting({ user }: { user: SessionUser }) {
+  const [profile, today] = [await getOwnProfile(user), now()];
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Asia/Karachi" }).format(today));
+  const date = today.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Karachi" });
+  const firstName = profile.name.trim().split(/\s+/)[0] ?? "";
+  return (
+    <header className="flex flex-col gap-1">
+      <p className="text-sm font-semibold text-ink-muted">{date}</p>
+      <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em] text-brand sm:text-[2.125rem]">
+        {greetingFor(hour)}
+        {firstName ? `, ${firstName}` : ""}
+      </h1>
+    </header>
   );
 }
 

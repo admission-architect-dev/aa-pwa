@@ -99,7 +99,7 @@ export async function UniversityEditor({ universityId, basePath, editCourseId }:
         <ul className="flex flex-col gap-3">
           {courses.map((course) => (
             <li key={course.courseId}>
-              <CourseCard course={course}>
+              <CourseCard course={course} showFeeSource>
                 <Link href={`${basePath}/${university._id}?course=${course.courseId}#course-form`} className="text-sm underline">
                   Edit
                 </Link>
@@ -172,7 +172,7 @@ export async function ShortlistManager({ user, studentId }: { user: SessionUser;
         <ul className="flex flex-col gap-3">
           {entries.map((entry) => (
             <li key={entry.course.courseId}>
-              <CourseCard course={entry.course}>
+              <CourseCard course={entry.course} showFeeSource>
                 {entry.course.universityInternal.partner ? <span className="text-sm text-ink-muted">Partner (internal)</span> : null}
                 <ShortlistItemForm studentId={studentId} courseId={entry.course.courseId} comment={entry.comment} onList />
               </CourseCard>
@@ -190,7 +190,7 @@ export async function ShortlistManager({ user, studentId }: { user: SessionUser;
             .filter((course) => !onList.has(course.courseId))
             .map((course) => (
               <li key={course.courseId}>
-                <CourseCard course={course}>
+                <CourseCard course={course} showFeeSource>
                   <ShortlistItemForm studentId={studentId} courseId={course.courseId} comment="" onList={false} />
                 </CourseCard>
               </li>

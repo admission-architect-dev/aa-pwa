@@ -1,0 +1,49 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import type { StudentCourse } from "../server/universities";
+import { CourseCard } from "./course-card";
+
+const course = {
+  courseId: "c1",
+  courseName: "MSc Data Science",
+  universityName: "Test University",
+  city: "London",
+  country: "GB",
+  level: "masters",
+  durationMonths: 12,
+  intakes: [9, 1],
+  tuition: { amountMinor: 2500000, currency: "GBP", academicYear: "2027/28", sourceUrl: "https://www.test-university.ac.uk/fees/msc-data", verifiedOn: "2026-11-28" },
+  checkCurrentFee: false,
+  englishIelts: 6.5,
+  academicNote: null,
+  ranking: null,
+  deadline: null,
+  courseUrl: "https://www.test-university.ac.uk/msc-data",
+} as unknown as StudentCourse;
+
+describe("CourseCard", () => {
+  it("never shows students the fee source or the date it was checked (QA #13)", () => {
+    const html = renderToStaticMarkup(<CourseCard course={course} fit="target" />);
+    expect(html).not.toContain("/fees/msc-data");
+    expect(html).not.toContain("2026-11-28");
+    expect(html).not.toMatch(/fee checked/i);
+  });
+
+  it("still shows the fee source to staff views that ask for it", () => {
+    const html = renderToStaticMarkup(<CourseCard course={course} showFeeSource />);
+    expect(html).toContain('href="https://www.test-university.ac.uk/fees/msc-data"');
+    expect(html).toContain("2026-11-28");
+  });
+
+  it("writes the fit as a word and shows the yearly fee", () => {
+    const html = renderToStaticMarkup(<CourseCard course={course} fit="reach" />);
+    expect(html).toContain(">Reach</span>");
+    expect(html).toContain("/ year");
+    expect(html).toContain("1 year");
+  });
+
+  it("flags a fee to re-check in words", () => {
+    expect(renderToStaticMarkup(<CourseCard course={{ ...course, checkCurrentFee: true } as StudentCourse} />)).toContain("Check current fee");
+  });
+});

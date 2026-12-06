@@ -142,7 +142,7 @@ export function PhotoUploader({ hasPhoto }: { hasPhoto: boolean }) {
       <div className="flex flex-col gap-2">
         <label className="font-semibold">
           <span className="sr-only">Choose a profile photo</span>
-          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onChange} disabled={pending} className="text-sm" />
+          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onChange} disabled={pending} className="min-h-11 text-sm" />
         </label>
         <p className="text-sm text-ink-muted">JPEG, PNG or WebP, up to 2 MB (we shrink bigger photos for you). We remove location and camera details from the file.</p>
         {hasPhoto ? (

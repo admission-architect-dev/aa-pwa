@@ -1,96 +1,106 @@
 import type { ReactNode } from "react";
 
+import { StatusPill, type StatusTone } from "@/components/ui/status-pill";
 import { formatMoney } from "@/features/payments/money";
 
 import { COUNTRY_NAMES, FIT_LABELS, LEVEL_LABELS, MONTHS } from "../constants/university.constants";
 import type { Fit } from "../matching";
 import type { StudentCourse } from "../server/universities";
 
-const FIT_CLASSES: Record<Fit, string> = {
-  reach: "border-warning/40 bg-warning/10 text-ink",
-  target: "border-brand/40 bg-brand-soft text-ink",
-  safe: "border-success/40 bg-success/10 text-ink",
+/** The fit is always written ("Reach", "Target", "Safe"); colour only adds to it. */
+const FIT_TONES: Record<Fit, StatusTone> = { reach: "warning", target: "neutral", safe: "success" };
+
+type CourseCardProps = {
+  course: StudentCourse;
+  fit?: Fit;
+  reasons?: string[];
+  /**
+   * Staff views only (admin, studio, counsellor shortlist tools). Students never see where a fee
+   * was verified or when (CLAUDE.md product rules, QA #13): leave this off on student pages.
+   */
+  showFeeSource?: boolean;
+  children?: ReactNode;
 };
 
-/** One course as students see it (UNI-03 fields only). Used in results, favourites and shortlists. */
-export function CourseCard({ course, fit, reasons, children }: { course: StudentCourse; fit?: Fit; reasons?: string[]; children?: ReactNode }) {
+/** One course card (Student-Finder). Used in results, favourites, shortlists and staff catalogue views. */
+export function CourseCard({ course, fit, reasons, showFeeSource = false, children }: CourseCardProps) {
+  const months = course.durationMonths;
+  const length = months % 12 === 0 ? `${months / 12} year${months === 12 ? "" : "s"}` : `${months} months`;
+  const intakes = course.intakes.length ? course.intakes.map((month) => MONTHS[month - 1]).join(", ") : "Start dates not listed";
   return (
-    <article className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
-      <header className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h3 className="font-semibold">{course.courseName}</h3>
-          <p className="text-sm text-ink-muted">
-            {course.universityName} · {course.city ? `${course.city}, ` : ""}
-            {COUNTRY_NAMES[course.country] ?? course.country}
-          </p>
-        </div>
-        {fit ? <span className={`rounded-full border px-3 py-1 text-sm font-semibold ${FIT_CLASSES[fit]}`}>{FIT_LABELS[fit]}</span> : null}
-      </header>
-      <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-        <div>
-          <dt className="inline text-ink-muted">Tuition: </dt>
-          <dd className="inline font-semibold">
-            {formatMoney(course.tuition.amountMinor, course.tuition.currency)} a year ({course.tuition.academicYear})
-          </dd>
-        </div>
-        <div>
-          <dt className="inline text-ink-muted">Fee checked: </dt>
-          <dd className="inline">
-            <a href={course.tuition.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">
-              {course.tuition.verifiedOn}
-            </a>
-            {course.checkCurrentFee ? <span className="ml-2 rounded bg-warning/15 px-2 py-0.5 text-xs font-semibold">Check current fee</span> : null}
-          </dd>
-        </div>
-        <div>
-          <dt className="inline text-ink-muted">Level: </dt>
-          <dd className="inline">
-            {LEVEL_LABELS[course.level]}, {course.durationMonths} months
-          </dd>
-        </div>
-        <div>
-          <dt className="inline text-ink-muted">Starts: </dt>
-          <dd className="inline">{course.intakes.length ? course.intakes.map((month) => MONTHS[month - 1]).join(", ") : "Not listed"}</dd>
-        </div>
-        {course.englishIelts !== null ? (
-          <div>
-            <dt className="inline text-ink-muted">IELTS: </dt>
-            <dd className="inline">{course.englishIelts}</dd>
-          </div>
+    <article className="grid gap-4 rounded-[22px] border border-line bg-surface p-5 sm:grid-cols-[1fr_auto]">
+      <div className="flex min-w-0 flex-col gap-2">
+        <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h3 className="text-lg font-extrabold text-brand">{course.courseName}</h3>
+          {fit ? <StatusPill tone={FIT_TONES[fit]}>{FIT_LABELS[fit]}</StatusPill> : null}
+        </header>
+        <p className="text-sm text-ink-muted">
+          {course.universityName} · {course.city ? `${course.city}, ` : ""}
+          {COUNTRY_NAMES[course.country] ?? course.country} · {LEVEL_LABELS[course.level]}, {length} · {intakes}
+        </p>
+        {reasons && reasons.length > 0 ? (
+          <ul className="flex flex-col gap-1 text-sm text-ink">
+            {reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
         ) : null}
-        {course.academicNote ? (
-          <div>
-            <dt className="inline text-ink-muted">Grades: </dt>
-            <dd className="inline">{course.academicNote}</dd>
-          </div>
-        ) : null}
-        {course.ranking ? (
-          <div>
-            <dt className="inline text-ink-muted">Ranking: </dt>
-            <dd className="inline">
-              #{course.ranking.rank} ({course.ranking.source} {course.ranking.year})
-            </dd>
-          </div>
-        ) : null}
-        {course.deadline ? (
-          <div>
-            <dt className="inline text-ink-muted">Apply by: </dt>
-            <dd className="inline">{course.deadline}</dd>
-          </div>
-        ) : null}
-      </dl>
-      {reasons && reasons.length > 0 ? (
-        <ul className="list-disc pl-5 text-sm text-ink-muted">
-          {reasons.map((reason) => (
-            <li key={reason}>{reason}</li>
-          ))}
-        </ul>
-      ) : null}
-      <div className="flex flex-wrap items-center gap-3">
-        <a href={course.courseUrl} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-brand-strong underline">
-          Course page
-        </a>
-        {children}
+        <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          {course.englishIelts !== null ? (
+            <div>
+              <dt className="inline text-ink-muted">IELTS: </dt>
+              <dd className="inline">{course.englishIelts}</dd>
+            </div>
+          ) : null}
+          {course.academicNote ? (
+            <div>
+              <dt className="inline text-ink-muted">Grades: </dt>
+              <dd className="inline">{course.academicNote}</dd>
+            </div>
+          ) : null}
+          {course.ranking ? (
+            <div>
+              <dt className="inline text-ink-muted">Ranking: </dt>
+              <dd className="inline">
+                #{course.ranking.rank} ({course.ranking.source} {course.ranking.year})
+              </dd>
+            </div>
+          ) : null}
+          {course.deadline ? (
+            <div>
+              <dt className="inline text-ink-muted">Apply by: </dt>
+              <dd className="inline">{course.deadline}</dd>
+            </div>
+          ) : null}
+          {showFeeSource ? (
+            <div>
+              <dt className="inline text-ink-muted">Fee checked: </dt>
+              <dd className="inline">
+                <a href={course.tuition.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">
+                  {course.tuition.verifiedOn}
+                </a>
+              </dd>
+            </div>
+          ) : null}
+        </dl>
+      </div>
+      <div className="flex flex-col gap-3 sm:items-end sm:text-right">
+        <p>
+          <span className="text-xl font-extrabold text-brand">{formatMoney(course.tuition.amountMinor, course.tuition.currency)}</span>
+          <span className="text-sm text-ink-muted"> / year ({course.tuition.academicYear})</span>
+        </p>
+        {course.checkCurrentFee ? <StatusPill tone="warning">Check current fee</StatusPill> : null}
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+          {children}
+          <a
+            href={course.courseUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center rounded-control border border-line-strong px-4 text-sm font-bold text-brand no-underline hover:border-brand"
+          >
+            Course page
+          </a>
+        </div>
       </div>
     </article>
   );

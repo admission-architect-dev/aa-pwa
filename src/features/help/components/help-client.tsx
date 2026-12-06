@@ -23,9 +23,11 @@ export function TipToggle({ label, text }: { label: string; text: string }) {
         aria-controls={id}
         aria-label={`What is ${label}?`}
         onClick={() => setOpen((value) => !value)}
-        className="ml-1 inline-flex h-6 w-6 items-center justify-center rounded-full border border-line-strong text-xs font-semibold text-ink-muted hover:bg-brand-soft"
+        className="group -my-2.5 inline-flex size-11 items-center justify-center rounded-full align-middle"
       >
-        ?
+        <span aria-hidden="true" className="inline-flex size-6 items-center justify-center rounded-full border border-line-strong text-xs font-semibold text-ink-muted group-hover:bg-brand-soft">
+          ?
+        </span>
       </button>
       {open ? (
         <span id={id} role="note" className="mt-1 max-w-sm rounded-lg border border-line bg-surface p-3 text-sm font-normal text-ink shadow-sm">
@@ -66,7 +68,7 @@ export function Walkthrough({ steps, startOpen }: { steps: { title: string; text
       <h2 className="mt-1 text-lg font-semibold">{step.title}</h2>
       <p className="mt-1">{step.text}</p>
       <p className="mt-1 text-sm">
-        <Link href={step.href} className="underline">
+        <Link href={step.href} className="inline-flex min-h-11 items-center font-bold text-link underline">
           Go there
         </Link>
       </p>

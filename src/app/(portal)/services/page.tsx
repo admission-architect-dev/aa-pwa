@@ -38,7 +38,7 @@ async function Services({ searchParams }: Props) {
               <h2 className="text-lg font-bold">{type.title}</h2>
               <p className="mt-1 text-ink-muted">{type.description}</p>
               <p className="mt-1 text-sm text-ink-muted">{type.chargeable ? "We'll send you a quote first." : "Free."}</p>
-              <Link href={`/services?type=${type.key}`} className="mt-3 inline-block font-semibold">Request</Link>
+              <Link href={`/services?type=${type.key}`} className="mt-3 inline-flex min-h-11 items-center rounded-control bg-brand px-4 font-bold text-white no-underline hover:bg-brand-strong">Request</Link>
             </li>
           ))}
         </ul>

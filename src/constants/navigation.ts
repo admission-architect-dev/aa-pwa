@@ -56,7 +56,7 @@ export const LEGAL_NAV: readonly NavItem[] = [
 
 export const PORTAL_NAV: readonly NavItem[] = [
   { href: "/dashboard", label: "Dashboard" },
-  { href: "/command-center", label: "Command center" },
+  { href: "/command-center", label: "Applications" },
   { href: "/career-test", label: "Career test" },
   { href: "/university-finder", label: "University finder" },
   { href: "/mock-tests", label: "Mock tests" },
@@ -73,6 +73,82 @@ export const PORTAL_NAV: readonly NavItem[] = [
   { href: "/settings", label: "Settings" },
   { href: "/help", label: "Help" },
 ];
+
+/**
+ * Student portal navigation (redesign batch 3). Together these cover every PORTAL_NAV page.
+ * Primary: the desktop sidebar's main list. More: the sidebar's smaller list and the phone "More" sheet.
+ */
+export const PORTAL_PRIMARY_NAV: readonly NavItem[] = [
+  { href: "/dashboard", label: "Home" },
+  { href: "/command-center", label: "Applications" },
+  { href: "/university-finder", label: "Universities" },
+  { href: "/documents", label: "Documents" },
+  { href: "/mock-tests", label: "Test prep" },
+  { href: "/mentorship", label: "Mentors" },
+  { href: "/internships", label: "Internships" },
+  { href: "/ai-assistant", label: "AI assistant" },
+];
+
+export const PORTAL_MORE_NAV: readonly NavItem[] = [
+  { href: "/career-test", label: "Career test" },
+  { href: "/test-prep", label: "AI tutor" },
+  { href: "/speaking", label: "Speaking practice" },
+  { href: "/services", label: "Services" },
+  { href: "/payments", label: "Payments" },
+  { href: "/notifications", label: "Notifications" },
+  { href: "/profile", label: "Profile" },
+  { href: "/settings", label: "Settings" },
+  { href: "/help", label: "Help" },
+];
+
+/** Phone bottom tabs (A-Phone): four links, then the More sheet. */
+export const PORTAL_TABS: readonly NavItem[] = [
+  { href: "/dashboard", label: "Home" },
+  { href: "/command-center", label: "Apply" },
+  { href: "/documents", label: "Docs" },
+  { href: "/mock-tests", label: "Prep" },
+];
+
+/**
+ * A parent's menu (review 2026-12-04): only what a parent uses. Menu only: every page keeps its
+ * own access check (QA: parent accounts can still open student pages directly).
+ */
+export const PARENT_PRIMARY_NAV: readonly NavItem[] = [
+  { href: "/dashboard", label: "Home" },
+  { href: "/documents/forms", label: "Forms to sign" },
+  { href: "/payments", label: "Payments" },
+];
+
+export const PARENT_MORE_NAV: readonly NavItem[] = [
+  { href: "/notifications", label: "Notifications" },
+  { href: "/help", label: "Help" },
+  { href: "/profile", label: "Profile" },
+  { href: "/settings", label: "Settings" },
+];
+
+/** A parent's phone tabs. */
+export const PARENT_TABS: readonly NavItem[] = [
+  { href: "/dashboard", label: "Home" },
+  { href: "/documents/forms", label: "Forms" },
+  { href: "/payments", label: "Payments" },
+  { href: "/help", label: "Help" },
+];
+
+export type PortalNav = { primary: readonly NavItem[]; more: readonly NavItem[]; tabs: readonly NavItem[]; phoneMore: readonly NavItem[] };
+
+/**
+ * The portal menu for a role (frontend only: every page keeps its own access check).
+ * Students get the full menu; parents only Home, Forms to sign, Payments, Notifications, Help,
+ * Profile and Settings.
+ */
+export function portalNavFor(role: string | null | undefined): PortalNav {
+  const parent = role === "parent";
+  const primary = parent ? PARENT_PRIMARY_NAV : PORTAL_PRIMARY_NAV;
+  const more = parent ? PARENT_MORE_NAV : PORTAL_MORE_NAV;
+  const tabs = parent ? PARENT_TABS : PORTAL_TABS;
+  const phoneMore = [...primary, ...more].filter((item) => !tabs.some((tab) => tab.href === item.href));
+  return { primary, more, tabs, phoneMore };
+}
 
 export const ADMIN_NAV: readonly NavItem[] = [
   { href: "/admin/dashboard", label: "Dashboard" },
