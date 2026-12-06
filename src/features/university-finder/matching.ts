@@ -72,6 +72,9 @@ export type Rates = Record<FeeCurrency, number>;
 export type Fit = "reach" | "target" | "safe";
 export type Match = { id: string; score: number; fit: Fit; reasons: string[] };
 
+/** The reason given when grades can't be compared; the fit is then a placeholder, not a judgement. */
+export const NO_GRADE_REASON = "No grade comparison possible: the requirement or your grade isn't known.";
+
 /** CGPA on any scale → percentage. */
 export function toPercent(score: number, scale: "cgpa_4" | "cgpa_5" | "cgpa_10" | "percentage"): number {
   const max = { cgpa_4: 4, cgpa_5: 5, cgpa_10: 10, percentage: 100 }[scale];
@@ -110,7 +113,7 @@ export function matchCourses(courses: readonly MatchCourse[], input: MatchInput,
         fit = "reach";
         reasons.push("Your grades are a little below the stated requirement.");
       }
-    } else reasons.push("No grade comparison possible: the requirement or your grade isn't known.");
+    } else reasons.push(NO_GRADE_REASON);
     const budget = budgetMax ? Math.max(0, Math.min(1, 1 - fee / budgetMax + 0.5)) : 0.5;
     if (budgetMax) reasons.push("The yearly tuition fits your budget.");
     const ranking = course.bestRank ? Math.max(0, 1 - Math.log10(course.bestRank) / 3) : 0.3;

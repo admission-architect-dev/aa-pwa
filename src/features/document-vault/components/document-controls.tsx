@@ -6,12 +6,17 @@ import { type ChangeEvent, type FormEvent, useState, useTransition } from "react
 import { FormAlert } from "@/components/feedback/form-alert";
 import { inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
 import { Button } from "@/components/ui/button";
+import { NeedsApprovalNote } from "@/features/auth/components/needs-approval";
 import { HOST_TOO_LARGE_MESSAGE, prepareUpload, uploadLimitBytes } from "@/lib/files/prepare-upload";
 
 import { deleteDocument, getDocumentLink, reviewDocument, shareDocument } from "../server/actions";
 
-/** DOC-01: sends the file as raw bytes; the server checks its real type, size and for viruses. */
-export function UploadButton({ typeKey, slot, label, maxMb }: { typeKey: string; slot: number; label: string; maxMb: number }) {
+/**
+ * DOC-01: sends the file as raw bytes; the server checks its real type, size and for viruses.
+ * `waitingForParent`: an under-18 account without approval yet (AUTH-08): the button is shown
+ * disabled with the reason next to it; the server refuses the upload anyway.
+ */
+export function UploadButton({ typeKey, slot, label, maxMb, waitingForParent = false }: { typeKey: string; slot: number; label: string; maxMb: number; waitingForParent?: boolean }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -34,14 +39,20 @@ export function UploadButton({ typeKey, slot, label, maxMb }: { typeKey: string;
       router.refresh();
     });
   }
+  const noteId = `upload-approval-${typeKey}-${slot}`;
   return (
-    <span className="inline-flex flex-col gap-1">
-      <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-line-strong bg-surface px-4 font-bold text-brand hover:border-brand focus-within:ring-2 focus-within:ring-link">
+    // items-start: the button keeps its own width when an error or note sits under it.
+    <span className="inline-flex max-w-full flex-col items-start gap-1">
+      <label
+        aria-disabled={waitingForParent || undefined}
+        className={`inline-flex min-h-11 items-center gap-2 rounded-control border border-line-strong bg-surface px-4 font-bold text-brand focus-within:ring-2 focus-within:ring-link ${waitingForParent ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:border-brand"}`}
+      >
         <span>{pending ? "Uploading…" : label}</span>
-        <input type="file" className="sr-only" onChange={onChange} disabled={pending} />
+        <input type="file" className="sr-only" onChange={onChange} disabled={pending || waitingForParent} aria-describedby={waitingForParent ? noteId : undefined} />
       </label>
+      {waitingForParent ? <NeedsApprovalNote id={noteId} /> : null}
       {error ? (
-        <span role="alert" className="text-sm text-danger">
+        <span role="alert" className="max-w-xs text-sm text-danger">
           {error}
         </span>
       ) : null}
@@ -57,7 +68,7 @@ export function DownloadButton({ versionId, label }: { versionId: string; label:
     <span className="inline-flex flex-col">
       <button
         type="button"
-        className="inline-flex min-h-11 items-center text-left font-medium text-link underline disabled:opacity-60"
+        className="inline-flex min-h-11 min-w-11 items-center text-left font-medium text-link underline disabled:opacity-60"
         disabled={pending}
         onClick={() =>
           startTransition(async () => {

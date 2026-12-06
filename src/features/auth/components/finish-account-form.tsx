@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { DateField } from "@/components/forms/date-field";
 import { useFormErrors } from "@/components/forms/use-form-errors";
 import { TextField } from "@/components/forms/text-field";
 import { Button } from "@/components/ui/button";
@@ -46,7 +47,7 @@ export function FinishAccountForm({ defaultName }: FinishAccountFormProps) {
     <form ref={formRef} {...fieldEvents} onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
       {formError ? <FormAlert tone="error">{formError}</FormAlert> : null}
       <TextField name="name" label="Full name" autoComplete="name" required maxLength={100} defaultValue={defaultName} error={errors.name} />
-      <TextField name="dateOfBirth" label="Date of birth" type="date" autoComplete="bday" required error={errors.dateOfBirth} />
+      <DateField name="dateOfBirth" label="Date of birth" autoComplete="bday" required years={{ from: new Date().getFullYear() - 100, to: new Date().getFullYear() }} error={errors.dateOfBirth} />
       <TextField
         name="countryCode"
         label="Country of residence"

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { DateField } from "@/components/forms/date-field";
 import { ERROR_CLASS, inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
 import { Button } from "@/components/ui/button";
 import { fieldErrors } from "@/features/auth/components/field-errors";
@@ -91,7 +92,7 @@ export function ApplyForm({ programmeId, questions, cvOptions }: { programmeId: 
       }}
     >
       <label className={LABEL_CLASS}>
-        Why do you want to join? (at least 50 characters)
+        Your statement (at least 50 characters)
         <textarea name="statement" rows={4} maxLength={3000} className={`${inputClassName(Boolean(errors.statement))} py-2`} />
         {errors.statement ? <span className={ERROR_CLASS}>{errors.statement}</span> : null}
       </label>
@@ -197,7 +198,7 @@ export function SubmitWorkForm({ enrolmentId, taskKey, deliverable, fileOptions 
         </label>
       )}
       <div>
-        <Button type="submit" variant="secondary" disabled={pending}>
+        <Button type="submit" disabled={pending}>
           {pending ? "Sending…" : "Submit"}
         </Button>
       </div>
@@ -224,7 +225,7 @@ export function MessageForm({ programmeId, threadKey, label = "Message" }: { pro
         {errors.text ? <span className={ERROR_CLASS}>{errors.text}</span> : null}
       </label>
       <div>
-        <Button type="submit" variant="secondary" disabled={pending}>
+        <Button type="submit" disabled={pending}>
           Send
         </Button>
       </div>
@@ -470,7 +471,8 @@ export function ApplicantActions({ applicationId, status }: { applicationId: str
 
 export function ReviewForm({ submissionId, canRevise }: { submissionId: string; canRevise: boolean }) {
   const { alert, errors, pending, run } = useRun();
-  const [decision, setDecision] = useState<"accepted" | "revision_requested" | "rejected">("accepted");
+  const [decision, setDecision] = useState<"" | "accepted" | "revision_requested" | "rejected">("");
+  const [decisionError, setDecisionError] = useState<string | null>(null);
   return (
     <Shell
       alert={alert}
@@ -478,17 +480,34 @@ export function ReviewForm({ submissionId, canRevise }: { submissionId: string; 
         event.preventDefault();
         const form = new FormData(event.currentTarget);
         const score = text(form, "score");
+        if (!decision) {
+          setDecisionError("Choose a decision.");
+          return;
+        }
+        setDecisionError(null);
         run(() => reviewSubmission({ submissionId, decision, score: score ? Number(score) : null, feedback: text(form, "feedback") }), "Review saved.");
       }}
     >
-      <div className="grid grid-cols-[1fr_7rem] gap-2">
+      <div className="grid grid-cols-[1fr_7rem] items-start gap-2">
         <label className={LABEL_CLASS}>
           Decision
-          <select value={decision} onChange={(event) => setDecision(event.target.value as typeof decision)} className={inputClassName()}>
+          <select
+            value={decision}
+            onChange={(event) => {
+              setDecision(event.target.value as typeof decision);
+              setDecisionError(null);
+            }}
+            aria-invalid={decisionError ? true : undefined}
+            className={inputClassName(Boolean(decisionError))}
+          >
+            <option value="" disabled>
+              Choose a decision
+            </option>
             <option value="accepted">Accept</option>
             {canRevise ? <option value="revision_requested">Ask for changes</option> : null}
             <option value="rejected">Reject</option>
           </select>
+          {decisionError ? <span className={ERROR_CLASS}>{decisionError}</span> : null}
         </label>
         <label className={LABEL_CLASS}>
           Score /100
@@ -501,13 +520,17 @@ export function ReviewForm({ submissionId, canRevise }: { submissionId: string; 
         {errors.feedback ? <span className={ERROR_CLASS}>{errors.feedback}</span> : null}
       </label>
       <div>
-        <Button type="submit" variant="secondary" disabled={pending}>
+        <Button type="submit" variant="primary" disabled={pending}>
           Save review
         </Button>
       </div>
     </Shell>
   );
 }
+
+/** One tappable row per intern: the whole row toggles the box, and the ticked row is highlighted. */
+const ATTENDEE_ROW =
+  "flex min-h-11 cursor-pointer items-center gap-3 rounded-control border border-line bg-surface px-3 py-2 text-base font-semibold text-ink has-checked:border-brand has-checked:bg-brand-soft has-focus-visible:ring-2 has-focus-visible:ring-link";
 
 export function CheckInForm({ programmeId, interns }: { programmeId: string; interns: { id: string; name: string }[] }) {
   const { alert, pending, run } = useRun();
@@ -526,24 +549,23 @@ export function CheckInForm({ programmeId, interns }: { programmeId: string; int
           Check-in
           <input name="title" placeholder="Week 2 check-in" className={inputClassName()} />
         </label>
-        <label className={LABEL_CLASS}>
-          When
-          <input name="at" type="datetime-local" className={inputClassName()} />
-        </label>
+        <DateField name="at" label="When" withTime />
       </div>
       <fieldset>
         <legend className="mb-1 text-sm font-semibold">Who attended</legend>
-        <div className="flex flex-wrap gap-x-4">
+        <ul className="flex flex-col gap-2">
           {interns.map((intern) => (
-            <label key={intern.id} className="flex min-h-11 items-center gap-2 text-sm">
-              <input type="checkbox" name="present" value={intern.id} defaultChecked />
-              {intern.name}
-            </label>
+            <li key={intern.id}>
+              <label className={ATTENDEE_ROW}>
+                <input type="checkbox" name="present" value={intern.id} defaultChecked className="size-5 shrink-0 accent-brand" />
+                <span className="min-w-0 break-words">{intern.name}</span>
+              </label>
+            </li>
           ))}
-        </div>
+        </ul>
       </fieldset>
       <div>
-        <Button type="submit" variant="secondary" disabled={pending}>
+        <Button type="submit" variant="primary" disabled={pending}>
           Save attendance
         </Button>
       </div>
@@ -581,7 +603,7 @@ export function EvaluationForm({ enrolmentId }: { enrolmentId: string }) {
         {errors.comments ? <span className={ERROR_CLASS}>{errors.comments}</span> : null}
       </label>
       <div>
-        <Button type="submit" variant="secondary" disabled={pending}>
+        <Button type="submit" variant="primary" disabled={pending}>
           Save evaluation
         </Button>
       </div>
@@ -619,14 +641,30 @@ export function SubmissionFileButton({ submissionId }: { submissionId: string })
   );
 }
 
-export function IssueCertificateButton({ enrolmentId, canOverride }: { enrolmentId: string; canOverride: boolean }) {
+/**
+ * "Issue certificate" stays disabled, with the reason in words, until the page's own
+ * eligibility says the intern qualifies. The server still checks everything again.
+ */
+export function IssueCertificateButton({ enrolmentId, canOverride, blockedReason = null }: { enrolmentId: string; canOverride: boolean; blockedReason?: string | null }) {
   const { alert, pending, run } = useRun();
   const [reason, setReason] = useState("");
+  const reasonId = `certificate-reason-${enrolmentId}`;
   return (
     <div className="flex flex-col gap-2">
       {alert ? <FormAlert tone={alert.tone}>{alert.text}</FormAlert> : null}
+      {blockedReason ? (
+        <p id={reasonId} className="text-sm text-ink-muted">
+          {blockedReason}
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" disabled={pending} onClick={() => run(() => issueCertificate({ enrolmentId }), "Certificate issued.")}>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={pending || Boolean(blockedReason)}
+          aria-describedby={blockedReason ? reasonId : undefined}
+          onClick={() => run(() => issueCertificate({ enrolmentId }), "Certificate issued.")}
+        >
           Issue certificate
         </Button>
         {canOverride ? (
@@ -668,7 +706,7 @@ export function RateInternForm({ enrolmentId }: { enrolmentId: string }) {
         </label>
       </div>
       <div>
-        <Button type="submit" variant="ghost" disabled={pending}>
+        <Button type="submit" variant="primary" disabled={pending}>
           Rate intern
         </Button>
       </div>

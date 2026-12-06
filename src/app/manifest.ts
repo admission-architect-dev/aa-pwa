@@ -21,7 +21,7 @@ export default function manifest(): MetadataRoute.Manifest {
     shortcuts: [
       { name: "Dashboard", url: "/dashboard" },
       { name: "Mock tests", url: "/mock-tests" },
-      { name: "AI assistant", url: "/ai-assistant" },
+      { name: "Ask Archie", url: "/ai-assistant" },
     ],
     display: "standalone",
     background_color: "#f4f7fa",

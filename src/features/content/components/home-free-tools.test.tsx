@@ -15,7 +15,7 @@ vi.mock("../server/content-queries", () => ({ listPublishedArticles: () => check
 import { HomeFreeTools, HomeFreeToolsFallback } from "./home-free-tools";
 
 const hrefs = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((match) => match[1]);
-const ALL = ["/assistant", "/cost-calculator", "/ielts-sample", "/guides"];
+const ALL = ["/assistant", "/cost-calculator", "/ielts-sample", "/guides", "/study-in/uk"];
 
 beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -40,7 +40,7 @@ describe("HomeFreeTools (Try it free row)", () => {
   it("hides a tool only when its check confirms there is no content yet (R95)", async () => {
     checks.sample.mockResolvedValue(null);
     checks.guides.mockResolvedValue([]);
-    expect(hrefs(renderToStaticMarkup(await HomeFreeTools()))).toEqual(["/assistant", "/cost-calculator"]);
+    expect(hrefs(renderToStaticMarkup(await HomeFreeTools()))).toEqual(["/assistant", "/cost-calculator", "/study-in/uk"]);
   });
 
   it("shows the full row while the checks load", () => {

@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Bookings", description: "Booking req
 async function Upcoming() {
   const user = await requirePermission("booking:confirm");
   const [bookings, timeZone] = await Promise.all([listMentorBookings(user, "upcoming", getServerDeps().clock.now()), viewerTimeZone(user.id)]);
-  return <BookingList bookings={bookings} basePath="/mentor/bookings" timeZone={timeZone} empty="New bookings will appear here." />;
+  return <BookingList bookings={bookings} basePath="/mentor/bookings" timeZone={timeZone} viewerId={user.id} empty="New bookings will appear here." />;
 }
 
 export default function MentorBookingsPage() {

@@ -10,6 +10,7 @@ import {
   FileSignature,
   FolderLock,
   GraduationCap,
+  Headset,
   HelpCircle,
   Home,
   type LucideIcon,
@@ -40,4 +41,8 @@ export const PORTAL_ICONS: Readonly<Record<string, LucideIcon>> = {
   "/partner/dashboard": LayoutDashboard,
   "/partner/programmes": Briefcase,
   "/partner/submissions": ClipboardList,
+  "/admin/dashboard": LayoutDashboard,
+  "/admin/users": Users,
+  "/admin/leads": Inbox,
+  "/admin/support": Headset,
 };

@@ -1,6 +1,6 @@
 import clsx from "clsx";
 
-import type { LeadSource, LeadStatus } from "../constants/lead.constants";
+import type { LeadLevel, LeadSource, LeadStatus } from "../constants/lead.constants";
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" });
 
@@ -17,6 +17,13 @@ export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
 };
 
 export const leadSourceLabel = (source: string): string => LEAD_SOURCE_LABELS[source as LeadSource] ?? source;
+
+/** Stored levels ("Masters") shown with the app's usual wording ("Master's"). */
+const LEAD_LEVEL_LABELS: Record<LeadLevel, string> = { Bachelors: "Bachelor's", Masters: "Master's", PhD: "PhD" };
+
+export function leadLevelLabel(level: string | null): string | null {
+  return level === null ? null : (LEAD_LEVEL_LABELS[level as LeadLevel] ?? level);
+}
 
 const STATUS_CLASSES: Record<LeadStatus, string> = {
   new: "bg-accent-soft text-ink",

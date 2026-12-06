@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { CounsellorDashboard, StudentDashboard } from "../server/dashboards";
 
-const fixtures = vi.hoisted(() => ({ student: null as unknown as StudentDashboard, counsellor: null as unknown as CounsellorDashboard }));
+const fixtures = vi.hoisted(() => ({ student: null as unknown as StudentDashboard, counsellor: null as unknown as CounsellorDashboard, statuses: [] as string[] }));
 
 vi.mock("../server/dashboards", () => ({
   studentDashboard: async () => fixtures.student,
@@ -11,16 +11,21 @@ vi.mock("../server/dashboards", () => ({
   counsellorDashboard: async () => fixtures.counsellor,
   adminDashboard: vi.fn(),
 }));
+vi.mock("@/features/applications/server/applications", () => ({
+  listApplications: async () => fixtures.statuses.map((status, index) => ({ id: `a${index}`, status })),
+}));
 vi.mock("@/features/help/components/help-views", () => ({ FirstVisitTour: () => null }));
+vi.mock("@/features/admin/server/reports", () => ({ listAudit: vi.fn() }));
 vi.mock("@/lib/server-deps", () => ({ getServerDeps: () => ({ clock: { now: () => new Date("2026-12-02T04:00:00Z") } }) }));
 vi.mock("@/features/profiles/server/profile", () => ({ getOwnProfile: async () => ({ name: "Ayesha Khan" }) }));
 
-import { CounsellorHome, daysLeftLabel, daysUntil, DashboardGreeting, documentTitle, greetingFor, replyLabel, StudentHome } from "./dashboard-views";
+import { AdminHomeView, AdminUserSearch, CounsellorHome, daysLeftLabel, daysUntil, DashboardGreeting, documentTitle, greetingFor, needsAttention, replyLabel, StudentHome } from "./dashboard-views";
 
 const user = { id: "u1", role: "student", status: "active", permissions: new Set(), sessionId: "s1" } as never;
 const EMPTY: StudentDashboard = { nextSteps: [], deadlines: [], documents: { approved: 0, required: 0 }, applications: { total: 0, submitted: 0, offers: 0 }, sessions: [], scores: [], internships: [] };
-const render = async (data: StudentDashboard) => {
+const render = async (data: StudentDashboard, statuses: string[] = []) => {
   fixtures.student = data;
+  fixtures.statuses = statuses;
   return renderToStaticMarkup(await StudentHome({ user }));
 };
 
@@ -53,8 +58,19 @@ describe("student dashboard", () => {
     for (const sample of ["[University", "[Mentor name]", "2 of 5 steps", "Statement review", "7.0"]) expect(html).not.toContain(sample);
   });
 
-  it("links the assistant box to the assistant page", async () => {
-    expect(await render(EMPTY)).toMatch(/<a [^>]*href="\/ai-assistant"/);
+  it("asks the assistant with a real box that opens /ai-assistant?q=", async () => {
+    const html = await render(EMPTY);
+    expect(html).toMatch(/<form [^>]*action="\/ai-assistant"/);
+    expect(html).toMatch(/<input [^>]*aria-labelledby="assistant"[^>]*name="q"/);
+    expect(html).toMatch(/<button type="submit"[^>]*>Ask<\/button>/);
+  });
+
+  it("counts applications the same way as the Applications page (offers aren't counted as submitted)", async () => {
+    const html = await render(EMPTY, ["planning", "submitted", "interview", "offer_conditional", "enrolled", "rejected"]);
+    const tile = (label: string) => new RegExp(`<dt[^>]*>${label}</dt><dd[^>]*>([0-9]+)</dd>`).exec(html)?.[1];
+    expect(tile("Tracked")).toBe("6");
+    expect(tile("Submitted")).toBe("2");
+    expect(tile("Offers")).toBe("2");
   });
 });
 
@@ -130,5 +146,74 @@ describe("mentor dashboard (Mentor-Dashboard)", () => {
   it("never shows mockup sample values", async () => {
     const html = await renderMentor(NONE);
     for (const sample of ["[Student", "[Lead name]", "45 min", "Join", "Mark contacted", "Approve<", "shared today"]) expect(html).not.toContain(sample);
+  });
+});
+
+describe("admin dashboard (Admin-Dashboard)", () => {
+  const tiles = [
+    { label: "New enquiries", value: 3, href: "/admin/leads", warn: false },
+    { label: "Support questions open", value: 2, href: "/admin/support", warn: true },
+    { label: "Partners to verify", value: 0, href: "/admin/internships", warn: false },
+  ];
+  const activity = [
+    { id: "a1", at: "2026-12-04T12:20:00Z", actor: "admin 2f1c0b8e-1111", action: "payment.paid" },
+    { id: "a2", at: "2026-12-04T11:05:00Z", actor: "job auth.session-guard", action: "lab.something_new" },
+  ];
+
+  it("shows every tile with its number and link, and says Needs action in words", () => {
+    const html = renderToStaticMarkup(<AdminHomeView tiles={tiles} superAdmin={null} activity={[]} />);
+    for (const tile of tiles) expect(html).toContain(`href="${tile.href}"`);
+    expect(html).toContain(">New enquiries<");
+    expect(html.match(/Needs action/g)).toHaveLength(1);
+  });
+
+  it("lists every tile with work waiting under Needs attention, overdue first, not empty ones", () => {
+    const html = renderToStaticMarkup(<AdminHomeView tiles={tiles} superAdmin={null} activity={[]} />);
+    const attention = html.slice(html.indexOf("Needs attention"));
+    expect(attention).toContain("2 waiting");
+    expect(attention).toContain("3 waiting");
+    expect(attention.indexOf("2 waiting")).toBeLessThan(attention.indexOf("3 waiting"));
+    expect(attention).not.toContain("0 waiting");
+  });
+
+  it("needsAttention: documents, support, partners, programmes and questions with work waiting", () => {
+    const all = ["Documents to review", "Support questions open", "Partners to verify", "Programmes to review", "Questions to review", "New enquiries"].map((label) => ({ label, value: 1, href: "/admin", warn: false }));
+    expect(needsAttention(all).map((tile) => tile.label)).toEqual(all.map((tile) => tile.label));
+    expect(needsAttention(all.map((tile) => ({ ...tile, value: 0 })))).toEqual([]);
+    // A count that isn't work (e.g. users) never appears unless it's flagged.
+    expect(needsAttention([{ label: "Users", value: 40, href: "/admin/users", warn: false }])).toEqual([]);
+  });
+
+  it("says when nothing needs attention", () => {
+    const html = renderToStaticMarkup(<AdminHomeView tiles={tiles.map((tile) => ({ ...tile, value: 0, warn: false }))} superAdmin={null} activity={[]} />);
+    expect(html).toContain("Nothing needs attention right now.");
+  });
+
+  it("shows recent activity in plain words, PKT times, no ids, raw code when unknown", () => {
+    const html = renderToStaticMarkup(<AdminHomeView tiles={tiles} superAdmin={null} activity={activity} />);
+    expect(html).toContain("An admin");
+    expect(html).toContain("Payment received");
+    expect(html).toContain("lab.something_new");
+    expect(html).toContain("17:20");
+    expect(html).not.toContain("2f1c0b8e");
+    expect(html).toContain('href="/admin/audit"');
+  });
+
+  it("hides recent activity for accounts without audit access", () => {
+    const html = renderToStaticMarkup(<AdminHomeView tiles={tiles} superAdmin={null} activity={null} />);
+    expect(html).not.toContain("Recent activity");
+  });
+
+  it("marks super admin spending at 80% or more in words", () => {
+    const html = renderToStaticMarkup(<AdminHomeView tiles={tiles} superAdmin={{ spend: [{ label: "Groq", percent: 85 }, { label: "Email", percent: 10 }] }} activity={null} />);
+    expect(html).toContain("Groq 85% (80% or more)");
+    expect(html).toContain("Email 10%<");
+  });
+
+  it("searches users from the dashboard", () => {
+    const html = renderToStaticMarkup(<AdminUserSearch />);
+    expect(html).toContain('action="/admin/users"');
+    expect(html).toContain('name="q"');
+    expect(html).toContain("Search users");
   });
 });

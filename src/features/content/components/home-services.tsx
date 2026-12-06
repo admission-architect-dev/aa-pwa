@@ -4,7 +4,7 @@ import { buttonClassName } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SectionHeader } from "@/components/ui/section-header";
 
-/** Paid packages. [PRICE] stays a visible placeholder until the business sets prices. */
+/** Paid packages: priced per student after the consultation. */
 export function HomeServices() {
   return (
     <section aria-labelledby="home-services-title" className="border-t border-line bg-canvas">
@@ -16,9 +16,7 @@ export function HomeServices() {
             <p className="text-[0.9375rem] leading-relaxed text-ink-muted">
               Full application support for your chosen destination: UK, USA, Canada &amp; Australia, Europe or Global.
             </p>
-            <p className="text-[0.9375rem]">
-              <span className="text-[1.75rem] font-extrabold text-brand">[PRICE]</span> from, by number of applications
-            </p>
+            <p className="text-[0.9375rem] font-semibold text-brand">Priced for you after your consultation.</p>
             <Link href="/contact" className={`${buttonClassName()} mt-auto self-start`}>
               Ask what&apos;s included
             </Link>
@@ -29,9 +27,7 @@ export function HomeServices() {
             <p className="text-[0.9375rem] leading-relaxed text-on-brand-muted">
               A 1-year or 2-year journey: profile building, test prep, internships and applications, guided by one mentor.
             </p>
-            <p className="text-[0.9375rem] text-on-brand-muted">
-              <span className="text-[1.75rem] font-extrabold text-white">[PRICE]</span> per programme
-            </p>
+            <p className="text-[0.9375rem] font-semibold text-white">Priced for you after your consultation.</p>
             <Link href="/contact" className={`${buttonClassName({ variant: "inverse" })} mt-auto self-start`}>
               Talk to us
             </Link>

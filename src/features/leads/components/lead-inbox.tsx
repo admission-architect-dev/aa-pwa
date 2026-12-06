@@ -11,7 +11,7 @@ import { getServerDeps } from "@/lib/server-deps";
 
 import { LEAD_SOURCES, LEAD_STATUSES } from "../constants/lead.constants";
 import { listLeadsFor, listLeadsSchema, type LeadStaffView } from "../server/lead-staff";
-import { formatLeadDate, LeadStatusBadge, leadSourceLabel } from "./lead-labels";
+import { formatLeadDate, LeadStatusBadge, leadLevelLabel, leadSourceLabel } from "./lead-labels";
 
 const SEE_EXPORT: ReadonlySet<Role> = new Set<Role>(["admin", "super_admin"]);
 
@@ -58,7 +58,7 @@ function LeadRow({ lead, basePath }: { lead: LeadStaffView; basePath: string }) 
           <span className="block font-semibold">{lead.name}</span>
           <span className="block text-sm text-ink-muted [overflow-wrap:anywhere]">
             {lead.email} · {lead.destination}
-            {lead.level ? ` · ${lead.level}` : ""} · {leadSourceLabel(lead.source)}
+            {lead.level ? ` · ${leadLevelLabel(lead.level)}` : ""} · {leadSourceLabel(lead.source)}
           </span>
         </span>
         <span className="flex items-center gap-3 text-sm text-ink-muted">

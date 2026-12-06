@@ -26,12 +26,26 @@ function useRun() {
   return { message, pending, run };
 }
 
+const REASON_MESSAGE = "Give a reason (at least 5 characters).";
+
+/** The question asked before suspending someone. */
+export function suspendQuestion(name: string): string {
+  return `Suspend ${name}? They won't be able to sign in.`;
+}
+
 const ROLES = ["student", "parent", "mentor", "partner", "content_editor", "admin", "super_admin"];
 
 /** ADM: account actions. The server checks every permission again and audits each change. */
-export function UserActions({ userId, status, role, canAssignRoles, pendingDeletion }: { userId: string; status: string; role: string; canAssignRoles: boolean; pendingDeletion: boolean }) {
+export function UserActions({ userId, name, status, role, canAssignRoles, pendingDeletion }: { userId: string; name: string; status: string; role: string; canAssignRoles: boolean; pendingDeletion: boolean }) {
   const { message, pending, run } = useRun();
   const [reason, setReason] = useState("");
+  const [reasonError, setReasonError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const suspended = status === "suspended";
+  const changeStatus = () => {
+    setConfirming(false);
+    run(() => setUserStatus({ userId, status: suspended ? "active" : "suspended", reason }), suspended ? "Reactivated." : "Suspended and signed out everywhere.");
+  };
   return (
     <div className="flex flex-col gap-6">
       {message ? <FormAlert tone={message.tone}>{message.text}</FormAlert> : null}
@@ -43,14 +57,64 @@ export function UserActions({ userId, status, role, canAssignRoles, pendingDelet
       ) : null}
       {status === "suspended" || ["active", "pending_guardian_consent", "pending_profile"].includes(status) ? (
         <form
+          noValidate
           onSubmit={(event: FormEvent) => {
             event.preventDefault();
-            run(() => setUserStatus({ userId, status: status === "suspended" ? "active" : "suspended", reason }), status === "suspended" ? "Reactivated." : "Suspended and signed out everywhere.");
+            // The reason is required (the server asks for at least 5 characters too).
+            if (reason.trim().length < 5) {
+              setReasonError(REASON_MESSAGE);
+              return;
+            }
+            setReasonError(null);
+            // Suspending signs them out everywhere, so it asks first; reactivating doesn't.
+            if (suspended) changeStatus();
+            else setConfirming(true);
           }}
-          className="flex flex-wrap items-end gap-2"
+          className="flex flex-col gap-3"
         >
-          <label className={LABEL_CLASS}>Reason<input value={reason} onChange={(event) => setReason(event.target.value)} required minLength={5} maxLength={500} className={`${inputClassName()} w-72`} /></label>
-          <Button type="submit" variant={status === "suspended" ? "primary" : "secondary"} disabled={pending}>{status === "suspended" ? "Reactivate" : "Suspend"}</Button>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className={LABEL_CLASS}>
+              Reason (required)
+              <input
+                value={reason}
+                onChange={(event) => {
+                  setReason(event.target.value);
+                  setReasonError(null);
+                  setConfirming(false);
+                }}
+                required
+                maxLength={500}
+                aria-invalid={reasonError ? true : undefined}
+                aria-describedby={reasonError ? `reason-error-${userId}` : undefined}
+                className={`${inputClassName(Boolean(reasonError))} w-72 max-w-full`}
+              />
+            </label>
+            {!confirming ? (
+              <Button type="submit" variant={suspended ? "primary" : "secondary"} disabled={pending}>
+                {suspended ? "Reactivate" : "Suspend"}
+              </Button>
+            ) : null}
+          </div>
+          {reasonError ? (
+            <span id={`reason-error-${userId}`} className="text-sm font-medium text-danger">
+              {reasonError}
+            </span>
+          ) : null}
+          {confirming ? (
+            <div role="alertdialog" aria-labelledby={`suspend-confirm-${userId}`} className="flex flex-col gap-3 rounded-card border border-danger/40 bg-danger-soft p-4">
+              <p id={`suspend-confirm-${userId}`} className="font-semibold text-ink">
+                {suspendQuestion(name)}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="primary" disabled={pending} onClick={changeStatus}>
+                  Yes, suspend
+                </Button>
+                <Button type="button" variant="ghost" disabled={pending} onClick={() => setConfirming(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </form>
       ) : null}
       {canAssignRoles ? (

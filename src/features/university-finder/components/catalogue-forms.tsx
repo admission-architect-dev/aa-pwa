@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { DateField } from "@/components/forms/date-field";
 import { ERROR_CLASS, inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
 import { Button } from "@/components/ui/button";
 import { fieldErrors } from "@/features/auth/components/field-errors";
@@ -273,9 +274,7 @@ export function CourseForm({ universityId, initial, today }: { universityId: str
         <Field label="Fee source page" name="sourceUrl" error={errors["tuition.sourceUrl"]}>
           <input name="sourceUrl" type="url" defaultValue={initial?.tuition.sourceUrl} placeholder="https://" className={inputClassName(Boolean(errors["tuition.sourceUrl"]))} />
         </Field>
-        <Field label="Checked on" name="verifiedOn" error={errors["tuition.verifiedOn"]}>
-          <input name="verifiedOn" type="date" max={today} defaultValue={initial?.tuition.verifiedOn ?? today} className={inputClassName(Boolean(errors["tuition.verifiedOn"]))} />
-        </Field>
+        <DateField name="verifiedOn" label="Checked on" defaultValue={initial?.tuition.verifiedOn ?? today} years={{ from: Number(today.slice(0, 4)) - 5, to: Number(today.slice(0, 4)) }} error={errors["tuition.verifiedOn"]} />
       </fieldset>
       <Field label="Minimum IELTS" name="ielts" error={errors["english.ielts"]} optional>
         <input name="ielts" inputMode="decimal" defaultValue={initial?.englishIelts ?? ""} className={inputClassName(Boolean(errors["english.ielts"]))} />
@@ -289,9 +288,16 @@ export function CourseForm({ universityId, initial, today }: { universityId: str
       <Field label="Academic requirement as published" name="academicNote" optional>
         <input name="academicNote" defaultValue={initial?.academicNote} maxLength={300} placeholder="2:1 or equivalent" className={inputClassName()} />
       </Field>
-      <Field label="Application deadline" name="deadline" error={errors.deadline} optional>
-        <input name="deadline" type="date" defaultValue={initial?.deadline ?? ""} className={inputClassName(Boolean(errors.deadline))} />
-      </Field>
+      <DateField
+        name="deadline"
+        label={
+          <>
+            Application deadline <span className="font-normal text-ink-muted">(optional)</span>
+          </>
+        }
+        defaultValue={initial?.deadline ?? ""}
+        error={errors.deadline}
+      />
       <Field label="Internal notes (never shown to students)" name="internalNotes" optional>
         <input name="internalNotes" defaultValue={initial?.internalNotes} maxLength={2000} className={inputClassName()} />
       </Field>

@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/feedback/empty-state";
 import { getSetting } from "@/features/settings/server/settings";
 import type { SessionUser } from "@/lib/auth/session";
 import { getServerDeps } from "@/lib/server-deps";
+import { formatDate } from "@/lib/time/format-date";
 
 import { COUNTRY_NAMES } from "../constants/university.constants";
 import { canManageShortlist, getUniversityForStaff, listFavourites, listUniversitiesForStaff, staffShortlist, staleFeeReport } from "../server/universities";
@@ -20,7 +21,7 @@ export async function CatalogueList({ basePath }: { basePath: string }) {
   return (
     <div className="mt-6 flex flex-col gap-10">
       <p>
-        <Link href={`${basePath}/stale-fees`} className="font-semibold text-brand-strong underline">
+        <Link href={`${basePath}/stale-fees`} className="inline-flex min-h-11 items-center rounded-control border border-line-strong bg-surface px-4 text-sm font-bold text-brand no-underline hover:border-brand">
           Fees to re-check (older than 12 months)
         </Link>
       </p>
@@ -29,8 +30,8 @@ export async function CatalogueList({ basePath }: { basePath: string }) {
       ) : (
         <ul className="divide-y divide-line rounded-card border border-line bg-surface">
           {universities.map((university) => (
-            <li key={university.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-              <Link href={`${basePath}/${university.id}`} className="font-semibold underline">
+            <li key={university.id} className="flex flex-wrap items-center justify-between gap-x-3 px-4 py-2">
+              <Link href={`${basePath}/${university.id}`} className="inline-flex min-h-11 items-center font-semibold text-link underline">
                 {university.name}
               </Link>
               <span className="text-sm text-ink-muted">
@@ -81,7 +82,7 @@ export async function UniversityEditor({ universityId, basePath, editCourseId }:
   return (
     <div className="mt-6 flex flex-col gap-10">
       <p>
-        <Link href={basePath} className="text-sm underline">
+        <Link href={basePath} className="inline-flex min-h-11 items-center text-sm font-semibold text-link underline">
           ← All universities
         </Link>
       </p>
@@ -100,7 +101,7 @@ export async function UniversityEditor({ universityId, basePath, editCourseId }:
           {courses.map((course) => (
             <li key={course.courseId}>
               <CourseCard course={course} showFeeSource>
-                <Link href={`${basePath}/${university._id}?course=${course.courseId}#course-form`} className="text-sm underline">
+                <Link href={`${basePath}/${university._id}?course=${course.courseId}#course-form`} className="inline-flex min-h-11 items-center rounded-control border border-line-strong px-4 text-sm font-bold text-brand no-underline hover:border-brand">
                   Edit
                 </Link>
                 {!course.active ? <span className="text-sm text-ink-muted">Hidden</span> : null}
@@ -134,7 +135,7 @@ export async function StaleFeeList({ basePath }: { basePath: string }) {
             {!row.active ? <span className="text-sm text-ink-muted"> (hidden)</span> : null}
           </span>
           <span className="text-sm text-ink-muted">
-            Checked {row.verifiedOn} ·{" "}
+            Checked {formatDate(row.verifiedOn)} ·{" "}
             <a href={row.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">
               source
             </a>

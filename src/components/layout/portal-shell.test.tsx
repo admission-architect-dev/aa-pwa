@@ -7,9 +7,14 @@ vi.mock("@/features/profiles/server/profile", () => ({ getOwnProfile: vi.fn() })
 vi.mock("@/lib/auth/current-user", () => ({ getCurrentUser: vi.fn() }));
 
 import { PortalTabBar } from "@/components/navigation/portal-tab-bar";
-import { MENTOR_NAV, MENTOR_TABS, PARENT_TABS, PARTNER_NAV, PORTAL_MORE_NAV, PORTAL_NAV, PORTAL_PRIMARY_NAV, PORTAL_TABS, portalNavFor } from "@/constants/navigation";
+import { ADMIN_NAV, MENTOR_NAV, MENTOR_TABS, PARENT_TABS, PARTNER_NAV, PORTAL_MORE_NAV, PORTAL_NAV, PORTAL_PRIMARY_NAV, PORTAL_TABS, portalNavFor } from "@/constants/navigation";
 import { initialsOf, PortalAccountView, unreadLabel } from "@/features/auth/components/portal-account";
 
+import { ForRole } from "@/features/auth/components/portal-navigation";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import type { Role } from "@/lib/permissions/roles";
+
+import { AppShell } from "./app-shell";
 import { PortalSidebarNav, PortalSidebarSkeleton, PortalTabBarSkeleton, PortalShell } from "./portal-shell";
 
 const shellFor = (role: string) => {
@@ -168,6 +173,41 @@ describe("partner menu (batch 5; frontend only, pages keep their own checks)", (
   });
 });
 
+describe("admin menu (batch 6; frontend only, pages keep their own checks)", () => {
+  const adminNav = portalNavFor("admin");
+  const adminHtml = renderToStaticMarkup(<PortalSidebarNav nav={adminNav} label="Admin" />);
+  const sidebarHrefs = [...adminNav.primary, ...(adminNav.groups ?? []).flatMap((group) => group.items), ...adminNav.more].map((item) => item.href);
+
+  // Spending needs settings:manage, so a normal admin doesn't see it (it would 404).
+  const adminCanOpen = ADMIN_NAV.filter((item) => item.href !== "/admin/spend").map((item) => item.href).sort();
+
+  it("puts every admin link the admin can open in the sidebar exactly once", () => {
+    expect([...sidebarHrefs].sort()).toEqual(adminCanOpen);
+  });
+
+  it("shows the mockup's groups with today's labels, and Help under More", () => {
+    expect(adminNav.groups?.map((group) => group.title)).toEqual(["People", "Services", "Content", "Money and system"]);
+    for (const title of ["People", "Services", "Content", "Money and system"]) expect(adminHtml).toContain(`>${title}</p>`);
+    expect(adminHtml).toContain('aria-labelledby="nav-group-money-and-system"');
+    expect(adminNav.more.map((item) => item.label)).toEqual(["Help"]);
+    expect(adminHtml).toContain(">Fees to re-check<");
+  });
+
+  it("gives phones Dashboard, Users, Leads and Support, with every other link in More", () => {
+    expect(adminNav.tabs.map((tab) => tab.label)).toEqual(["Dashboard", "Users", "Leads", "Support"]);
+    const phone = [...adminNav.tabs, ...adminNav.phoneMore].map((item) => item.href).sort();
+    expect(phone).toEqual(adminCanOpen);
+  });
+
+  it("gives a super admin every link, Spending included", () => {
+    const superNav = portalNavFor("super_admin");
+    const sidebar = [...superNav.primary, ...(superNav.groups ?? []).flatMap((group) => group.items), ...superNav.more].map((item) => item.href).sort();
+    const phone = [...superNav.tabs, ...superNav.phoneMore].map((item) => item.href).sort();
+    expect(sidebar).toEqual(ADMIN_NAV.map((item) => item.href).sort());
+    expect(phone).toEqual(ADMIN_NAV.map((item) => item.href).sort());
+  });
+});
+
 describe("portal account", () => {
   it("says the unread count in words", () => {
     expect(unreadLabel(0)).toBe("Notifications, none unread");
@@ -194,5 +234,35 @@ describe("portal account", () => {
     expect(view).toContain('aria-label="Notifications, 120 unread"');
     expect(view).toContain(">99+</span>");
     expect(view).toContain("truncate");
+  });
+});
+
+describe("staff menus wait for the role check", () => {
+  const STAFF: ReadonlySet<Role> = new Set<Role>(["admin", "super_admin"]);
+  const signedInAs = (role: Role) => vi.mocked(getCurrentUser).mockResolvedValue({ id: "u1", role } as never);
+
+  it("ForRole shows its children only to an allowed role", async () => {
+    signedInAs("student");
+    expect(await ForRole({ allow: STAFF, children: "Admin menu" })).toBeNull();
+    signedInAs("admin");
+    expect(await ForRole({ allow: STAFF, children: "Admin menu" })).toBe("Admin menu");
+  });
+
+  it("the app shell and portal shell draw no area label or menu until the gate lets them", () => {
+    const hidden = () => null;
+    const app = renderToStaticMarkup(
+      <AppShell areaLabel="Content Studio" navItems={[{ href: "/studio", label: "Studio home" }]} gate={hidden}>
+        <p>page</p>
+      </AppShell>,
+    );
+    expect(app).not.toContain("Studio home");
+    expect(app).not.toContain("Content Studio");
+    expect(app).toContain("page");
+    const portal = renderToStaticMarkup(
+      <PortalShell areaLabel="Admin" gate={hidden} account={null} sidebarNav={null} tabBar={null} signOutDark={null}>
+        <p>page</p>
+      </PortalShell>,
+    );
+    expect(portal).not.toContain("Admin");
   });
 });

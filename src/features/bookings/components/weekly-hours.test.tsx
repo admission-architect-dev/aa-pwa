@@ -4,6 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("../server/actions", () => ({}));
 
+import { countryOptions } from "@/lib/countries";
+import { timeZoneOptions } from "@/lib/time/time-zones";
+
 import { MentorProfileForm, TimeOffForm } from "./booking-forms";
 import { OVERLAP_MESSAGE, overlappingWeekdays } from "./weekly-hours";
 
@@ -25,19 +28,30 @@ describe("overlapping weekly hours (QA #17, form-side only)", () => {
   });
 });
 
+const zones = timeZoneOptions(new Date("2026-12-05T00:00:00Z"), ["Asia/Karachi"]);
+const countries = countryOptions();
 const initial = { headline: "", bio: "", destinations: ["GB"], timeZone: "Asia/Karachi", weeklyRules: [] as { weekday: number; start: string; end: string }[] };
 
 describe("availability form (Mentor-Availability)", () => {
   it("keeps the field names the save action reads", () => {
-    const html = renderToStaticMarkup(<MentorProfileForm initial={initial} timeZones={["Asia/Karachi"]} />);
+    const html = renderToStaticMarkup(<MentorProfileForm initial={initial} timeZones={zones} countries={countries} />);
     for (const name of ["headline", "bio", "destinations", "timeZone"]) expect(html).toContain(`name="${name}"`);
     expect(html).toContain('value="GB"');
     expect(html).toContain("United Kingdom");
     expect(html).toContain("Save profile and hours");
   });
 
+  it("uses the country chips and the searchable time zone box, with the same values", () => {
+    const html = renderToStaticMarkup(<MentorProfileForm initial={{ ...initial, destinations: ["GB", "CA"] }} timeZones={zones} countries={countries} />);
+    expect(html).toContain('<input type="hidden" name="destinations" value="GB, CA"/>');
+    expect(html).toContain('aria-label="Remove Canada"');
+    expect(html).not.toContain("2-letter code");
+    expect(html).toContain('<input type="hidden" name="timeZone" value="Asia/Karachi"/>');
+    expect(html).toContain('value="Asia/Karachi (GMT+5)"');
+  });
+
   it("lists every day, Monday first, with Not available when empty", () => {
-    const html = renderToStaticMarkup(<MentorProfileForm initial={{ ...initial, weeklyRules: [{ weekday: 1, start: "09:00", end: "17:00" }] }} timeZones={[]} />);
+    const html = renderToStaticMarkup(<MentorProfileForm initial={{ ...initial, weeklyRules: [{ weekday: 1, start: "09:00", end: "17:00" }] }} timeZones={zones} countries={countries} />);
     expect(html.indexOf(">Monday<")).toBeLessThan(html.indexOf(">Sunday<"));
     expect(html.match(/Not available/g)).toHaveLength(6);
     expect(html).toContain('aria-label="Monday from"');
@@ -45,7 +59,7 @@ describe("availability form (Mentor-Availability)", () => {
 
   it("shows the overlap message on that day, in words", () => {
     const weeklyRules = [{ weekday: 3, start: "09:00", end: "12:00" }, { weekday: 3, start: "11:00", end: "14:00" }];
-    const html = renderToStaticMarkup(<MentorProfileForm initial={{ ...initial, weeklyRules }} timeZones={[]} />);
+    const html = renderToStaticMarkup(<MentorProfileForm initial={{ ...initial, weeklyRules }} timeZones={zones} countries={countries} />);
     expect(html).toContain(OVERLAP_MESSAGE);
     expect(html).toContain('aria-describedby="overlap-3"');
     expect(html).toContain('aria-invalid="true"');

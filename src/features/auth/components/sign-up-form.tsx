@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type FormEvent, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { DateField } from "@/components/forms/date-field";
 import { useFormErrors } from "@/components/forms/use-form-errors";
 import { TextField } from "@/components/forms/text-field";
 import { Button } from "@/components/ui/button";
@@ -64,7 +65,7 @@ export function SignUpForm() {
         maxLength={128}
         error={errors.password}
       />
-      <TextField name="dateOfBirth" label="Date of birth" type="date" autoComplete="bday" required error={errors.dateOfBirth} />
+      <DateField name="dateOfBirth" label="Date of birth" autoComplete="bday" required years={{ from: new Date().getFullYear() - 100, to: new Date().getFullYear() }} error={errors.dateOfBirth} />
       <TextField
         name="countryCode"
         label="Country of residence"

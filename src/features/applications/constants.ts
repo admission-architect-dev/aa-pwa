@@ -40,3 +40,14 @@ export const CHECKLIST_STATUSES = ["missing", "uploaded", "approved"] as const;
 export type ChecklistStatus = (typeof CHECKLIST_STATUSES)[number];
 
 export const MAX_APPLICATIONS = 30;
+
+/** Applications page tiles (and the dashboard's counts, so they always agree): Planning, Documents pending, Submitted, Offers. */
+export function summaryCounts(statuses: readonly ApplicationStatus[]): { label: string; value: number }[] {
+  const count = (...wanted: ApplicationStatus[]) => statuses.filter((status) => wanted.includes(status)).length;
+  return [
+    { label: "Planning", value: count("planning", "ready") },
+    { label: "Documents pending", value: count("documents_pending") },
+    { label: "Submitted", value: count("submitted", "interview") },
+    { label: "Offers", value: count("offer_conditional", "offer_unconditional", "enrolled") },
+  ];
+}

@@ -21,7 +21,7 @@ export function HomeCallToAction() {
           <p className="max-w-[460px] text-[1.0625rem] leading-relaxed text-on-brand-muted">
             {signUpOpen
               ? "Create your free account and get your first next steps in minutes."
-              : "Talk to our team, or ask the AI assistant about studying abroad."}
+              : "Talk to our team, or ask Archie, our AI guide, about studying abroad."}
           </p>
           <div className="flex flex-wrap gap-3">
             {signUpOpen ? (
@@ -39,7 +39,7 @@ export function HomeCallToAction() {
                   Talk to us
                 </Link>
                 <Link href="/assistant" className={buttonClassName({ variant: "outline-inverse", size: "lg" })}>
-                  Ask the AI assistant
+                  Ask Archie
                 </Link>
               </>
             )}

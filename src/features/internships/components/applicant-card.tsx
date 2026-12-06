@@ -1,5 +1,6 @@
 import { StatusPill, type StatusTone } from "@/components/ui/status-pill";
 import { initialsOf } from "@/features/auth/components/portal-account";
+import { formatDate } from "@/lib/time/format-date";
 
 import type { ApplicantView } from "../server/intern-applications";
 import { ApplicantActions } from "./internship-forms";
@@ -21,7 +22,7 @@ export function statusWord(value: string): string {
 }
 
 function appliedOn(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Karachi" });
+  return formatDate(iso);
 }
 
 /**

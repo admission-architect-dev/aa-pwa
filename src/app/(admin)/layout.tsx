@@ -15,7 +15,7 @@ type LayoutProps = {
 // checked again in every Server Action and Route Handler (RBAC-01).
 export default function AdminLayout({ children }: LayoutProps) {
   return (
-    <SignedInArea areaLabel="Admin" navItems={ADMIN_NAV} allow={ALLOWED}>
+    <SignedInArea areaLabel="Admin" navItems={ADMIN_NAV} allow={ALLOWED} shell="portal" sidebarLabel="Admin">
       {children}
     </SignedInArea>
   );

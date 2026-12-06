@@ -5,6 +5,9 @@ import { PageHeader } from "@/components/layout/page-header";
 import { MentorProfileForm, RemoveTimeOffButton, TimeOffForm } from "@/features/bookings/components/booking-forms";
 import { getMentorProfile } from "@/features/bookings/server/mentors";
 import { requirePermission } from "@/lib/auth/require";
+import { countryOptions } from "@/lib/countries";
+import { getServerDeps } from "@/lib/server-deps";
+import { timeZoneOptions } from "@/lib/time/time-zones";
 
 export const metadata: Metadata = { title: "Availability", description: "Your profile, weekly hours and time off." };
 
@@ -22,7 +25,8 @@ async function Availability() {
       ) : null}
       <MentorProfileForm
         initial={{ headline: profile?.headline ?? "", bio: profile?.bio ?? "", destinations: profile?.destinations ?? [], timeZone: profile?.timeZone ?? "Asia/Karachi", weeklyRules: profile?.weeklyRules ?? [] }}
-        timeZones={Intl.supportedValuesOf("timeZone")}
+        timeZones={timeZoneOptions(getServerDeps().clock.now(), profile?.timeZone ? [profile.timeZone] : [])}
+        countries={countryOptions()}
       />
       <section aria-labelledby="time-off" className="flex flex-col gap-4 rounded-[22px] border border-line bg-surface p-5 sm:p-6">
         <div>

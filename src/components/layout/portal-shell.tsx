@@ -3,17 +3,21 @@ import type { ReactNode } from "react";
 
 import { BrandMark } from "@/components/layout/brand-mark";
 import { NavLink } from "@/components/navigation/nav-link";
+import { ArchieMark } from "@/components/brand/archie-mark";
 import { PORTAL_ICONS } from "@/components/navigation/portal-nav-icons";
 import type { PortalNav } from "@/constants/navigation";
 
 const PRIMARY_LINK =
   "flex min-h-11 items-center gap-3 rounded-control px-3 text-[0.9375rem] font-semibold text-on-brand-muted no-underline hover:bg-white/8 hover:text-white";
 const MORE_LINK = "flex min-h-11 items-center rounded-control px-3 text-sm font-medium text-on-brand-muted no-underline hover:bg-white/8 hover:text-white";
+const GROUP_LINK = "flex min-h-11 items-center rounded-control px-3 text-[0.9375rem] font-semibold text-on-brand-muted no-underline hover:bg-white/8 hover:text-white";
 const ACTIVE = "bg-white/12 text-white";
 
 type PortalShellProps = {
   /** Small label under the logo, e.g. "Mentor". Students have none. */
   areaLabel?: string;
+  /** Wraps the area label, e.g. to show it only once the role is confirmed (SignedInArea). */
+  gate?: (node: ReactNode) => ReactNode;
   /** Bell and initials; streamed in after the session check. */
   account: ReactNode;
   /** The sidebar's links for this role (PortalSidebarNav), streamed in after the session check. */
@@ -39,12 +43,35 @@ export function PortalSidebarNav({ nav, label = "Student portal" }: { nav: Porta
                 label={item.label}
                 className={PRIMARY_LINK}
                 activeClassName={ACTIVE}
-                icon={Icon ? <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.8} /> : undefined}
+                icon={
+                  item.href === "/ai-assistant" ? (
+                    <ArchieMark size={20} tone="light" className="shrink-0" />
+                  ) : Icon ? (
+                    <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.8} />
+                  ) : undefined
+                }
               />
             </li>
           );
         })}
       </ul>
+      {nav.groups?.map((group) => {
+        const id = `nav-group-${group.title.toLowerCase().replace(/\W+/g, "-")}`;
+        return (
+          <div key={group.title} className="-mt-2">
+            <p id={id} className="px-3 pb-1 text-xs font-bold tracking-[0.1em] text-on-brand-muted uppercase">
+              {group.title}
+            </p>
+            <ul aria-labelledby={id} className="flex flex-col gap-0.5">
+              {group.items.map((item) => (
+                <li key={item.href}>
+                  <NavLink href={item.href} label={item.label} className={GROUP_LINK} activeClassName={ACTIVE} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
       <div>
         <p className="px-3 pb-1 text-xs font-bold tracking-[0.1em] text-on-brand-muted uppercase">More</p>
         <ul className="flex flex-col">
@@ -56,7 +83,7 @@ export function PortalSidebarNav({ nav, label = "Student portal" }: { nav: Porta
         </ul>
       </div>
       {nav.primary.some((item) => item.href === "/ai-assistant") ? (
-        // Counsellor questions live under the AI assistant, so this card is for students only.
+        // Counsellor questions live under Ask Archie, so this card is for students only.
         <div className="mt-auto rounded-[18px] bg-white/8 p-4">
           <p className="font-bold text-white">Need a person?</p>
           <p className="mt-1 text-sm text-on-brand-muted">Send your question to a counsellor.</p>
@@ -75,13 +102,13 @@ export function PortalSidebarNav({ nav, label = "Student portal" }: { nav: Porta
  * sheet. The menu for the signed-in role (portalNavFor) is passed in, so a parent never sees
  * Applications and a mentor never sees student pages.
  */
-export function PortalShell({ areaLabel, account, sidebarNav, tabBar, signOutDark, children }: PortalShellProps) {
+export function PortalShell({ areaLabel, gate = (node) => node, account, sidebarNav, tabBar, signOutDark, children }: PortalShellProps) {
   return (
     <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[17rem_1fr]">
       <aside className="hidden bg-brand text-on-brand lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto">
         <div className="px-5 pt-6 pb-4">
           <BrandMark tone="dark" />
-          {areaLabel ? <p className="mt-3 text-xs font-bold tracking-[0.1em] text-accent uppercase">{areaLabel}</p> : null}
+          {areaLabel ? gate(<p className="mt-3 text-xs font-bold tracking-[0.1em] text-accent uppercase">{areaLabel}</p>) : null}
         </div>
         <div className="flex flex-1 flex-col">{sidebarNav}</div>
         <div className="px-3 pb-5">{signOutDark}</div>

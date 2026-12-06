@@ -38,9 +38,10 @@ describe("home page sections (A-Home)", () => {
     expect(render(<HomeHero />)).toMatch(/<span class="whitespace-nowrap">study-abroad<\/span>/);
   });
 
-  it("while sign-up is open, the hero and final call to action start a plan at /register", () => {
+  it("while sign-up is open, the hero and final call to action say Start now and go to /register", () => {
     for (const html of [render(<HomeHero />), render(<HomeCallToAction />)]) {
-      expect(html).toMatch(/<a [^>]*href="\/register"[^>]*>Start your plan, free<\/a>/);
+      expect(html).toMatch(/<a [^>]*href="\/register"[^>]*>Start now<\/a>/);
+      expect(html).not.toContain("Start your plan");
     }
   });
 
@@ -52,7 +53,7 @@ describe("home page sections (A-Home)", () => {
     expect(cta).toContain('href="/contact"');
     for (const html of [hero, cta]) {
       expect(html).not.toContain("/register");
-      expect(html).not.toContain("Start your plan");
+      expect(html).not.toContain("Start now");
     }
   });
 
@@ -71,18 +72,35 @@ describe("home page sections (A-Home)", () => {
     expect(html).toContain("Real admissions experience");
   });
 
-  it("keeps price placeholders visible instead of inventing prices", () => {
-    expect(render(<HomeServices />).match(/\[PRICE\]/g)).toHaveLength(2);
+  it("says services are priced after the consultation, with no invented prices", () => {
+    const html = render(<HomeServices />);
+    expect(html.match(/Priced for you after your consultation\./g)).toHaveLength(2);
+    expect(html).not.toMatch(/\[PRICE\]|PKR|Rs\.?\s?\d|\$\d|£\d/);
   });
 
-  it("keeps the testimonial as a placeholder", () => {
+  it("shows the team promise with the logo emblem on a white circle with a gold ring", () => {
     const html = render(<HomeMentors />);
-    expect(html).toContain("[A real student or mentor quote goes here, shared with permission.]");
-    expect(html).toContain("[Name]");
+    expect(html).toContain("Every student deserves to know exactly where they stand and what to do next. That&#x27;s the promise behind everything we build.");
+    expect(html).toContain("The Admission Architect team");
+    expect(html).toContain("Building futures, together.");
+    expect(html).toMatch(/<span class="[^"]*bg-white[^"]*ring-\[#CFA96E\][^"]*"><img [^>]*src="[^"]*logo-emblem[^"]*"/);
+    expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(/\[[^\]]*\]/);
   });
 
-  it("has the five FAQ questions as native disclosure widgets", () => {
-    expect(render(<HomeFaq />).match(/<details\b/g)).toHaveLength(5);
+  it("shows the real finder examples", () => {
+    const html = render(<HomeTools><p /></HomeTools>);
+    expect(html).toContain("UK · MSc Data Science");
+    expect(html).toContain("Canada · MSc Business Analytics");
+    expect(html).not.toContain("[University");
+  });
+
+  it("has six FAQ questions as native disclosure widgets, including the price question, with no placeholders", () => {
+    const html = render(<HomeFaq />);
+    expect(html.match(/<details\b/g)).toHaveLength(6);
+    expect(html).toContain("How much do your services cost?");
+    expect(html).toContain("After your consultation we&#x27;ll give you a clear price, with no obligation.");
+    expect(html).not.toContain("free consultation");
+    expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(/\[[^\]]*\]/);
   });
 
   it("links each of the five postcards to its destination page", () => {

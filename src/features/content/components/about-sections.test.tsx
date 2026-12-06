@@ -43,9 +43,12 @@ describe("About us (Public-About)", () => {
     expect(html()).not.toContain('href="#"');
   });
 
-  it("join button follows sign-up status; Contact us goes to /contact", () => {
-    expect(html()).toMatch(/<a [^>]*href="\/register"[^>]*>Start your plan, free<\/a>/);
-    expect(html()).toMatch(/<a [^>]*href="\/contact"[^>]*>Contact us<\/a>/);
+  it("join button follows sign-up status; Know more goes to /contact", () => {
+    expect(html()).toMatch(/<a [^>]*href="\/register"[^>]*>Start now<\/a>/);
+    expect(html()).toMatch(/<a [^>]*href="\/contact"[^>]*>Know more<\/a>/);
+    expect(text()).toContain("Start now, or talk to us about partnering, mentoring or joining the team.");
+    expect(text()).toContain("A world where no student&#x27;s potential is lost to admissions guesswork.");
+    expect(text()).toContain("To give students the clarity, intelligent tools, and dedicated mentorship they need early on to become the standout candidates top universities look for without gatekeeping or prohibitive costs.");
     join = CLOSED;
     expect(html()).toMatch(/<a [^>]*href="\/#waitlist"[^>]*>Join the waitlist<\/a>/);
     expect(html()).not.toContain("/register");

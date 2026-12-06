@@ -16,6 +16,11 @@ async function roleOf(allow: ReadonlySet<Role>): Promise<Role | null> {
   return user && allow.has(user.role) ? user.role : null;
 }
 
+/** Renders its children only for a signed-in role in `allow`, so an area's label and menu never flash for anyone else. */
+export async function ForRole({ allow, children }: { allow: ReadonlySet<Role>; children: ReactNode }) {
+  return (await roleOf(allow)) ? children : null;
+}
+
 export async function PortalSidebar({ allow, label }: { allow: ReadonlySet<Role>; label: string }) {
   const role = await roleOf(allow);
   return role ? <PortalSidebarNav nav={portalNavFor(role)} label={label} /> : null;

@@ -2,10 +2,16 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { EmptyState } from "@/components/feedback/empty-state";
+import { inputClassName } from "@/components/forms/field-styles";
 import { buttonClassName } from "@/components/ui/button";
 import { StatusPill } from "@/components/ui/status-pill";
+import { auditActionLabel, auditActorLabel } from "@/features/admin/components/audit-labels";
+import { summaryCounts } from "@/features/applications/constants";
+import { listApplications } from "@/features/applications/server/applications";
+import { listAudit } from "@/features/admin/server/reports";
 import { DEFAULT_DOCUMENT_TYPES } from "@/features/document-vault/catalogue";
 import { FirstVisitTour } from "@/features/help/components/help-views";
+import { MAX_MESSAGE_CHARS } from "@/features/knowledge-base/constants/assistant.constants";
 import { formatMoney } from "@/features/payments/money";
 import { SCORE_SOURCE_LABELS, type ScoreSource } from "@/features/profiles/constants/profile.constants";
 import { getOwnProfile } from "@/features/profiles/server/profile";
@@ -70,7 +76,9 @@ function DocumentsRing({ approved, required }: { approved: number; required: num
 }
 
 export async function StudentHome({ user }: { user: SessionUser }) {
-  const data = await studentDashboard(user, now());
+  const [data, applications] = await Promise.all([studentDashboard(user, now()), listApplications(user.id, now())]);
+  // Same counting as the Applications page, so the two always agree.
+  const counts = Object.fromEntries(summaryCounts(applications.map((application) => application.status)).map(({ label, value }) => [label, value]));
   const [nextSession, ...laterSessions] = data.sessions;
   return (
     <>
@@ -107,9 +115,9 @@ export async function StudentHome({ user }: { user: SessionUser }) {
           <DashCard id="applications" title="Applications" href="/command-center">
             <dl className="grid grid-cols-3 gap-2 text-center">
               {[
-                ["Tracked", data.applications.total],
-                ["Submitted", data.applications.submitted],
-                [data.applications.offers === 1 ? "Offer" : "Offers", data.applications.offers],
+                ["Tracked", applications.length],
+                ["Submitted", counts.Submitted ?? 0],
+                [counts.Offers === 1 ? "Offer" : "Offers", counts.Offers ?? 0],
               ].map(([label, value]) => (
                 <div key={label} className="rounded-[14px] bg-canvas px-2 py-3">
                   <dt className="text-xs font-bold text-ink-muted">{label}</dt>
@@ -117,7 +125,7 @@ export async function StudentHome({ user }: { user: SessionUser }) {
                 </div>
               ))}
             </dl>
-            {data.applications.total === 0 ? muted("No applications yet. Shortlist universities to start.") : null}
+            {applications.length === 0 ? muted("No applications yet. Shortlist universities to start.") : null}
           </DashCard>
 
           <DashCard id="documents" title="Documents" href="/documents" linkText="Open vault">
@@ -207,16 +215,10 @@ export async function StudentHome({ user }: { user: SessionUser }) {
 
         <section aria-labelledby="assistant" className={`${CARD} flex flex-col gap-3`}>
           <h2 id="assistant" className={CARD_TITLE}>
-            Ask the assistant
+            Ask Archie
           </h2>
-          <p className="text-sm text-ink-muted">Questions about visas, costs, tests or applications</p>
-          <Link
-            href="/ai-assistant"
-            className="flex min-h-12 items-center justify-between gap-3 rounded-control border border-field-line bg-surface px-4 text-ink-muted no-underline hover:border-brand"
-          >
-            <span className="truncate">e.g. How much money do I need for a UK visa?</span>
-            <span className="shrink-0 rounded-[10px] bg-brand px-3 py-1.5 text-sm font-bold text-white">Ask</span>
-          </Link>
+          <p id="assistant-hint" className="text-sm text-ink-muted">Questions about visas, costs, tests or applications</p>
+          <AskAssistantForm />
         </section>
       </div>
     </>
@@ -470,58 +472,186 @@ export async function CounsellorHome({ user }: { user: SessionUser }) {
 
 // ─── Admin / Super Admin ───────────────────────────────────────────────────
 
-export async function AdminHome({ user }: { user: SessionUser }) {
-  const data = await adminDashboard(user, now());
+export type AdminTile = { label: string; value: number; href: string; warn: boolean };
+export type AdminActivity = { id: string; at: string; actor: string; action: string };
+type AdminHomeData = { tiles: readonly AdminTile[]; superAdmin: { spend: { label: string; percent: number }[] } | null; activity: readonly AdminActivity[] | null };
+
+const activityTime = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Karachi" });
+
+/** "Search users" (Admin-Dashboard): the only search that exists; it opens the Users page. */
+/** Opens the assistant with the question already in its box (it isn't sent until the student presses Send). */
+export function AskAssistantForm() {
   return (
-    <>
-      <FirstVisitTour user={user} />
-      <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {data.tiles.map((tile) => (
+    <form action="/ai-assistant" className="flex flex-wrap items-stretch gap-2">
+      <input
+        name="q"
+        type="text"
+        required
+        maxLength={MAX_MESSAGE_CHARS}
+        aria-labelledby="assistant"
+        aria-describedby="assistant-hint"
+        placeholder="e.g. How much money do I need for a UK visa?"
+        className={`${inputClassName()} min-w-0 flex-1`}
+      />
+      <button type="submit" className={buttonClassName()}>
+        Ask
+      </button>
+    </form>
+  );
+}
+
+export function AdminUserSearch() {
+  return (
+    <form action="/admin/users" role="search" className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+      <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-semibold text-brand sm:w-72 sm:flex-none">
+        Search users
+        <input name="q" type="search" placeholder="Name or email" className={inputClassName()} />
+      </label>
+      <button type="submit" className={buttonClassName({ variant: "secondary" })}>
+        Search
+      </button>
+    </form>
+  );
+}
+
+/** Tiles that count work someone has to do (not "Sessions today" or "Payments today"). */
+export const WORK_WAITING_TILES: ReadonlySet<string> = new Set([
+  "New enquiries",
+  "Enquiries past 24 hours",
+  "New service requests",
+  "Documents to review",
+  "Support questions open",
+  "Partners to verify",
+  "Programmes to review",
+  "Questions to review",
+]);
+
+/** "Needs attention": every tile with work waiting, the overdue ones (warn) first. */
+export function needsAttention(tiles: readonly AdminTile[]): AdminTile[] {
+  const waiting = tiles.filter((tile) => tile.warn || (WORK_WAITING_TILES.has(tile.label) && tile.value > 0));
+  return [...waiting.filter((tile) => tile.warn), ...waiting.filter((tile) => !tile.warn)];
+}
+
+/** The admin dashboard's content (Admin-Dashboard), from data already loaded. */
+export function AdminHomeView({ tiles, superAdmin, activity }: AdminHomeData) {
+  const attention = needsAttention(tiles);
+  return (
+    <div className="mt-6 flex flex-col gap-6">
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {tiles.map((tile) => (
           <li key={tile.label}>
-            <Link href={tile.href} className={`flex flex-col rounded-card border p-4 hover:bg-brand-soft ${tile.warn ? "border-danger/50" : "border-line"} bg-surface`}>
-              <span className={`text-2xl font-semibold ${tile.warn ? "text-danger" : ""}`}>{tile.value}</span>
-              <span className="text-sm text-ink-muted">{tile.label}</span>
+            <Link
+              href={tile.href}
+              className={`flex h-full min-h-11 flex-col gap-1 rounded-card border bg-surface p-4 no-underline hover:border-brand ${tile.warn ? "border-danger/60" : "border-line"}`}
+            >
+              <span className="text-sm font-semibold text-ink-muted">{tile.label}</span>
+              <span className={`text-[1.75rem] leading-none font-extrabold ${tile.warn ? "text-danger" : "text-brand"}`}>{tile.value}</span>
+              {tile.warn ? <span className="mt-auto text-xs font-bold text-danger">Needs action</span> : null}
             </Link>
           </li>
         ))}
       </ul>
-      {data.superAdmin ? (
-        <section aria-labelledby="super" className="mt-8 flex flex-col gap-3">
-          <h2 id="super" className="text-lg font-semibold">
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section aria-labelledby="attention" className={CARD}>
+          <h2 id="attention" className={CARD_TITLE}>
+            Needs attention
+          </h2>
+          {attention.length === 0 ? (
+            <p className="mt-3 text-sm text-ink-muted">Nothing needs attention right now.</p>
+          ) : (
+            <ul className="mt-3 flex flex-col divide-y divide-line">
+              {attention.map((tile) => (
+                <li key={tile.label} className="flex items-center justify-between gap-3 py-2">
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-ink">{tile.label}</span>
+                    <span className="block text-sm text-ink-muted">{tile.value} waiting</span>
+                  </span>
+                  <Link href={tile.href} className={buttonClassName({ variant: "secondary" })}>
+                    Open<span className="sr-only"> {tile.label.toLowerCase()}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {activity ? (
+          <section aria-labelledby="activity" className={CARD}>
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="activity" className={CARD_TITLE}>
+                Recent activity
+              </h2>
+              <Link href="/admin/audit" className={CARD_LINK}>
+                Audit log
+              </Link>
+            </div>
+            {activity.length === 0 ? (
+              <p className="mt-3 text-sm text-ink-muted">No activity yet.</p>
+            ) : (
+              <ul className="mt-3 flex flex-col divide-y divide-line">
+                {activity.map((entry) => (
+                  <li key={entry.id} className="flex gap-3 py-2 text-sm">
+                    <span className="w-28 shrink-0 text-ink-muted tabular-nums">{activityTime(entry.at)}</span>
+                    <span className="min-w-0 break-words">
+                      <span className="font-semibold">{auditActorLabel(entry.actor)}</span> · {auditActionLabel(entry.action)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        ) : null}
+      </div>
+
+      {superAdmin ? (
+        <section aria-labelledby="super" className={CARD}>
+          <h2 id="super" className={CARD_TITLE}>
             Super Admin
           </h2>
-          <p className="text-sm">
-            AI and service spending this month:{" "}
-            {data.superAdmin.spend.map((provider, index) => (
-              <span key={provider.label} className={provider.percent >= 80 ? "font-semibold text-danger" : ""}>
-                {index > 0 ? " · " : ""}
-                {provider.label} {provider.percent}%
-              </span>
+          <p className="mt-2 text-sm">AI and service spending this month:</p>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {superAdmin.spend.map((provider) => (
+              <li key={provider.label}>
+                <StatusPill tone={provider.percent >= 80 ? "danger" : "neutral"}>
+                  {provider.label} {provider.percent}%{provider.percent >= 80 ? " (80% or more)" : ""}
+                </StatusPill>
+              </li>
             ))}
-          </p>
-          <p className="flex flex-wrap gap-4 text-sm font-semibold">
-            <Link href="/admin/spend" className="text-brand-strong underline">
-              Spending
-            </Link>
-            <Link href="/admin/settings" className="text-brand-strong underline">
-              Settings and kill switch
-            </Link>
-            <Link href="/admin/users" className="text-brand-strong underline">
-              Roles and access
-            </Link>
-            <Link href="/admin/payments/catalog" className="text-brand-strong underline">
-              Prices and coupons
-            </Link>
-            <Link href="/admin/audit" className="text-brand-strong underline">
-              Audit log
-            </Link>
-            <Link href="/admin/reports" className="text-brand-strong underline">
-              Business reports
-            </Link>
-          </p>
-          <p className="text-sm text-ink-muted">Do day-to-day work from an Admin account; keep this one for the changes only a Super Admin can make.</p>
+          </ul>
+          <ul className="mt-3 flex flex-wrap gap-x-4">
+            {[
+              ["/admin/spend", "Spending"],
+              ["/admin/settings", "Settings and kill switch"],
+              ["/admin/users", "Roles and access"],
+              ["/admin/payments/catalog", "Prices and coupons"],
+              ["/admin/audit", "Audit log"],
+              ["/admin/reports", "Business reports"],
+            ].map(([href, label]) => (
+              <li key={href}>
+                <Link href={href!} className={CARD_LINK}>
+                  {label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-sm text-ink-muted">Do day-to-day work from an Admin account; keep this one for the changes only a Super Admin can make.</p>
         </section>
       ) : null}
+    </div>
+  );
+}
+
+export async function AdminHome({ user }: { user: SessionUser }) {
+  const data = await adminDashboard(user, now());
+  // Only for accounts that may read the audit log (the audit page checks the same permission).
+  const activity = user.permissions.has("audit:read")
+    ? (await listAudit({})).slice(0, 5).map((row) => ({ id: row.id, at: row.at, actor: row.actor, action: row.action }))
+    : null;
+  return (
+    <>
+      <FirstVisitTour user={user} />
+      <AdminHomeView tiles={data.tiles} superAdmin={data.superAdmin} activity={activity} />
     </>
   );
 }

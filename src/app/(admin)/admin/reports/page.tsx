@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { buttonClassName } from "@/components/ui/button";
 import { computeReports } from "@/features/admin/server/reports";
 import { formatMoney } from "@/features/payments/money";
 import { requirePermission } from "@/lib/auth/require";
@@ -88,10 +89,10 @@ async function ReportsContent() {
         <p className="mt-1 text-sm text-ink-muted">
           Each file is marked with your account id and recorded in the audit log. Over 10,000 rows needs a Super Admin{user.role === "super_admin" ? " (you are one)" : ""}.
         </p>
-        <p className="mt-3 flex flex-wrap gap-4">
-          <a href="/api/v1/admin/exports?kind=users">Users (CSV)</a>
-          <a href="/api/v1/admin/exports?kind=leads">Leads (CSV)</a>
-          <a href="/api/v1/admin/exports?kind=orders">Orders (CSV)</a>
+        <p className="mt-3 flex flex-wrap gap-2">
+          <a href="/api/v1/admin/exports?kind=users" className={buttonClassName({ variant: "secondary" })}>Users (CSV)</a>
+          <a href="/api/v1/admin/exports?kind=leads" className={buttonClassName({ variant: "secondary" })}>Leads (CSV)</a>
+          <a href="/api/v1/admin/exports?kind=orders" className={buttonClassName({ variant: "secondary" })}>Orders (CSV)</a>
         </p>
       </section>
     </div>

@@ -3,6 +3,7 @@ import { unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { ArchieMark } from "@/components/brand/archie-mark";
 import { PageHeader } from "@/components/layout/page-header";
 import { AssistantChat } from "@/features/knowledge-base/components/assistant-chat";
 import { findAssistantTopic } from "@/features/knowledge-base/server/kb-retrieve";
@@ -11,8 +12,8 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { getServerDeps } from "@/lib/server-deps";
 
 export const metadata: Metadata = {
-  title: "AI study-abroad assistant",
-  description: "Ask questions about studying abroad and get answers from Admission Architect's published guides, or a labelled general answer.",
+  title: "Ask Archie, our AI study-abroad guide",
+  description: "Archie is Admission Architect's AI assistant. Ask about studying abroad and get answers from our published guides, or a labelled general answer.",
   alternates: { canonical: "/assistant" },
 };
 
@@ -40,9 +41,9 @@ async function Chat({ searchParams }: { searchParams: SearchParams }) {
 export default function AssistantPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <div className="mx-auto max-w-content px-4 py-10 sm:px-6">
-      <PageHeader title="AI assistant" description="Answers from our study-abroad guides where we have one, otherwise a general answer that says so." />
+      <PageHeader title="Archie, your AI guide" icon={<ArchieMark size={40} tone="navy" />} description="Archie is an AI assistant, not a person. Answers come from our study-abroad guides where we have one, otherwise a general answer that says so." />
       <div className="mt-8">
-        <Suspense fallback={<p className="text-ink-muted">Loading the assistant…</p>}>
+        <Suspense fallback={<p className="text-ink-muted">Loading Archie…</p>}>
           <Chat searchParams={searchParams} />
         </Suspense>
       </div>

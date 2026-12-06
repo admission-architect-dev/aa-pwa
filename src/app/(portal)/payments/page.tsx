@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { EmptyState } from "@/components/feedback/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
+import { isWaitingForParent } from "@/features/auth/components/needs-approval";
 import { BuyForm } from "@/features/payments/components/checkout-controls";
 import { formatDate, OrderStatusBadge } from "@/features/payments/components/order-labels";
 import { PRODUCT_TYPES } from "@/features/payments/constants/payment.constants";
@@ -65,7 +66,7 @@ async function PaymentsContent() {
                 {product.description ? <p className="mt-1 text-ink-muted">{product.description}</p> : null}
                 <p className="mt-2 font-semibold">{product.prices.map((price) => formatMoney(price.amountMinor, price.currency)).join(" or ")}</p>
                 <div className="mt-4">
-                  <BuyForm productId={product.id} prices={product.prices.map((price) => ({ currency: price.currency, label: formatMoney(price.amountMinor, price.currency) }))} />
+                  <BuyForm productId={product.id} prices={product.prices.map((price) => ({ currency: price.currency, label: formatMoney(price.amountMinor, price.currency) }))} waitingForParent={isWaitingForParent(user.status)} />
                 </div>
               </li>
             ))}

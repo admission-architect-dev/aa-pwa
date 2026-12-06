@@ -13,10 +13,12 @@ import { ConversationControls, DeleteAllButton, NewTicketForm, TicketReplyForm }
 const deps = () => getServerDeps();
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" });
 const CARD = "rounded-card border border-line bg-surface p-4";
+/** Staff filter and status words (the filter values in the URL stay the same). */
+const STAFF_FILTER_WORDS: Readonly<Record<TicketStatus | "all", string>> = { open: "Open", answered: "Answered", closed: "Closed", all: "All" };
 
 export async function ChatHistory({ user }: { user: SessionUser }) {
   const conversations = await listConversations(user, deps().env);
-  if (conversations.length === 0) return <EmptyState title="No saved chats" description="Chats from the assistant appear here." />;
+  if (conversations.length === 0) return <EmptyState title="No saved chats" description="Your chats with Archie appear here." />;
   return (
     <div className="mt-6 flex flex-col gap-4">
       <ul className="divide-y divide-line rounded-card border border-line bg-surface">
@@ -165,23 +167,31 @@ export async function StaffTickets({ status }: { status: TicketStatus | "all" })
   const tickets = await listTicketsForStaff(status, deps().clock.now());
   return (
     <div className="mt-6 flex flex-col gap-4">
-      <nav aria-label="Filter" className="flex gap-4 text-sm">
-        {(["open", "answered", "closed", "all"] as const).map((value) => (
-          <Link key={value} href={`/admin/support?status=${value}`} className={value === status ? "font-semibold underline" : "underline"}>
-            {value}
-          </Link>
-        ))}
+      <nav aria-label="Filter questions">
+        <ul className="flex flex-wrap gap-2">
+          {(["open", "answered", "closed", "all"] as const).map((value) => (
+            <li key={value}>
+              <Link
+                href={`/admin/support?status=${value}`}
+                aria-current={value === status ? "page" : undefined}
+                className={`inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-bold no-underline ${value === status ? "border-brand bg-brand-soft text-brand" : "border-line bg-surface text-brand hover:border-brand"}`}
+              >
+                {STAFF_FILTER_WORDS[value]}
+              </Link>
+            </li>
+          ))}
+        </ul>
       </nav>
       {tickets.length === 0 ? <EmptyState title="Nothing here" description="No questions with this status." /> : null}
       <ul className="divide-y divide-line rounded-card border border-line bg-surface">
         {tickets.map((ticket) => (
-          <li key={ticket.id} className="flex flex-wrap justify-between gap-2 px-4 py-3">
-            <Link href={`/admin/support/${ticket.id}`} className="font-semibold underline">
+          <li key={ticket.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
+            <Link href={`/admin/support/${ticket.id}`} className="inline-flex min-h-11 items-center font-semibold text-link underline">
               {ticket.studentName}: {ticket.topic}
             </Link>
             <span className={`text-sm ${ticket.overdue ? "font-semibold text-danger" : "text-ink-muted"}`}>
-              {ticket.priority} · {ticket.status} · due {when(ticket.slaDueAt)}
-              {ticket.overdue ? " · overdue" : ""}
+              {ticket.priority === "high" ? "High priority" : "Normal priority"} · {STAFF_FILTER_WORDS[ticket.status as TicketStatus] ?? ticket.status} · due {when(ticket.slaDueAt)}
+              {ticket.overdue ? " · Overdue" : ""}
             </span>
           </li>
         ))}

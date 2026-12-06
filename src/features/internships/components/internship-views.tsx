@@ -5,14 +5,17 @@ import { notFound } from "next/navigation";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { buttonClassName } from "@/components/ui/button";
 import { StatusPill, type StatusTone } from "@/components/ui/status-pill";
+import { isWaitingForParent, NeedsApprovalNote } from "@/features/auth/components/needs-approval";
 import { DocumentModel } from "@/features/document-vault/server/document.model";
 import { formatMoney } from "@/features/payments/money";
 import type { SessionUser } from "@/lib/auth/session";
 import { op } from "@/lib/db/connect";
 import { getServerDeps } from "@/lib/server-deps";
+import { formatDate, formatDateTime } from "@/lib/time/format-date";
 
 import { FIELD_KEYS, FIELDS } from "../constants";
-import { isManager, orgOf } from "../server/access";
+import { certificateBlockedReason, weekHeading } from "../progress";
+import { isManager, orgOf, programmeEndDate, todayIn } from "../server/access";
 import { listCertificatesForManager, listOwnCertificates } from "../server/certificates";
 import { listInterns, listOwnEnrolments, reviewQueue, studentEnrolment } from "../server/delivery";
 import { listApplicants, listOwnApplications } from "../server/intern-applications";
@@ -57,6 +60,18 @@ const PROGRAMME_TONES: Partial<Record<string, StatusTone>> = { published: "succe
 async function ownFiles(userId: string, typeKey: string): Promise<{ id: string; label: string }[]> {
   const documents = await DocumentModel.find({ ownerId: userId, typeKey, latestVersion: op({ $gte: 1 }) }).sort({ slot: 1 }).lean();
   return documents.map((document) => ({ id: document._id, label: `${typeKey === "cv" ? "CV" : "File"} ${document.slot} (version ${document.latestVersion})` }));
+}
+
+/** A titled part of one card (e.g. an intern's Evaluation), one level below the page sections. */
+function CardSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3 border-t border-line pt-4">
+      <h4 id={id} className="text-sm font-bold tracking-wide text-brand uppercase">
+        {title}
+      </h4>
+      {children}
+    </section>
+  );
 }
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
@@ -174,7 +189,7 @@ export async function StudentInternshipsHome({ user, filter }: { user: SessionUs
                 {programme.partnerName} · {programme.fieldLabel} · {programme.durationWeeks} weeks · {programme.weeklyHours} h/week
               </p>
               <p className="text-sm">
-                Starts {programme.startDate} · apply by {programme.deadline} · {programme.fee ? formatMoney(programme.fee.amountMinor, programme.fee.currency) : "Free"}
+                Starts {formatDate(programme.startDate)} · apply by {formatDate(programme.deadline)} · {programme.fee ? formatMoney(programme.fee.amountMinor, programme.fee.currency) : "Free"}
                 {programme.rating !== null ? ` · ★ ${programme.rating}` : ""}
               </p>
             </li>
@@ -197,7 +212,7 @@ export async function StudentProgramme({ user, programmeId }: { user: SessionUse
         </p>
         <p className="mt-2 whitespace-pre-line">{programme.description}</p>
         <dl className="mt-3 grid gap-1 text-sm sm:grid-cols-2">
-          <div>Dates: {programme.startDate} to {programme.endDate}</div>
+          <div>Dates: {formatDate(programme.startDate)} to {formatDate(programme.endDate)}</div>
           <div>Time: {programme.weeklyHours} hours a week for {programme.durationWeeks} weeks</div>
           <div>Seats left: {programme.seatsLeft}</div>
           <div>Fee: {programme.fee ? formatMoney(programme.fee.amountMinor, programme.fee.currency) : "Free"}</div>
@@ -216,13 +231,11 @@ export async function StudentProgramme({ user, programmeId }: { user: SessionUse
         <ol className="flex flex-col gap-2">
           {programme.milestones.map((milestone) => (
             <li key={`${milestone.week}-${milestone.title}`}>
-              <span className="font-semibold">
-                Week {milestone.week}: {milestone.title}
-              </span>
+              <span className="font-semibold">{weekHeading(milestone.week, milestone.title)}</span>
               <ul className="list-disc pl-5 text-sm text-ink-muted">
                 {milestone.tasks.map((task) => (
                   <li key={task.title}>
-                    {task.title} (due {task.dueDate})
+                    {task.title} (due {formatDate(task.dueDate)})
                   </li>
                 ))}
               </ul>
@@ -231,7 +244,16 @@ export async function StudentProgramme({ user, programmeId }: { user: SessionUse
         </ol>
       </Section>
       <Section id="apply" title="Apply">
-        {applied ? <p>You&apos;ve applied. Follow it under <Link href="/internships" className="underline">My applications</Link>.</p> : <ApplyForm programmeId={programme.id} questions={programme.screeningQuestions} cvOptions={cvs} />}
+        {applied ? (
+          <p>You&apos;ve applied. Follow it under <Link href="/internships" className="underline">My applications</Link>.</p>
+        ) : isWaitingForParent(user.status) ? (
+          <div className="flex flex-col gap-1">
+            <p>Once a parent or guardian approves your account, you can apply here.</p>
+            <NeedsApprovalNote id="apply-approval" />
+          </div>
+        ) : (
+          <ApplyForm programmeId={programme.id} questions={programme.screeningQuestions} cvOptions={cvs} />
+        )}
       </Section>
     </div>
   );
@@ -248,7 +270,7 @@ export async function StudentApplication({ user, applicationId }: { user: Sessio
       <p>Status: {STATUS(application.status)}</p>
       {offerOpen ? (
         <p>
-          You have an offer. Reply by {new Date(application.offerExpiresAt!).toUTCString()}.
+          You have an offer. Reply by {formatDateTime(application.offerExpiresAt)} (Pakistan time).
           {application.fee ? ` Accepting takes you to payment (${formatMoney(application.fee.amountMinor, application.fee.currency)}); your place is confirmed once it's paid.` : ""}
         </p>
       ) : null}
@@ -258,16 +280,17 @@ export async function StudentApplication({ user, applicationId }: { user: Sessio
   );
 }
 
-async function Thread({ user, programmeId, threadKey, canPost, title }: { user: SessionUser; programmeId: string; threadKey: string; canPost: boolean; title: string }) {
+async function Thread({ user, programmeId, threadKey, canPost, title, level = 2 }: { user: SessionUser; programmeId: string; threadKey: string; canPost: boolean; title: string; level?: 2 | 3 }) {
   const messages = (await listThread(user, programmeId, threadKey)) ?? [];
+  const Wrapper = level === 3 ? CardSection : Section;
   return (
-    <Section id={`thread-${threadKey}`} title={title}>
+    <Wrapper id={`thread-${threadKey}`} title={title}>
       {messages.length === 0 ? <p className="text-sm text-ink-muted">No messages yet.</p> : null}
       <ul className="flex flex-col gap-2">
         {messages.map((message) => (
           <li key={message.id} className={`rounded-lg p-3 text-sm ${message.mine ? "bg-brand-soft" : "bg-surface border border-line"}`}>
             <span className="block font-semibold">
-              {message.authorName} <span className="font-normal text-ink-muted">· {new Date(message.createdAt).toUTCString()}</span>
+              {message.authorName} <span className="font-normal text-ink-muted">· {formatDateTime(message.createdAt)}</span>
             </span>
             <span className="block whitespace-pre-line">{message.text}</span>
             {!message.mine ? <ReportMessageButton messageId={message.id} /> : null}
@@ -275,7 +298,7 @@ async function Thread({ user, programmeId, threadKey, canPost, title }: { user: 
         ))}
       </ul>
       {canPost ? <MessageForm programmeId={programmeId} threadKey={threadKey} /> : null}
-    </Section>
+    </Wrapper>
   );
 }
 
@@ -293,7 +316,7 @@ export async function StudentEnrolment({ user, enrolmentId }: { user: SessionUse
         </StatusPill>
         <p className="text-xl font-extrabold sm:text-2xl">{view.programme.title}</p>
         <p className="text-sm text-on-brand-muted">
-          {FIELDS[view.programme.field]} · {view.programme.startDate} to {view.endDate} · {view.programme.weeklyHours} hours a week
+          {FIELDS[view.programme.field]} · {formatDate(view.programme.startDate)} to {formatDate(view.endDate)} · {view.programme.weeklyHours} hours a week
         </p>
       </section>
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -316,7 +339,7 @@ export async function StudentEnrolment({ user, enrolmentId }: { user: SessionUse
         </p>
       ) : null}
       <p>
-        <Link href={`/internships/lab/${view.programme._id}`} className="inline-flex min-h-11 items-center font-bold text-link underline">
+        <Link href={`/internships/lab/${view.programme._id}`} className={buttonClassName({ variant: "secondary" })}>
           Learning space and live sessions
         </Link>
       </p>
@@ -325,7 +348,7 @@ export async function StudentEnrolment({ user, enrolmentId }: { user: SessionUse
           {view.tasks.map((task) => (
             <li key={task.key} className={CARD}>
               <p className="font-semibold">
-                {task.title} <span className="font-normal text-ink-muted">· {task.milestone} · due {task.dueDate}{task.required ? "" : " · optional"}</span>
+                {task.title} <span className="font-normal text-ink-muted">· {task.milestone} · due {formatDate(task.dueDate)}{task.required ? "" : " · optional"}</span>
               </p>
               {task.description ? <p className="mt-1 whitespace-pre-line text-sm">{task.description}</p> : null}
               {task.submission ? (
@@ -364,7 +387,7 @@ export async function StudentEnrolment({ user, enrolmentId }: { user: SessionUse
 const ORG_TONES: Partial<Record<string, StatusTone>> = { approved: "success", applied: "warning", under_review: "warning", rejected: "danger", suspended: "danger" };
 
 function dateOnly(value: Date): string {
-  return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Karachi" });
+  return formatDate(value);
 }
 
 export async function PartnerHome({ user }: { user: SessionUser }) {
@@ -500,6 +523,8 @@ export async function ManagedProgramme({ user, programmeId, basePath }: { user: 
   const manager = isManager(user);
   const editable = (manager ? ["draft", "in_review", "published"] : ["draft", "in_review"]).includes(programme.status);
   const live = interns.filter((intern) => ["enrolled", "active"].includes(intern.status));
+  const endDate = programmeEndDate(programme);
+  const today = todayIn(now());
   const chips = [
     { href: "#applicants", label: `Applicants (${applicants.length})` },
     { href: "#interns", label: `Interns (${interns.length})` },
@@ -520,7 +545,7 @@ export async function ManagedProgramme({ user, programmeId, basePath }: { user: 
           <div className="min-w-0">
             <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em] text-brand sm:text-[2.125rem]">{programme.title}</h1>
             <p className="mt-2 text-sm text-ink-muted">
-              {FIELDS[programme.field as keyof typeof FIELDS] ?? programme.field} · {programme.durationWeeks} weeks · starts {programme.startDate} · {programme.seatsTaken} of {programme.seats} seats taken
+              {FIELDS[programme.field as keyof typeof FIELDS] ?? programme.field} · {programme.durationWeeks} weeks · starts {formatDate(programme.startDate)} · {programme.seatsTaken} of {programme.seats} seats taken
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -534,7 +559,7 @@ export async function ManagedProgramme({ user, programmeId, basePath }: { user: 
         </div>
         <div className={`${CARD} flex flex-col gap-3`}>
           <ProgrammeStatusButtons programmeId={programme._id} status={programme.status} isManager={manager} />
-          <Link href={`${basePath}/${programme._id}/lab`} className="inline-flex min-h-11 items-center font-semibold text-link underline">
+          <Link href={`${basePath}/${programme._id}/lab`} className={`${buttonClassName({ variant: "secondary" })} self-start`}>
             Learning space and live sessions
           </Link>
         </div>
@@ -562,29 +587,42 @@ export async function ManagedProgramme({ user, programmeId, basePath }: { user: 
         {interns.length === 0 ? <p className="text-sm text-ink-muted">No interns yet.</p> : null}
         <ul className="flex flex-col gap-3">
           {interns.map((intern) => (
-            <li key={intern.enrolmentId} className={CARD}>
-              <p className="flex flex-wrap items-center gap-2 font-semibold">
-                {intern.studentName}
-                <StatusPill tone={ENROLMENT_TONES[intern.status] ?? "neutral"}>{STATUS_WORD(intern.status)}</StatusPill>
-                {intern.progress.atRisk ? <StatusPill tone="danger">At risk</StatusPill> : null}
-              </p>
-              <p className="text-sm">
-                Tasks {intern.progress.acceptedRequired}/{intern.progress.requiredTasks} · attendance {intern.progress.attendancePercent}% · on time {intern.progress.onTimePercent}% · {intern.progress.eligible ? "eligible" : "not eligible yet"} · {intern.hasEvaluation ? "evaluated" : "no evaluation yet"}
-              </p>
-              {["enrolled", "active", "incomplete"].includes(intern.status) ? (
-                <div className="mt-3 flex flex-col gap-4">
-                  {!intern.hasEvaluation && intern.status !== "incomplete" ? <EvaluationForm enrolmentId={intern.enrolmentId} /> : null}
-                  <IssueCertificateButton enrolmentId={intern.enrolmentId} canOverride={user.permissions.has("certificate:revoke")} />
-                  {manager && intern.status !== "incomplete" ? <EnrolmentChangeForm enrolmentId={intern.enrolmentId} /> : null}
-                </div>
-              ) : null}
-              <div className="mt-3">
-                <RateInternForm enrolmentId={intern.enrolmentId} />
+            <li key={intern.enrolmentId} className={`${CARD} flex flex-col gap-4`}>
+              <div>
+                <h3 className="flex flex-wrap items-center gap-2 text-base font-bold text-ink">
+                  {intern.studentName}
+                  <StatusPill tone={ENROLMENT_TONES[intern.status] ?? "neutral"}>{STATUS_WORD(intern.status)}</StatusPill>
+                  {intern.progress.atRisk ? <StatusPill tone="danger">At risk</StatusPill> : null}
+                </h3>
+                <p className="mt-1 text-sm">
+                  Tasks {intern.progress.acceptedRequired}/{intern.progress.requiredTasks} · attendance {intern.progress.attendancePercent}% · on time {intern.progress.onTimePercent}% · {intern.progress.eligible ? "eligible" : "not eligible yet"} · {intern.hasEvaluation ? "evaluated" : "no evaluation yet"}
+                </p>
               </div>
-              <details className="mt-3">
-                <summary className="cursor-pointer text-sm font-semibold">Messages</summary>
-                <Thread user={user} programmeId={programme._id} threadKey={intern.enrolmentId} canPost title="Messages" />
-              </details>
+              {["enrolled", "active", "incomplete"].includes(intern.status) ? (
+                <>
+                  <CardSection id={`evaluation-${intern.enrolmentId}`} title="Evaluation">
+                    {intern.hasEvaluation ? (
+                      <p className="text-sm text-ink-muted">Evaluation saved.</p>
+                    ) : intern.status !== "incomplete" ? (
+                      <EvaluationForm enrolmentId={intern.enrolmentId} />
+                    ) : (
+                      <p className="text-sm text-ink-muted">No evaluation for an incomplete internship.</p>
+                    )}
+                  </CardSection>
+                  <CardSection id={`certificate-${intern.enrolmentId}`} title="Certificate">
+                    <IssueCertificateButton
+                      enrolmentId={intern.enrolmentId}
+                      canOverride={user.permissions.has("certificate:revoke")}
+                      blockedReason={certificateBlockedReason({ eligible: intern.progress.eligible, hasEvaluation: intern.hasEvaluation, endDate, today, endDateLabel: formatDate(endDate) })}
+                    />
+                    {manager && intern.status !== "incomplete" ? <EnrolmentChangeForm enrolmentId={intern.enrolmentId} /> : null}
+                  </CardSection>
+                </>
+              ) : null}
+              <CardSection id={`rating-${intern.enrolmentId}`} title="Quick rating">
+                <RateInternForm enrolmentId={intern.enrolmentId} />
+              </CardSection>
+              <Thread user={user} programmeId={programme._id} threadKey={intern.enrolmentId} canPost title="Messages" level={3} />
             </li>
           ))}
         </ul>
@@ -656,12 +694,11 @@ export async function AdminInternships({ user }: { user: SessionUser }) {
   const [partners, reports, minors, certificates] = await Promise.all([listPartners(), openReports(), minorMessages(50), listCertificatesForManager()]);
   return (
     <div className="mt-6 flex flex-col gap-10">
-      <p>
-        <Link href="/admin/internships/programmes" className="font-semibold text-brand-strong underline">
+      <p className="flex flex-wrap gap-2">
+        <Link href="/admin/internships/programmes" className={buttonClassName({ variant: "secondary" })}>
           All programmes
         </Link>
-        {" · "}
-        <Link href="/admin/internships/reviews" className="font-semibold text-brand-strong underline">
+        <Link href="/admin/internships/reviews" className={buttonClassName({ variant: "secondary" })}>
           Work waiting for review
         </Link>
       </p>
@@ -672,11 +709,12 @@ export async function AdminInternships({ user }: { user: SessionUser }) {
             const matches = emailMatchesWebsite(partner.contactEmail, partner.website);
             return (
               <li key={partner._id} className={CARD}>
-                <p className="font-semibold">
-                  {partner.legalName} <span className="font-normal text-ink-muted">· {STATUS(partner.status)}</span>
+                <p className="flex flex-wrap items-center gap-2 font-bold text-brand">
+                  {partner.legalName}
+                  <StatusPill tone={ORG_TONES[partner.status] ?? "neutral"}>{STATUS_WORD(partner.status)}</StatusPill>
                 </p>
-                <p className="text-sm">
-                  <a href={partner.website} target="_blank" rel="noopener noreferrer" className="underline">
+                <p className="text-sm break-words">
+                  <a href={partner.website} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-semibold text-link underline">
                     {partner.website}
                   </a>{" "}
                   · {partner.contactName} &lt;{partner.contactEmail}&gt; · reg. {partner.registrationNumber} · {partner.country}
@@ -692,6 +730,7 @@ export async function AdminInternships({ user }: { user: SessionUser }) {
         </ul>
       </Section>
       <Section id="reports" title={`Reported messages (${reports.length})`}>
+        {reports.length === 0 ? <p className="text-sm text-ink-muted">None.</p> : null}
         <ul className="flex flex-col gap-3">
           {reports.map((report) => (
             <li key={report._id} className={CARD}>
@@ -710,7 +749,7 @@ export async function AdminInternships({ user }: { user: SessionUser }) {
           {minors.map((message) => (
             <li key={message._id} className="rounded-lg border border-line bg-surface p-3">
               <span className="block text-ink-muted">
-                {message.authorName} ({message.authorRole}) · {message.programmeTitle} · {message.createdAt.toISOString().slice(0, 16).replace("T", " ")}
+                {message.authorName} ({message.authorRole}) · {message.programmeTitle} · {formatDateTime(message.createdAt)}
               </span>
               <span className="block whitespace-pre-line">{message.text}</span>
             </li>
@@ -718,11 +757,13 @@ export async function AdminInternships({ user }: { user: SessionUser }) {
         </ul>
       </Section>
       <Section id="certificates" title="Certificates">
+        {certificates.length === 0 ? <p className="text-sm text-ink-muted">None yet.</p> : null}
         <ul className="flex flex-col gap-3">
           {certificates.map((certificate) => (
             <li key={certificate._id} className={CARD}>
-              <p className="font-semibold">
-                {certificate.studentName} · {certificate.programmeTitle} <span className="font-normal text-ink-muted">· {certificate.status}</span>
+              <p className="flex flex-wrap items-center gap-2 font-semibold">
+                {certificate.studentName} · {certificate.programmeTitle}
+                <StatusPill tone={certificate.status === "valid" ? "success" : "danger"}>{STATUS_WORD(certificate.status)}</StatusPill>
               </p>
               {certificate.override ? <p className="text-sm text-danger">Issued with an override: {certificate.override.reason}</p> : null}
               {certificate.status === "valid" && user.permissions.has("certificate:revoke") ? (

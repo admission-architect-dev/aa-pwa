@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { DateField } from "@/components/forms/date-field";
 import { ERROR_CLASS, inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
 import { Button } from "@/components/ui/button";
 import { fieldErrors } from "@/features/auth/components/field-errors";
@@ -133,11 +134,16 @@ export function ApplicationForm({ countries, studentId, initial, detailBasePath,
           {error("intake.year")}
         </label>
       </div>
-      <label className={LABEL_CLASS}>
-        Deadline <span className="font-normal text-ink-muted">(optional)</span>
-        <input name="deadline" type="date" defaultValue={initial?.deadline ?? ""} className={inputClassName(Boolean(errors.deadline))} />
-        {error("deadline")}
-      </label>
+      <DateField
+        name="deadline"
+        label={
+          <>
+            Deadline <span className="font-normal text-ink-muted">(optional)</span>
+          </>
+        }
+        defaultValue={initial?.deadline ?? ""}
+        error={errors.deadline}
+      />
       <label className={LABEL_CLASS}>
         Status
         <select name="status" defaultValue={initial?.status ?? "planning"} className={inputClassName(Boolean(errors.status))}>

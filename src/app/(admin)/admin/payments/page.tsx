@@ -24,13 +24,13 @@ async function Orders({ searchParams }: PageProps) {
   return (
     <>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label="Filter orders" className="flex flex-wrap gap-1">
+        <nav aria-label="Filter orders" className="flex flex-wrap gap-2">
           {[null, ...ORDER_STATUSES].map((option) => (
             <Link
               key={option ?? "all"}
               href={option ? `/admin/payments?status=${option}` : "/admin/payments"}
               aria-current={option === status ? "true" : undefined}
-              className={clsx("rounded-full px-3 py-1.5 text-sm no-underline", option === status ? "bg-brand-soft text-brand-strong" : "text-ink-muted hover:bg-canvas")}
+              className={clsx("inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold no-underline", option === status ? "border-brand bg-brand-soft text-brand" : "border-line bg-surface text-ink-muted hover:border-brand")}
             >
               {option ? ORDER_STATUS_LABELS[option] : "All"}
             </Link>

@@ -9,7 +9,7 @@ type Tool = { title: string; text: string; icon: LucideIcon; tone?: "gold" };
 
 /** Tools inside a free account (no links: each needs a sign-in). Copy from A-Home. */
 const TOOLS: readonly Tool[] = [
-  { title: "AI assistant", text: "Answers from our published guides, with a counsellor one click away.", icon: MessageCircle },
+  { title: "Archie, your AI guide", text: "Answers from our published guides, with a counsellor one click away.", icon: MessageCircle },
   { title: "IELTS & test prep", text: "Mock tests and Speaking practice with an estimated band and feedback.", icon: Mic },
   { title: "Document vault", text: "Upload once, private by default, approved by your counsellor.", icon: FileText },
   { title: "Virtual internships", text: "Remote projects with real organisations and a certificate universities can check.", icon: Briefcase, tone: "gold" },
@@ -17,8 +17,8 @@ const TOOLS: readonly Tool[] = [
 
 /** Example rows in the finder card. Placeholders until real examples are approved. */
 const FINDER_EXAMPLES = [
-  { course: "[University] · MSc Data Science", fit: "Target", className: "text-accent" },
-  { course: "[University] · MSc Business Analytics", fit: "Safe", className: "text-[#9FD3B4]" },
+  { course: "UK · MSc Data Science", fit: "Target", className: "text-accent" },
+  { course: "Canada · MSc Business Analytics", fit: "Safe", className: "text-[#9FD3B4]" },
 ] as const;
 
 type HomeToolsProps = {

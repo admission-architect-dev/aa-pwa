@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { getOwnProfile } from "@/features/profiles/server/profile";
 import { getSetting } from "@/features/settings/server/settings";
 import { FinderSearch } from "@/features/university-finder/components/finder-search";
 import { favouriteIds } from "@/features/university-finder/server/universities";
@@ -12,8 +13,9 @@ export const metadata: Metadata = { title: "University finder", description: "Se
 
 async function Finder() {
   const user = await requireUser();
-  const [countries, saved] = await Promise.all([getSetting("uni.countries"), favouriteIds(user.id)]);
-  return <FinderSearch countries={countries} savedIds={saved} />;
+  const [countries, saved, profile] = await Promise.all([getSetting("uni.countries"), favouriteIds(user.id), getOwnProfile(user)]);
+  // Preselect the level from the profile when there is one (the search still re-reads the profile itself).
+  return <FinderSearch countries={countries} savedIds={saved} profileLevel={profile.academic.targetLevel} />;
 }
 
 export default function UniversityFinderPage() {

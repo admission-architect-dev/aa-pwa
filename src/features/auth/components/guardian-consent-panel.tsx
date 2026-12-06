@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { DateField } from "@/components/forms/date-field";
 import { useFormErrors } from "@/components/forms/use-form-errors";
 import { TextField } from "@/components/forms/text-field";
 import { Button } from "@/components/ui/button";
@@ -96,7 +97,7 @@ export function GuardianConsentPanel({ token }: { token: string }) {
           </p>
           <TextField name="name" label="Your full name" autoComplete="name" required maxLength={100} error={errors.name} />
           <TextField name="password" label="Password" type="password" autoComplete="new-password" hint="At least 10 characters." required minLength={10} maxLength={128} error={errors.password} />
-          <TextField name="dateOfBirth" label="Your date of birth" type="date" autoComplete="bday" required error={errors.dateOfBirth} />
+          <DateField name="dateOfBirth" label="Your date of birth" autoComplete="bday" required years={{ from: new Date().getFullYear() - 100, to: new Date().getFullYear() }} error={errors.dateOfBirth} />
           <TextField name="countryCode" label="Country of residence" hint="2-letter code, for example PK or GB." autoComplete="country" required maxLength={2} error={errors.countryCode} />
           <div className="flex flex-col gap-1.5">
             <label className="flex items-start gap-3 text-sm text-ink">
