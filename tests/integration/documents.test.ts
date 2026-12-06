@@ -51,6 +51,11 @@ describe("DOC document vault", () => {
     }
   });
 
+  it("QA #38: the vault is the student's: a parent's upload is refused", async () => {
+    const parent = await makeUser("parent");
+    expect(await upload(parent, "passport", pdf())).toMatchObject({ ok: false, status: 403 });
+  });
+
   it("DOC-01 acceptance: the type comes from the content; an .exe renamed .pdf is rejected", async () => {
     const student = await makeUser("student", { name: "Ali Khan" });
     const renamed = expectOk(await upload(student, "passport", pdf(), 1, "photo.jpg"));
