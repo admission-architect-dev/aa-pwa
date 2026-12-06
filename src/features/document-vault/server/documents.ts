@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 
 import { z } from "zod";
 
@@ -9,7 +9,7 @@ import { BookingModel } from "@/features/bookings/server/booking.model";
 import { notify, sendQueuedEmails } from "@/features/notifications/server/notify";
 import { ProfileModel } from "@/features/profiles/server/profile.model";
 import { getSetting } from "@/features/settings/server/settings";
-import type { GuardDefinition } from "@/lib/access/guard";
+import type { GuardContext, GuardDefinition } from "@/lib/access/guard";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import { appSecretFor } from "@/lib/auth/auth";
 import { assertGuardianConsent } from "@/lib/auth/guardian-consent";
@@ -21,7 +21,8 @@ import { DOCUMENT_FILE_TYPES, detectDocumentType, documentFileName, scanDocument
 import { createZip, type ZipEntry } from "@/lib/files/zip";
 import type { Role } from "@/lib/permissions/roles";
 import type { ServerDeps } from "@/lib/server-deps";
-import { deleteFile, putFile, readFile } from "@/lib/storage/file-store";
+import { deleteFile, putFile, r2Backend, readFile } from "@/lib/storage/file-store";
+import { deleteObject, getObject, presignUpload } from "@/lib/storage/r2";
 import { HOUR_MS, MINUTE_MS } from "@/lib/time/clock";
 
 import { appliesTo, DEFAULT_DOCUMENT_TYPES, DOCUMENT_SECTIONS, type DocumentTypeDefinition } from "../catalogue";
@@ -202,7 +203,16 @@ export const uploadDocumentDefinition = {
   handler: async (input, ctx) => {
     const user = ctx.user;
     if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
-    if (!["student", "parent"].includes(user.role)) throw new AppError("FORBIDDEN", "Only students upload to their vault.");
+    return storeDocument(user, input, ctx);
+  },
+} satisfies GuardDefinition<typeof uploadSchema, { documentId: string; version: number }>;
+
+/**
+ * DOC-01/02/05: the checks and storage every document upload goes through, whether the
+ * bytes came in the request (small files) or from R2 after a direct upload (QA #29).
+ */
+async function storeDocument(user: SessionUser, input: { type: string; slot: number; name?: string; body: Uint8Array }, ctx: GuardContext): Promise<{ documentId: string; version: number }> {
+    if (user.role !== "student") throw new AppError("FORBIDDEN", "Only students upload to their vault.");
     await assertGuardianConsent(user, ctx.deps);
     const definition = await typeFor(input.type);
     if (input.slot > definition.slots) throw new AppError("VALIDATION_FAILED", "There's no such slot for this document.");
@@ -271,8 +281,82 @@ export const uploadDocumentDefinition = {
     if (!scan.clean) throw new AppError("VALIDATION_FAILED", "This file was blocked by our virus check and wasn't saved. Try a clean copy.");
     await recordAudit({ actor: actorOf(user), action: "documents.uploaded", targetType: "document", targetId: document._id, meta: ctx.meta, after: { typeKey: definition.key, version } });
     return { documentId: document._id, version };
+}
+
+// ─── Direct uploads to R2 (QA #29, R110) ──────────────────────────────────
+
+/**
+ * Vercel refuses request bodies over about 4.5 MB, so with R2 configured the browser
+ * sends the file straight to R2: start checks everything that can be checked before
+ * the bytes exist and returns a 10-minute link bound to one key and the exact size;
+ * finish reads the bytes back and runs the same checks as a normal upload.
+ */
+type PendingUpload = { _id: string; ownerId: string; type: string; slot: number; name: string; size: number; key: string; expiresAt: Date; createdAt: Date };
+const pendingUploads = () => DocumentModel.db.collection<PendingUpload>("pendingUploads");
+const UPLOAD_LINK_SECONDS = 600;
+
+const startUploadSchema = z.object({
+  type: z.string().trim().max(40),
+  slot: z.coerce.number().int().min(1).max(20),
+  name: z.string().trim().max(200).default(""),
+  size: z.coerce.number().int().min(1).max(25 * 1024 * 1024),
+});
+
+export const startDirectUploadDefinition = {
+  name: "documents.upload-start",
+  access: { kind: "authenticated" },
+  input: startUploadSchema,
+  rateLimit: { limit: 60, windowMs: HOUR_MS },
+  handler: async (input, ctx) => {
+    const user = ctx.user;
+    if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+    if (user.role !== "student") throw new AppError("FORBIDDEN", "Only students upload to their vault.");
+    await assertGuardianConsent(user, ctx.deps);
+    const r2 = r2Backend();
+    if (!r2) throw new AppError("INVALID_STATE", "Direct uploads aren't available. Try a file under 4 MB.");
+    const definition = await typeFor(input.type);
+    if (input.slot > definition.slots) throw new AppError("VALIDATION_FAILED", "There's no such slot for this document.");
+    if (input.size > definition.maxMb * 1024 * 1024) throw new AppError("FILE_TOO_LARGE", `${definition.title} files can be up to ${definition.maxMb} MB.`);
+    const now = ctx.deps.clock.now();
+    const id = randomUUID();
+    const key = `incoming/${id}`;
+    await pendingUploads().insertOne({ _id: id, ownerId: user.id, type: definition.key, slot: input.slot, name: input.name, size: input.size, key, expiresAt: new Date(now.getTime() + UPLOAD_LINK_SECONDS * 1000 + 5 * MINUTE_MS), createdAt: now });
+    return { uploadId: id, url: presignUpload(r2.config, key, input.size, UPLOAD_LINK_SECONDS) };
   },
-} satisfies GuardDefinition<typeof uploadSchema, { documentId: string; version: number }>;
+} satisfies GuardDefinition<typeof startUploadSchema, { uploadId: string; url: string }>;
+
+const finishUploadSchema = z.object({ uploadId: z.uuid() });
+
+export const finishDirectUploadDefinition = {
+  name: "documents.upload-finish",
+  access: { kind: "authenticated" },
+  input: finishUploadSchema,
+  rateLimit: { limit: 60, windowMs: HOUR_MS },
+  handler: async (input, ctx) => {
+    const user = ctx.user;
+    if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+    const r2 = r2Backend();
+    if (!r2) throw new AppError("INVALID_STATE", "Direct uploads aren't available.");
+    // One use only, and only by the person who started it (404 for anyone else).
+    const pending = await pendingUploads().findOneAndDelete({ _id: input.uploadId, ownerId: user.id });
+    if (!pending) throw new AppError("NOT_FOUND", "That upload wasn't found. Please try again.");
+    try {
+      if (pending.expiresAt.getTime() < ctx.deps.clock.now().getTime()) throw new AppError("INVALID_STATE", "That upload took too long. Please try again.");
+      const bytes = await getObject(r2.config, pending.key, r2.fetchImpl);
+      if (!bytes) throw new AppError("INVALID_STATE", "The file didn't arrive. Check your connection and try again.");
+      if (bytes.byteLength !== pending.size) throw new AppError("VALIDATION_FAILED", "The file changed during upload. Please try again.");
+      return await storeDocument(user, { type: pending.type, slot: pending.slot, name: pending.name, body: bytes }, ctx);
+    } finally {
+      // The checked copy is stored separately; the incoming object is never served.
+      await deleteObject(r2.config, pending.key, r2.fetchImpl).catch(() => undefined);
+    }
+  },
+} satisfies GuardDefinition<typeof finishUploadSchema, { documentId: string; version: number }>;
+
+/** Whether the documents page can offer direct uploads (no secrets, just a yes or no). */
+export function directUploadsEnabled(): boolean {
+  return r2Backend() !== null;
+}
 
 // ─── Owner actions ─────────────────────────────────────────────────────────
 

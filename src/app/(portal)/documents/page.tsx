@@ -7,7 +7,7 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { isWaitingForParent } from "@/features/auth/components/needs-approval";
 import { DeleteDocumentButton, DownloadButton, ShareToggle, UploadButton } from "@/features/document-vault/components/document-controls";
 import { slotStatus } from "@/features/document-vault/components/document-status";
-import { getChecklist } from "@/features/document-vault/server/documents";
+import { directUploadsEnabled, getChecklist } from "@/features/document-vault/server/documents";
 import { HelpTip } from "@/features/help/components/help-views";
 import { DEFAULT_TIPS } from "@/features/help/help-content";
 import { requireUser } from "@/lib/auth/require";
@@ -23,6 +23,8 @@ const sectionId = (section: string) => `section-${section.toLowerCase().replace(
 async function Vault() {
   const user = await requireUser();
   const waiting = isWaitingForParent(user.status);
+  // R110: with R2 storage, files go straight there, so the type's own limit applies.
+  const direct = directUploadsEnabled();
   const { items, usedBytes, quotaBytes } = await getChecklist(user.id);
   const sections = [...new Set(items.map((item) => item.section))];
   const done = items.filter((item) => item.need === "required" && item.slots[0]?.versions.some((version) => version.scanStatus === "clean")).length;
@@ -103,7 +105,7 @@ async function Vault() {
                       {item.sensitivity === "high" ? <span className="ml-1 text-sm font-normal text-ink-muted">· private</span> : null}
                     </p>
                     <p className="text-sm text-ink-muted">
-                      {item.stage} · {item.allowed.join(", ")} · {uploadLimitText(item.maxMb)}
+                      {item.stage} · {item.allowed.join(", ")} · {uploadLimitText(item.maxMb, direct)}
                     </p>
                   </div>
                   <ul className="mt-3 flex flex-col gap-3">
@@ -117,7 +119,7 @@ async function Vault() {
                               <StatusPill tone={status.tone}>{status.label}</StatusPill>
                             </span>
                             <span className="flex flex-wrap items-center gap-4">
-                              <UploadButton typeKey={item.key} slot={slot.slot} label={slot.versions.length === 0 ? "Upload" : "Upload a new version"} maxMb={item.maxMb} waitingForParent={waiting} />
+                              <UploadButton typeKey={item.key} slot={slot.slot} label={slot.versions.length === 0 ? "Upload" : "Upload a new version"} maxMb={item.maxMb} waitingForParent={waiting} direct={direct} />
                               {slot.documentId ? <ShareToggle documentId={slot.documentId} shared={slot.shared} /> : null}
                               {slot.documentId ? <DeleteDocumentButton documentId={slot.documentId} /> : null}
                             </span>
