@@ -31,6 +31,12 @@ async function uploaded(student: SessionUser, typeKey: string, slot = 1) {
   await DocumentModel.create([{ ownerId: student.id, typeKey, slot, latestVersion: 1, review: "pending", reviewNote: null, reviewedBy: null, sharedWithMentors: true, createdAt: now, updatedAt: now }]);
 }
 
+/** Uploads a file for every line on the application's checklist (QA #20 needs this before "ready"). */
+async function uploadChecklist(student: SessionUser, applicationId: string) {
+  const record = await ApplicationModel.findById(applicationId).lean();
+  for (const line of record?.checklist ?? []) await uploaded(student, line.typeKey, line.slot);
+}
+
 describe("APP application tracker", () => {
   let stop: () => Promise<void>;
   beforeAll(async () => {
@@ -52,6 +58,7 @@ describe("APP application tracker", () => {
     const { applicationId } = expectOk(await runAs(createApplicationDefinition, base, student, deps));
     expectOk(await runAs(updateApplicationDefinition, { applicationId, ...base, status: "documents_pending" }, student, deps));
     expectOk(await runAs(updateApplicationDefinition, { applicationId, ...base, status: "documents_pending", decisionNote: "same status" }, student, deps));
+    await uploadChecklist(student, applicationId);
     expectOk(await runAs(updateApplicationDefinition, { applicationId, ...base, status: "submitted" }, student, deps));
     expect(await runAs(updateApplicationDefinition, { applicationId, ...base, status: "nope" }, student, deps)).toMatchObject({ ok: false, status: 422 });
     const record = await ApplicationModel.findById(applicationId).lean();
@@ -126,9 +133,74 @@ describe("APP application tracker", () => {
   it("APP-03: no reminders once submitted", async () => {
     const student = await makeUser("student");
     const { applicationId } = expectOk(await runAs(createApplicationDefinition, base, student, deps));
+    await uploadChecklist(student, applicationId);
     expectOk(await runAs(updateApplicationDefinition, { applicationId, ...base, status: "submitted" }, student, deps));
     time.set("2027-01-14T20:00:00Z");
     expect((await runApplicationsJob(deps)).reminders).toBe(0);
+  });
+
+  describe("QA #20 status rules for students", () => {
+    const move = (user: SessionUser, applicationId: string, status: string) => runAs(updateApplicationDefinition, { applicationId, ...base, status }, user, deps);
+    const refused = { ok: false, status: 422, code: "BUSINESS_RULE_VIOLATION" };
+
+    it("can't jump to an offer or enrolled with every document missing (the QA case)", async () => {
+      const student = await makeUser("student");
+      const { applicationId } = expectOk(await runAs(createApplicationDefinition, base, student, deps));
+      for (const status of ["offer_conditional", "offer_unconditional", "enrolled", "interview", "rejected"]) expect(await move(student, applicationId, status)).toMatchObject(refused);
+      expect(await move(student, applicationId, "ready")).toMatchObject({ ...refused, message: expect.stringContaining("Upload every document") });
+      expect(await move(student, applicationId, "submitted")).toMatchObject(refused);
+      expect((await ApplicationModel.findById(applicationId).lean())?.status).toBe("planning");
+    });
+
+    it("follows the order once documents are uploaded, and may step back one", async () => {
+      const student = await makeUser("student");
+      const { applicationId } = expectOk(await runAs(createApplicationDefinition, base, student, deps));
+      await uploadChecklist(student, applicationId);
+      expectOk(await move(student, applicationId, "ready"));
+      expectOk(await move(student, applicationId, "submitted"));
+      expectOk(await move(student, applicationId, "ready")); // one step back (a mis-click)
+      expectOk(await move(student, applicationId, "submitted"));
+      expect(await move(student, applicationId, "enrolled")).toMatchObject(refused);
+      expectOk(await move(student, applicationId, "interview"));
+      expect(await move(student, applicationId, "planning")).toMatchObject(refused);
+      expectOk(await move(student, applicationId, "offer_conditional"));
+      expectOk(await move(student, applicationId, "enrolled"));
+      // Final: only a counsellor can change it now.
+      expect(await move(student, applicationId, "withdrawn")).toMatchObject({ ...refused, message: expect.stringContaining("counsellor") });
+    });
+
+    it("can withdraw any time before enrolled; rejected and withdrawn are final", async () => {
+      const student = await makeUser("student");
+      const first = expectOk(await runAs(createApplicationDefinition, base, student, deps)).applicationId;
+      expectOk(await move(student, first, "withdrawn"));
+      expect(await move(student, first, "planning")).toMatchObject(refused);
+      const second = expectOk(await runAs(createApplicationDefinition, { ...base, universityName: "University of York" }, student, deps)).applicationId;
+      await uploadChecklist(student, second);
+      expectOk(await move(student, second, "submitted"));
+      expectOk(await move(student, second, "rejected"));
+      expect(await move(student, second, "submitted")).toMatchObject(refused);
+    });
+
+    it("a new application starts early; an earlier one may start up to an offer, never enrolled", async () => {
+      const student = await makeUser("student");
+      expect(await runAs(createApplicationDefinition, { ...base, status: "submitted" }, student, deps)).toMatchObject(refused);
+      expect(await runAs(createApplicationDefinition, { ...base, status: "ready" }, student, deps)).toMatchObject(refused);
+      expectOk(await runAs(createApplicationDefinition, { ...base, status: "documents_pending" }, student, deps));
+      expectOk(await runAs(createApplicationDefinition, { ...base, universityName: "University of Bath", imported: true, status: "offer_conditional" }, student, deps));
+      expect(await runAs(createApplicationDefinition, { ...base, universityName: "University of Bristol", imported: true, status: "enrolled" }, student, deps)).toMatchObject(refused);
+    });
+
+    it("counsellors and assigned mentors can still make any change, and it is recorded", async () => {
+      const student = await makeUser("student");
+      const admin = await makeUser("admin");
+      const mentor = await makeUser("mentor");
+      await BookingModel.collection.insertOne({ _id: crypto.randomUUID() as never, mentorId: mentor.id, studentId: student.id, status: "completed" });
+      const { applicationId } = expectOk(await runAs(createApplicationDefinition, base, student, deps));
+      expectOk(await move(admin, applicationId, "enrolled"));
+      expectOk(await move(mentor, applicationId, "planning"));
+      expectOk(await runAs(createApplicationDefinition, { ...base, studentId: student.id, universityName: "University of Kent", status: "enrolled" }, admin, deps));
+      expect((await ApplicationModel.findById(applicationId).lean())?.history.map((entry) => entry.status)).toEqual(["planning", "enrolled", "planning"]);
+    });
   });
 
   it("APP-04 acceptance: the private feed lists deadlines; a revoked token is 404", async () => {
