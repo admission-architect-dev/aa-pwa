@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { StudentOnly } from "@/features/auth/components/student-only";
 import { StatusPill } from "@/components/ui/status-pill";
 import { isWaitingForParent } from "@/features/auth/components/needs-approval";
 import { DeleteDocumentButton, DownloadButton, ShareToggle, UploadButton } from "@/features/document-vault/components/document-controls";
@@ -151,12 +152,13 @@ async function Vault() {
 }
 
 export default function DocumentsPage() {
+  // QA #38: the vault is the student's; parents use /documents/forms only.
   return (
-    <>
+    <StudentOnly>
       <PageHeader title="Documents" description="Upload once. Your counsellor checks and approves each file." />
       <Suspense fallback={<p className="mt-6 text-ink-muted">Loading your documents…</p>}>
         <Vault />
       </Suspense>
-    </>
+    </StudentOnly>
   );
 }

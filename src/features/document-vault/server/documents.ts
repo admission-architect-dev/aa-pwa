@@ -212,6 +212,7 @@ export const uploadDocumentDefinition = {
  * bytes came in the request (small files) or from R2 after a direct upload (QA #29).
  */
 async function storeDocument(user: SessionUser, input: { type: string; slot: number; name?: string; body: Uint8Array }, ctx: GuardContext): Promise<{ documentId: string; version: number }> {
+    // QA #38: the vault is the student's; parents sign forms instead.
     if (user.role !== "student") throw new AppError("FORBIDDEN", "Only students upload to their vault.");
     await assertGuardianConsent(user, ctx.deps);
     const definition = await typeFor(input.type);
