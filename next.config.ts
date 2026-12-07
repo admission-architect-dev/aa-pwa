@@ -14,6 +14,9 @@ const isDev = process.env.NODE_ENV === "development";
  * scripts allow 'unsafe-inline' for now; try hash-based CSP (experimental SRI)
  * in a follow-up and confirm the trade-off with Haider before launch.
  */
+/** The R2 account's upload host, read at build time (an account ID is not a secret). */
+const R2_UPLOAD_HOST = /^[a-f0-9]{32}$/.test(process.env.R2_ACCOUNT_ID ?? "") ? `${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : null;
+
 const contentSecurityPolicy = [
   "default-src 'self'",
   // Cloudflare Turnstile (AUTH-03 CAPTCHA) loads its script and runs in a frame.
@@ -22,7 +25,8 @@ const contentSecurityPolicy = [
   "img-src 'self' blob: data:",
   "font-src 'self'",
   // Development only: the hot-reload WebSocket, without which dev pages keep fully reloading.
-  `connect-src 'self'${isDev ? " ws://localhost:* ws://127.0.0.1:*" : ""}`,
+  // QA #29: browsers upload documents straight to our own R2 account (only that host, never *.r2).
+  `connect-src 'self'${isDev ? " ws://localhost:* ws://127.0.0.1:*" : ""}${R2_UPLOAD_HOST ? ` https://${R2_UPLOAD_HOST}` : ""}`,
   // Turnstile, and YouTube's privacy-enhanced embeds in articles (CMS-01).
   "frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com",
   "worker-src 'self'",

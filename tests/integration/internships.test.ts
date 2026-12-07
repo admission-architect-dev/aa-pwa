@@ -188,6 +188,31 @@ describe("VINT virtual internships", () => {
     expect(await EnrolmentModel.countDocuments({ _id: applicationId })).toBe(1);
   });
 
+  it("QA #28 / VINT-11: a partner must accept the safeguarding code before inviting or offering an under-18", async () => {
+    const { partner } = await approvedPartner();
+    const programmeId = await publishedProgramme(partner);
+    const minor = await student({ dateOfBirth: "2010-03-01" });
+    const adult = await student({ dateOfBirth: "2000-03-01" });
+    const minorApp = expectOk(await runAs(applyDefinition, { programmeId, statement }, minor, deps)).applicationId;
+    const adultApp = expectOk(await runAs(applyDefinition, { programmeId, statement }, adult, deps)).applicationId;
+
+    for (const action of ["interview", "offer"] as const) {
+      expect(await runAs(moveApplicationDefinition, { applicationId: minorApp, action }, partner, deps)).toMatchObject({ ok: false, status: 403, message: "Accept the safeguarding code before inviting or offering applicants under 18." });
+    }
+    // Adults need no code; shortlisting a minor isn't contact, so it stays open.
+    expectOk(await runAs(moveApplicationDefinition, { applicationId: adultApp, action: "offer" }, partner, deps));
+    expectOk(await runAs(moveApplicationDefinition, { applicationId: minorApp, action: "shortlist" }, partner, deps));
+
+    expectOk(await runAs(acceptSafeguardingDefinition, {}, partner, deps));
+    expectOk(await runAs(moveApplicationDefinition, { applicationId: minorApp, action: "interview" }, partner, deps));
+    expectOk(await runAs(moveApplicationDefinition, { applicationId: minorApp, action: "offer" }, partner, deps));
+
+    // The programme manager (Admission Architect staff) isn't a partner supervisor and isn't blocked.
+    const other = await student({ dateOfBirth: "2010-05-05" });
+    const otherApp = expectOk(await runAs(applyDefinition, { programmeId, statement }, other, deps)).applicationId;
+    expectOk(await runAs(moveApplicationDefinition, { applicationId: otherApp, action: "offer" }, manager, deps));
+  });
+
   it("offers expire after the window, and applying needs a phone number and the minimum age", async () => {
     const { partner } = await approvedPartner();
     const programmeId = await publishedProgramme(partner);
@@ -326,7 +351,8 @@ ${text}
   it("VINT-11 acceptance: a supervisor's message to a minor is in the manager's audit view; safeguarding and no contact details are enforced", async () => {
     const { partner } = await approvedPartner();
     const programmeId = await publishedProgramme(partner);
-    const { enrolmentId } = await enrolled(programmeId, partner, { dateOfBirth: "2010-03-01" });
+    // The programme manager makes the offer: a partner can't offer an under-18 before the code (QA #28).
+    const { enrolmentId } = await enrolled(programmeId, manager, { dateOfBirth: "2010-03-01" });
     const message = { programmeId, threadKey: enrolmentId, text: "Welcome! Your first task is ready." };
     expect(await runAs(postMessageDefinition, message, partner, deps)).toMatchObject({ ok: false, status: 403 });
     expectOk(await runAs(acceptSafeguardingDefinition, {}, partner, deps));
@@ -340,6 +366,7 @@ ${text}
     const programmeId = await publishedProgramme(partner);
     const minor = { ...(await student({ dateOfBirth: "2010-03-01", name: "Young Intern" })), name: "Young Intern" };
     const adult = { ...(await student({ dateOfBirth: "2000-03-01", name: "Adult Intern" })), name: "Adult Intern" };
+    expectOk(await runAs(acceptSafeguardingDefinition, {}, partner, deps));
     for (const intern of [minor, adult]) {
       const { applicationId } = expectOk(await runAs(applyDefinition, { programmeId, statement }, intern, deps));
       expectOk(await runAs(moveApplicationDefinition, { applicationId, action: "offer" }, partner, deps));
