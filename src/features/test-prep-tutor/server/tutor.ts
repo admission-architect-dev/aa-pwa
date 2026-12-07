@@ -13,6 +13,7 @@ import { op } from "@/lib/db/connect";
 import { AppError } from "@/lib/errors/app-error";
 import type { ServerDeps } from "@/lib/server-deps";
 import { DAY_MS, HOUR_MS } from "@/lib/time/clock";
+import { formatPakistanTime } from "@/lib/time/format-date";
 
 import { DIFFICULTIES, isTutorSection, MAX_ASK_LENGTH, MAX_FOCUS_LENGTH, MAX_PRACTICE_QUESTIONS, WRITING_SECTIONS } from "../constants/tutor.constants";
 import { TutorQuotaModel } from "./tutor.model";
@@ -52,8 +53,8 @@ async function takeOne(userId: string, now: Date): Promise<TutorAllowance> {
   const allowance = await tutorAllowance(userId, now);
   const reset = nextUtcMidnight(now);
   const message = allowance.premium
-    ? `You've used today's ${allowance.limit} tutor questions. They reset at ${reset.toISOString().slice(11, 16)} UTC.`
-    : `You've used today's ${allowance.limit} free tutor questions. Get more with premium, or come back after ${reset.toISOString().slice(11, 16)} UTC.`;
+    ? `You've used today's ${allowance.limit} tutor questions. They reset at ${formatPakistanTime(reset)}.`
+    : `You've used today's ${allowance.limit} free tutor questions. Get more with premium, or come back after ${formatPakistanTime(reset)}.`;
   if (allowance.limit === 0) throw new AppError("RATE_LIMITED", message);
   const updated = await TutorQuotaModel.findOneAndUpdate(
     { _id: quotaKey(userId, now), count: op({ $lt: allowance.limit }) },
