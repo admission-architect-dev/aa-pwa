@@ -65,6 +65,12 @@ export async function clearHold(bucket: string, subject: string | null): Promise
   await RateLimitModel.deleteOne({ _id: `${bucket}:${hashSubject(subject)}:hold` });
 }
 
+/** Starts the current window's count for `bucket` + `subject` again from zero. */
+export async function clearRateLimit(bucket: string, subject: string | null, rule: RateLimitRule, clock: Clock): Promise<void> {
+  const { key } = windowKey(bucket, subject, rule, clock.now().getTime());
+  await RateLimitModel.deleteOne({ _id: key });
+}
+
 /** When the hold ends, or null if there is none right now. */
 export async function getHold(bucket: string, subject: string | null, clock: Clock): Promise<Date | null> {
   const key = `${bucket}:${hashSubject(subject)}:hold`;
