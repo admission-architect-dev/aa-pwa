@@ -8,9 +8,9 @@ import { countryOptions } from "@/lib/countries";
 import { timeZoneOptions } from "@/lib/time/time-zones";
 
 import { MentorProfileForm, TimeOffForm } from "./booking-forms";
-import { OVERLAP_MESSAGE, overlappingWeekdays } from "./weekly-hours";
+import { OVERLAP_MESSAGE, overlappingWeekdays } from "../weekly-hours";
 
-describe("overlapping weekly hours (QA #17, form-side only)", () => {
+describe("overlapping weekly hours (QA #17, shared by the form and the server)", () => {
   it("finds days whose ranges overlap", () => {
     expect([...overlappingWeekdays([{ weekday: 3, start: "09:00", end: "12:00" }, { weekday: 3, start: "11:00", end: "14:00" }])]).toEqual([3]);
   });
