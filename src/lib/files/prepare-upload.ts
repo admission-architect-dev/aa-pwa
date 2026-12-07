@@ -14,17 +14,17 @@ const MB = 1024 * 1024;
 /** The most one upload request may carry on the current host. */
 export const HOST_UPLOAD_LIMIT_BYTES = 4 * MB;
 
-/** The smaller of a document type's own limit and what the host accepts. */
-export function uploadLimitBytes(typeMaxMb: number): number {
-  return Math.min(typeMaxMb * MB, HOST_UPLOAD_LIMIT_BYTES);
+/** The smaller of a document type's own limit and what the host accepts; direct uploads to storage skip the host's limit (R110). */
+export function uploadLimitBytes(typeMaxMb: number, direct = false): number {
+  return direct ? typeMaxMb * MB : Math.min(typeMaxMb * MB, HOST_UPLOAD_LIMIT_BYTES);
 }
 
 /**
  * QA #29 (2 Dec): the page promised "up to 10 MB", but one request on the host
  * carries about 4.5 MB. Photos are shrunk to fit, so say what really applies.
  */
-export function uploadLimitText(typeMaxMb: number): string {
-  const limitMb = Math.round((uploadLimitBytes(typeMaxMb) / MB) * 10) / 10;
+export function uploadLimitText(typeMaxMb: number, direct = false): string {
+  const limitMb = Math.round((uploadLimitBytes(typeMaxMb, direct) / MB) * 10) / 10;
   return `files up to ${limitMb} MB (we shrink bigger photos for you)`;
 }
 
