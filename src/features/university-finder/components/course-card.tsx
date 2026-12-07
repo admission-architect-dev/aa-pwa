@@ -6,7 +6,7 @@ import { formatDate } from "@/lib/time/format-date";
 
 import { COUNTRY_NAMES, FIT_LABELS, LEVEL_LABELS, MONTHS } from "../constants/university.constants";
 import type { Fit } from "../matching";
-import type { StudentCourse } from "../server/universities";
+import type { StaffCourse, StudentCourse } from "../server/universities";
 
 /** The fit is always written ("Reach", "Target", "Safe", "Fit unknown"); colour only adds to it. */
 const FIT_TONES: Record<Fit, StatusTone> = { reach: "warning", target: "neutral", safe: "success" };
@@ -14,7 +14,8 @@ const FIT_TONES: Record<Fit, StatusTone> = { reach: "warning", target: "neutral"
 export const FIT_UNKNOWN = "unknown";
 
 type CourseCardProps = {
-  course: StudentCourse;
+  /** Fee source and checked date only exist on StaffCourse (QA #36): the server never sends them to students. */
+  course: StudentCourse | StaffCourse;
   fit?: Fit | typeof FIT_UNKNOWN;
   reasons?: string[];
   /**
@@ -75,7 +76,7 @@ export function CourseCard({ course, fit, reasons, showFeeSource = false, childr
               <dd className="inline">{formatDate(course.deadline)}</dd>
             </div>
           ) : null}
-          {showFeeSource ? (
+          {showFeeSource && "sourceUrl" in course.tuition ? (
             <div>
               <dt className="inline text-ink-muted">Fee checked: </dt>
               <dd className="inline">
