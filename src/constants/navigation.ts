@@ -129,6 +129,16 @@ export const PARENT_MORE_NAV: readonly NavItem[] = [
   { href: "/settings", label: "Settings" },
 ];
 
+/**
+ * QA #38: the only portal pages a parent may open (each with the pages under it). Everything
+ * else in the portal is student-only and wrapped in StudentOnly; a test keeps the two in step.
+ */
+export const PARENT_PAGES: readonly string[] = [...PARENT_PRIMARY_NAV, ...PARENT_MORE_NAV].map((item) => item.href);
+
+export function parentMayOpen(pathname: string): boolean {
+  return PARENT_PAGES.some((page) => pathname === page || pathname.startsWith(`${page}/`));
+}
+
 /** A parent's phone tabs. */
 export const PARENT_TABS: readonly NavItem[] = [
   { href: "/dashboard", label: "Home" },

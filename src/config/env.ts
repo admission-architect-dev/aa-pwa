@@ -35,6 +35,14 @@ const envSchema = z
       (value) => (typeof value === "string" ? value.trim() || undefined : value),
       z.string().regex(/^[A-Za-z0-9_-]{1,38}$/, "Use letters, numbers, _ or - (no spaces)").optional(),
     ),
+    /**
+     * Cloudflare R2 file storage (QA #29, R110). All four or none: with none, files stay in
+     * MongoDB GridFS and uploads go through the app (4 MB per request on Vercel).
+     */
+    R2_ACCOUNT_ID: z.string().trim().regex(/^[a-f0-9]{32}$/, "The 32-character Cloudflare account ID").optional(),
+    R2_ACCESS_KEY_ID: optionalValue,
+    R2_SECRET_ACCESS_KEY: optionalValue,
+    R2_BUCKET: z.string().trim().regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/, "A bucket name: lower-case letters, digits and -").optional(),
     /** Secret for the auth library (Better Auth or Auth.js: open decision #12). At least 32 characters. */
     AUTH_SECRET: z.string().trim().min(32, "Use at least 32 random characters").optional(),
     /**
@@ -84,6 +92,10 @@ const envSchema = z
     ),
   })
   .superRefine((env, ctx) => {
+    const r2 = [env.R2_ACCOUNT_ID, env.R2_ACCESS_KEY_ID, env.R2_SECRET_ACCESS_KEY, env.R2_BUCKET];
+    if (r2.some(Boolean) && !r2.every(Boolean)) {
+      ctx.addIssue({ code: "custom", path: ["R2_BUCKET"], message: "set all four R2_ settings, or none" });
+    }
     if (env.GOOGLE_CLIENT_ID && !env.GOOGLE_CLIENT_SECRET) {
       ctx.addIssue({ code: "custom", path: ["GOOGLE_CLIENT_SECRET"], message: "set it too, or remove GOOGLE_CLIENT_ID" });
     }
@@ -119,6 +131,8 @@ export type AppEnvConfig = {
   /** The host whose country header can be trusted (AUTH-05 device country, QA bug #3). */
   geoHost: GeoHost;
   mongodbUri: string | null;
+  /** QA #29: R2 file storage; null keeps files in GridFS. */
+  r2?: { accountId: string; accessKeyId: string; secretAccessKey: string; bucket: string } | null;
   /** MONGODB_DB: overrides the database named in the link. Null: use the link's. */
   mongodbDb?: string | null;
   authSecret: string | null;
@@ -214,6 +228,10 @@ export function loadEnv(input: Record<string, string | undefined>): AppEnvConfig
     geoHost: geoHostFrom({ VERCEL: env.VERCEL, SITE_ID: env.SITE_ID, SITE_NAME: env.SITE_NAME }),
     mongodbUri: env.MONGODB_URI ?? null,
     mongodbDb: env.MONGODB_DB ?? null,
+    r2:
+      env.R2_ACCOUNT_ID && env.R2_ACCESS_KEY_ID && env.R2_SECRET_ACCESS_KEY && env.R2_BUCKET
+        ? { accountId: env.R2_ACCOUNT_ID, accessKeyId: env.R2_ACCESS_KEY_ID, secretAccessKey: env.R2_SECRET_ACCESS_KEY, bucket: env.R2_BUCKET }
+        : null,
     authSecret: env.AUTH_SECRET ?? null,
     groqApiKey: env.GROQ_API_KEY ?? null,
     aiModel: env.AI_MODEL ?? null,
