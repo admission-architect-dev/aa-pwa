@@ -9,6 +9,7 @@ import { permissionsFor, ROLES, type Role } from "@/lib/permissions/roles";
 import type { ServerDeps } from "@/lib/server-deps";
 
 import { getAuth } from "./auth";
+import { activateIfAdult } from "./guardian-consent";
 import { findRevokedSession, notifyUnusualActivity, revokeSessions, tokenFromCookieValue } from "./revoked-sessions";
 import { MFA_REQUIRED_ROLES } from "@/lib/permissions/roles";
 
@@ -115,5 +116,7 @@ export async function getSessionUser(
   if (shouldTouchLastSeen(session.lastSeenAt ?? null, now)) {
     await mongoose.connection.collection<{ _id: string }>("sessions").updateOne({ _id: session.id }, { $set: { lastSeenAt: now } });
   }
-  return { id: user.id, role: user.role, status: user.status, permissions: permissionsFor(user.role), sessionId: session.id };
+  // #41: a waiting student who has turned 18 since is let in as active on this same request.
+  const status = user.status === "pending_guardian_consent" && (await activateIfAdult(user.id, now)) ? "active" : user.status;
+  return { id: user.id, role: user.role, status, permissions: permissionsFor(user.role), sessionId: session.id };
 }
