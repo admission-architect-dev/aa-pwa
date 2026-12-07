@@ -8,6 +8,7 @@ import { updateAcademicProfileDefinition } from "@/features/profiles/server/prof
 import { clearSettingsCache } from "@/features/settings/server/settings";
 import { updateSettingDefinition } from "@/features/settings/server/settings";
 import type { SessionUser } from "@/lib/auth/session";
+import { UserModel } from "@/lib/auth/user.model";
 import { documentFileName } from "@/lib/files/documents";
 import { readZip } from "@/lib/files/zip";
 import { readFile } from "@/lib/storage/file-store";
@@ -66,6 +67,20 @@ describe("DOC document vault", () => {
     const exe = new Uint8Array([0x4d, 0x5a, 0x90, 0, 3, 0, 0, 0, 4, 0, 0, 0, 0xff, 0xff]);
     expect(await upload(student, "passport", exe, 1, "passport.pdf")).toMatchObject({ ok: false, status: 400 });
     expect(await upload(student, "cv", jpeg())).toMatchObject({ ok: false, status: 400 }); // CV allows PDF/Word only
+  });
+
+  it("QA #5 / AUTH-08: a teen waiting for parent approval can't upload to the vault; nothing is stored", async () => {
+    const teen = await makeUser("student", { status: "pending_guardian_consent", dateOfBirth: "2011-03-03" });
+    expect(await upload(teen, "passport", pdf())).toMatchObject({ ok: false, status: 403, code: "CONSENT_REQUIRED" });
+    expect(await DocumentVersionModel.countDocuments({ ownerId: teen.id })).toBe(0);
+    expect(await mongoose.connection.collection("files.files").countDocuments({ "metadata.ownerId": teen.id })).toBe(0);
+  });
+
+  it("QA #5 / AUTH-08: once a parent approves, the same teen can upload", async () => {
+    const teen = await makeUser("student", { status: "pending_guardian_consent", dateOfBirth: "2011-03-03" });
+    await UserModel.updateOne({ _id: teen.id }, { $set: { status: "active" } });
+    expectOk(await upload({ ...teen, status: "active" }, "passport", pdf()));
+    expect(await DocumentVersionModel.countDocuments({ ownerId: teen.id })).toBe(1);
   });
 
   it("DOC-02 acceptance: the EICAR file is marked infected, never stored, and can't be downloaded", async () => {
