@@ -34,7 +34,8 @@ const STUDENT_ROLES = new Set(["student", "parent"]);
 
 // ─── Response shapes (UNI-03) ──────────────────────────────────────────────
 // The student shape is built field by field (a whitelist). Internal notes,
-// pathway providers, commission and partner status exist only in StaffCourse.
+// pathway providers, commission, partner status and the fee's source page and
+// checked date (QA #36) exist only in StaffCourse.
 
 export type StudentCourse = {
   courseId: string;
@@ -46,8 +47,8 @@ export type StudentCourse = {
   subject: SubjectKey;
   durationMonths: number;
   intakes: number[];
-  tuition: { amountMinor: number; currency: (typeof FEE_CURRENCIES)[number]; academicYear: string; sourceUrl: string; verifiedOn: string };
-  /** UNI-02: the fee hasn't been checked for 12 months. */
+  tuition: { amountMinor: number; currency: (typeof FEE_CURRENCIES)[number]; academicYear: string };
+  /** UNI-02: the fee hasn't been checked for 12 months (a flag only; the date stays with staff). */
   checkCurrentFee: boolean;
   englishIelts: number | null;
   englishNote: string;
@@ -60,7 +61,8 @@ export type StudentCourse = {
 
 export type SearchResult = StudentCourse & { fit: Fit; reasons: string[]; score: number };
 
-export type StaffCourse = StudentCourse & {
+export type StaffCourse = Omit<StudentCourse, "tuition"> & {
+  tuition: StudentCourse["tuition"] & { sourceUrl: string; verifiedOn: string };
   active: boolean;
   internalNotes: string;
   universityId: string;
@@ -95,8 +97,6 @@ export function toStudentCourse(course: CourseRecord, university: UniversityReco
       amountMinor: course.tuition.amountMinor,
       currency: course.tuition.currency,
       academicYear: course.tuition.academicYear,
-      sourceUrl: course.tuition.sourceUrl,
-      verifiedOn: course.tuition.verifiedOn.toISOString().slice(0, 10),
     },
     checkCurrentFee: feeIsStale(course.tuition.verifiedOn, now),
     englishIelts: course.english?.ielts ?? null,
@@ -110,8 +110,10 @@ export function toStudentCourse(course: CourseRecord, university: UniversityReco
 }
 
 export function toStaffCourse(course: CourseRecord, university: UniversityRecord | undefined, now: Date): StaffCourse {
+  const student = toStudentCourse(course, university, now);
   return {
-    ...toStudentCourse(course, university, now),
+    ...student,
+    tuition: { ...student.tuition, sourceUrl: course.tuition.sourceUrl, verifiedOn: course.tuition.verifiedOn.toISOString().slice(0, 10) },
     active: course.active,
     internalNotes: course.internalNotes,
     universityId: course.universityId,
@@ -498,7 +500,8 @@ function explanationPayload(results: readonly SearchResult[]): string {
       fit: FIT_LABELS[result.fit],
       reasons: result.reasons,
       yearlyTuition: `${(result.tuition.amountMinor / 100).toFixed(0)} ${result.tuition.currency}`,
-      feeCheckedOn: result.tuition.verifiedOn,
+      // QA #36: no fee source or checked date for the model to repeat; only whether to recheck.
+      checkCurrentFee: result.checkCurrentFee,
       englishIelts: result.englishIelts,
       intakes: result.intakes.map((month) => MONTHS[month - 1]),
     })),
@@ -587,14 +590,18 @@ export async function favouriteIds(userId: string): Promise<string[]> {
   return (await FavouriteModel.find({ userId }, { courseId: 1 }).sort({ createdAt: -1 }).lean()).map((favourite) => favourite.courseId);
 }
 
-/** A student's favourites; inactive courses are left out. */
-export async function listFavourites(userId: string, now: Date): Promise<StudentCourse[]> {
+/** A student's favourites; inactive courses are left out. Staff pass toStaffCourse to see fee sources (QA #36). */
+export async function listFavourites<T = StudentCourse>(
+  userId: string,
+  now: Date,
+  shape: (course: CourseRecord, university: UniversityRecord | undefined, now: Date) => T = toStudentCourse as never,
+): Promise<T[]> {
   const ids = await favouriteIds(userId);
   const courses = await coursesById(ids);
   const universities = await universitiesById([...courses.values()].map((course) => course.universityId));
   return ids.flatMap((id) => {
     const course = courses.get(id);
-    return course?.active ? [toStudentCourse(course, universities.get(course.universityId), now)] : [];
+    return course?.active ? [shape(course, universities.get(course.universityId), now)] : [];
   });
 }
 
@@ -704,28 +711,34 @@ export const exportShortlistDefinition = {
     const studentId = input.studentId ?? user.id;
     if (studentId !== user.id && !(await canManageShortlist(user, studentId))) throw new AppError("FORBIDDEN", "You can't export this shortlist.");
     const now = ctx.deps.clock.now();
-    const entries = await studentShortlist(studentId, now);
+    // QA #36: fee sources and checked dates are for staff (shortlist:manage) only.
+    // Students, parents and assigned mentors get the student version.
+    const staff = user.permissions.has("shortlist:manage");
+    const entries: ShortlistEntry<StudentCourse | StaffCourse>[] = staff ? await staffShortlist(studentId, now) : await studentShortlist(studentId, now);
+    const feeSource = (course: StudentCourse | StaffCourse) => ("sourceUrl" in course.tuition ? course.tuition : null);
     await recordAudit({ actor: actorOf(user), action: "data.exported", targetType: "shortlist", targetId: studentId, meta: ctx.meta, after: { format: input.format, rows: entries.length } });
     const day = now.toISOString().slice(0, 10);
     if (input.format === "csv") {
-      const header = ["University", "Course", "Country", "Level", "Yearly tuition", "Currency", "Academic year", "Fee source", "Fee checked on", "Check current fee", "IELTS", "Intakes", "Deadline", "Course page", "Counsellor comment"];
-      const rows = entries.map(({ course, comment }) => [
-        course.universityName,
-        course.courseName,
-        COUNTRY_NAMES[course.country] ?? course.country,
-        LEVEL_LABELS[course.level],
-        (course.tuition.amountMinor / 100).toFixed(2),
-        course.tuition.currency,
-        course.tuition.academicYear,
-        course.tuition.sourceUrl,
-        course.tuition.verifiedOn,
-        course.checkCurrentFee ? "yes" : "no",
-        course.englishIelts ?? "",
-        course.intakes.map((month) => MONTHS[month - 1]).join(" "),
-        course.deadline ?? "",
-        course.courseUrl,
-        comment,
-      ]);
+      const header = ["University", "Course", "Country", "Level", "Yearly tuition", "Currency", "Academic year", ...(staff ? ["Fee source", "Fee checked on"] : []), "Check current fee", "IELTS", "Intakes", "Deadline", "Course page", "Counsellor comment"];
+      const rows = entries.map(({ course, comment }) => {
+        const source = feeSource(course);
+        return [
+          course.universityName,
+          course.courseName,
+          COUNTRY_NAMES[course.country] ?? course.country,
+          LEVEL_LABELS[course.level],
+          (course.tuition.amountMinor / 100).toFixed(2),
+          course.tuition.currency,
+          course.tuition.academicYear,
+          ...(staff ? [source?.sourceUrl ?? "", source?.verifiedOn ?? ""] : []),
+          course.checkCurrentFee ? "yes" : "no",
+          course.englishIelts ?? "",
+          course.intakes.map((month) => MONTHS[month - 1]).join(" "),
+          course.deadline ?? "",
+          course.courseUrl,
+          comment,
+        ];
+      });
       const csv = [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
       // A byte-order mark so Excel reads the file as UTF-8.
       return { filename: `shortlist-${day}.csv`, contentType: "text/csv; charset=utf-8", body: `﻿${csv}` };
@@ -733,10 +746,11 @@ export const exportShortlistDefinition = {
     const lines: PdfLine[] = [{ text: "University shortlist", size: 18, bold: true }, { text: `Admission Architect · ${day}`, size: 10 }];
     if (entries.length === 0) lines.push({ text: "No courses on the shortlist yet.", gapBefore: 12 });
     for (const { course, comment } of entries) {
+      const source = feeSource(course);
       lines.push({ text: `${course.universityName}: ${course.courseName}`, bold: true, gapBefore: 14 });
       lines.push({ text: `${COUNTRY_NAMES[course.country] ?? course.country} · ${LEVEL_LABELS[course.level]} · ${course.durationMonths} months` });
-      lines.push({ text: `Tuition ${money(course.tuition.amountMinor, course.tuition.currency)} a year (${course.tuition.academicYear}), checked ${course.tuition.verifiedOn}${course.checkCurrentFee ? " · check current fee" : ""}` });
-      lines.push({ text: `Fee source: ${course.tuition.sourceUrl}`, size: 9 });
+      lines.push({ text: `Tuition ${money(course.tuition.amountMinor, course.tuition.currency)} a year (${course.tuition.academicYear})${source ? `, checked ${source.verifiedOn}` : ""}${course.checkCurrentFee ? " · check current fee" : ""}` });
+      if (source) lines.push({ text: `Fee source: ${source.sourceUrl}`, size: 9 });
       if (course.englishIelts !== null) lines.push({ text: `IELTS ${course.englishIelts}` });
       if (comment) lines.push({ text: `Counsellor: ${comment}` });
     }
