@@ -14,7 +14,7 @@ import type { GuardDefinition } from "@/lib/access/guard";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import { assertGuardianConsent } from "@/lib/auth/guardian-consent";
 import type { SessionUser } from "@/lib/auth/session";
-import { UserModel } from "@/lib/auth/user.model";
+import { ADULT_AGE, UserModel } from "@/lib/auth/user.model";
 import { op, withTransaction } from "@/lib/db/connect";
 import { AppError } from "@/lib/errors/app-error";
 import type { ServerDeps } from "@/lib/server-deps";
@@ -22,8 +22,9 @@ import { HOUR_MS } from "@/lib/time/clock";
 import { formatInZone } from "@/lib/time/zoned";
 
 import { type EnrolmentStatus, type InternApplicationStatus, PRE_ENROLMENT, PRE_OFFER, type ProgrammeStatus } from "../constants";
-import { ageOn, canActForOrg, signedIn, todayIn } from "./access";
+import { ageOn, canActForOrg, orgOf, signedIn, todayIn } from "./access";
 import { type EnrolmentRecord, EnrolmentModel, InternApplicationModel, type InternApplicationRecord, ProgrammeModel, type ProgrammeRecord } from "./internship.model";
+import { hasSafeguarding } from "./programmes";
 
 type Deps = Pick<ServerDeps, "env" | "clock" | "email">;
 const INTERNSHIP_PRODUCT_SKU = "internship-place";
@@ -139,6 +140,16 @@ export const moveApplicationDefinition = {
     const move = MOVES[input.action]!;
     const now = ctx.deps.clock.now();
     if (input.action === "offer" && !["published", "in_progress"].includes(programme.status)) throw new AppError("INVALID_STATE", "Offers can only be made on a published programme.");
+    // VINT-11, QA #28: an interview or offer means contact, so a partner supervisor must have
+    // accepted the current safeguarding code before doing either for an applicant under 18.
+    if ((input.action === "interview" || input.action === "offer") && user.role === "partner") {
+      const applicant = await UserModel.findById(application.studentId).select({ dateOfBirth: 1 }).lean<{ dateOfBirth?: string | null }>();
+      const age = ageOn(applicant?.dateOfBirth, now);
+      if (age === null || age < ADULT_AGE) {
+        const org = await orgOf(user);
+        if (!org || !hasSafeguarding(org, user.id)) throw new AppError("FORBIDDEN", "Accept the safeguarding code before inviting or offering applicants under 18.");
+      }
+    }
     const hours = await getSetting("internships.offerHours");
     const offerExpiresAt = input.action === "offer" ? new Date(now.getTime() + hours * HOUR_MS) : null;
     const updated = await InternApplicationModel.findOneAndUpdate(
