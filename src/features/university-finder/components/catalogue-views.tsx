@@ -8,7 +8,7 @@ import { getServerDeps } from "@/lib/server-deps";
 import { formatDate } from "@/lib/time/format-date";
 
 import { COUNTRY_NAMES } from "../constants/university.constants";
-import { canManageShortlist, getUniversityForStaff, listFavourites, listUniversitiesForStaff, staffShortlist, staleFeeReport } from "../server/universities";
+import { canManageShortlist, getUniversityForStaff, listFavourites, listUniversitiesForStaff, type StaffCourse, staffShortlist, staleFeeReport, studentShortlist, toStaffCourse } from "../server/universities";
 import { CourseForm, type CourseFormValues, ShortlistItemForm, UniversityForm } from "./catalogue-forms";
 import { CourseCard } from "./course-card";
 
@@ -150,7 +150,11 @@ export async function StaleFeeList({ basePath }: { basePath: string }) {
 export async function ShortlistManager({ user, studentId }: { user: SessionUser; studentId: string }) {
   if (!/^[\w-]{1,64}$/.test(studentId) || !(await canManageShortlist(user, studentId))) notFound();
   const at = now();
-  const [entries, favourites] = await Promise.all([staffShortlist(studentId, at), listFavourites(studentId, at)]);
+  // QA #36: fee sources, internal notes and partner status are for staff (shortlist:manage); assigned mentors get the student view.
+  const staff = user.permissions.has("shortlist:manage");
+  const [entries, favourites] = staff
+    ? await Promise.all([staffShortlist(studentId, at), listFavourites(studentId, at, toStaffCourse)])
+    : await Promise.all([studentShortlist(studentId, at), listFavourites(studentId, at)]);
   const onList = new Set(entries.map((entry) => entry.course.courseId));
   const exportHref = (format: string) => `/api/v1/universities/shortlist-export?format=${format}&studentId=${encodeURIComponent(studentId)}`;
   return (
@@ -174,7 +178,7 @@ export async function ShortlistManager({ user, studentId }: { user: SessionUser;
           {entries.map((entry) => (
             <li key={entry.course.courseId}>
               <CourseCard course={entry.course} showFeeSource>
-                {entry.course.universityInternal.partner ? <span className="text-sm text-ink-muted">Partner (internal)</span> : null}
+                {"universityInternal" in entry.course && (entry.course as StaffCourse).universityInternal.partner ? <span className="text-sm text-ink-muted">Partner (internal)</span> : null}
                 <ShortlistItemForm studentId={studentId} courseId={entry.course.courseId} comment={entry.comment} onList />
               </CourseCard>
             </li>
