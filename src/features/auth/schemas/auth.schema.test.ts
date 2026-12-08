@@ -42,9 +42,10 @@ describe("AUTH-01 sign-up rules", () => {
     expect(signInSchema.parse({ email: "a@b.co", password: "  spaced  " }).password).toBe("  spaced  ");
   });
 
-  it("works out age on the app clock's date, counting birthdays exactly", () => {
+  it("works out age on the app clock's date in Pakistan, counting birthdays exactly", () => {
     expect(ageOn("2013-11-19", new Date("2026-11-19T00:00:00Z"))).toBe(13);
-    expect(ageOn("2013-11-20", new Date("2026-11-19T23:59:59Z"))).toBe(12);
+    expect(ageOn("2013-11-20", new Date("2026-11-19T18:59:59Z"))).toBe(12); // 23:59:59 in Pakistan
+    expect(ageOn("2013-11-20", new Date("2026-11-19T19:00:00Z"))).toBe(13); // midnight in Pakistan: the birthday has started
     expect(ageOn("2008-02-29", new Date("2026-02-28T12:00:00Z"))).toBe(17);
   });
 });
