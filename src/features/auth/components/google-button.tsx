@@ -41,7 +41,7 @@ export function GoogleButton() {
   function onClick() {
     setError(null);
     startTransition(async () => {
-      const result = await startGoogleSignIn({});
+      const result = await startGoogleSignIn({ next: new URLSearchParams(window.location.search).get("next") ?? undefined });
       if (result.ok) {
         setLeaving(true);
         window.location.assign(result.data.url);

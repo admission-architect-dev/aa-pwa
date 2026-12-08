@@ -11,6 +11,7 @@ import { EXAM_LIST, EXAMS, type ExamKey, sectionLabel } from "@/features/mock-en
 import { DIFFICULTIES, type Difficulty, MAX_ASK_LENGTH, MAX_FOCUS_LENGTH, MAX_PRACTICE_QUESTIONS, TUTOR_SECTIONS, WRITING_SECTIONS } from "../constants/tutor.constants";
 import { tutorAsk, tutorPractice } from "../server/actions";
 import type { TutorAllowance, TutorQuestion } from "../server/tutor";
+import { formatPakistanTime } from "@/lib/time/format-date";
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
 
@@ -18,7 +19,7 @@ function AllowanceNote({ allowance }: { allowance: TutorAllowance }) {
   const left = Math.max(allowance.limit - allowance.used, 0);
   return (
     <p className="rounded-lg bg-brand-soft px-4 py-3 text-sm" aria-live="polite">
-      <strong>{left} of {allowance.limit}</strong> tutor uses left today{allowance.premium ? " (premium)" : ""}. Resets at {allowance.resetsAt.slice(11, 16)} UTC.
+      <strong>{left} of {allowance.limit}</strong> tutor uses left today{allowance.premium ? " (premium)" : ""}. Resets at {formatPakistanTime(new Date(allowance.resetsAt))}.
       {allowance.premium ? null : (
         <>
           {" "}
