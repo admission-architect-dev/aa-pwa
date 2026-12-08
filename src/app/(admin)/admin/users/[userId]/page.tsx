@@ -8,6 +8,7 @@ import { UserActions } from "@/features/admin/components/user-actions";
 import { RoleAndStatus } from "@/features/admin/components/user-list";
 import { getUserForAdmin } from "@/features/admin/server/admin-users";
 import { requirePermission } from "@/lib/auth/require";
+import { getServerDeps } from "@/lib/server-deps";
 import { countryNameOf, countryOptions } from "@/lib/countries";
 import { DISPLAY_TIME_ZONE } from "@/lib/time/format-date";
 
@@ -19,7 +20,7 @@ async function User({ params }: { params: Promise<{ userId: string }> }) {
   const viewer = await requirePermission("user:read");
   const { userId } = await params;
   if (!/^[\w-]{1,64}$/.test(userId)) notFound();
-  const user = await getUserForAdmin(userId);
+  const user = await getUserForAdmin(userId, getServerDeps().clock.now());
   if (!user) notFound();
   return (
     <>
@@ -30,7 +31,7 @@ async function User({ params }: { params: Promise<{ userId: string }> }) {
       </p>
       <PageHeader title={user.name} description={user.email} />
       <p className="mt-2 font-semibold text-ink">
-        <RoleAndStatus role={user.role} status={user.status} />
+        <RoleAndStatus role={user.role} status={user.status} under18={user.under18} />
       </p>
       <dl className="mt-6 grid max-w-2xl gap-x-6 gap-y-1 sm:grid-cols-[14rem_1fr]">
         <dt className="text-ink-muted">Joined</dt>
@@ -45,10 +46,11 @@ async function User({ params }: { params: Promise<{ userId: string }> }) {
         <dd>
           {user.counts.orders}, {user.counts.bookings}, {user.counts.documents}
         </dd>
-        {user.parents.length > 0 ? (
+        {user.parents.length > 0 || (user.under18 && user.role === "student") ? (
           <>
             <dt className="text-ink-muted">Parents</dt>
             <dd>
+              {user.parents.length === 0 ? "None linked yet" : null}
               {user.parents.map((person) => (
                 <Link key={person.id} href={`/admin/users/${person.id}`} className="mr-3">
                   {person.name}
