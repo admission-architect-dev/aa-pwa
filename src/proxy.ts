@@ -2,6 +2,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
 
 import { loginPathFor } from "@/lib/auth/next-path";
+import { stagingGate } from "@/lib/http/staging-gate";
 
 /**
  * Runs before matching requests (Next.js 16 `proxy`, formerly middleware).
@@ -45,8 +46,14 @@ export function isSignedInArea(pathname: string): boolean {
   return SIGNED_IN_AREAS.some((area) => pathname === area || pathname.startsWith(`${area}/`));
 }
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+
+  // Decision #9: the shared staging password (only when STAGING_PASSWORD is set).
+  // Checked first, so a locked staging site never reveals which pages exist.
+  const locked = await stagingGate({ headers: request.headers, pathname }, process.env.STAGING_PASSWORD?.trim());
+  if (locked) return locked;
+
   if (isSignedInArea(pathname) && !getSessionCookie(request, { cookiePrefix: "aa" })) {
     return NextResponse.redirect(new URL(loginPathFor(`${pathname}${search}`), request.url));
   }
