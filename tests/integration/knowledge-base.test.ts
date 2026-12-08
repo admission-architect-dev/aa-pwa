@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 import {
   createArticleDefinition,
+  listStudioArticles,
   publishArticleDefinition,
   rollbackArticleDefinition,
   saveArticleDefinition,
@@ -76,6 +77,31 @@ describe("knowledge base", () => {
   beforeEach(async () => {
     clockState.now = START;
     await Promise.all([ArticleModel.collection.deleteMany({}), ArticleRevisionModel.collection.deleteMany({}), KbChunkModel.deleteMany({})]);
+  });
+
+  it("QA #33: the Studio status always matches what the assistant can find", async () => {
+    const cases = [
+      { changes: {}, status: "used", found: true },
+      { changes: { reviewDate: "2026-11-21" }, status: "used", found: true }, // review date is today (Pakistan)
+      { changes: { reviewDate: "2026-11-20" }, status: "review_passed", found: false },
+      { changes: { useInAssistant: false }, status: "not_ticked", found: false },
+    ] as const;
+    for (const { changes, status, found } of cases) {
+      await Promise.all([ArticleModel.collection.deleteMany({}), ArticleRevisionModel.collection.deleteMany({}), KbChunkModel.deleteMany({})]);
+      await published(changes);
+      const [row] = await listStudioArticles(clockState.now);
+      expect(row?.assistant).toBe(status);
+      expect((await retrieveChunks("zebrafunding applications", deps)).length > 0).toBe(found);
+    }
+  });
+
+  it("QA #33: a draft change doesn't alter the status until it's published; drafts have none", async () => {
+    const { id, revision } = await published();
+    await save(id, revision, { useInAssistant: false });
+    expect((await listStudioArticles(clockState.now))[0]?.assistant).toBe("used");
+    await Promise.all([ArticleModel.collection.deleteMany({}), ArticleRevisionModel.collection.deleteMany({})]);
+    await create();
+    expect((await listStudioArticles(clockState.now))[0]?.assistant).toBeNull();
   });
 
   it("CMS-02 a ticked, published article is searchable with its link", async () => {
