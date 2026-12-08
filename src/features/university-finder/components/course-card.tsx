@@ -9,14 +9,12 @@ import type { Fit } from "../matching";
 import type { StaffCourse, StudentCourse } from "../server/universities";
 
 /** The fit is always written ("Reach", "Target", "Safe", "Fit unknown"); colour only adds to it. */
-const FIT_TONES: Record<Fit, StatusTone> = { reach: "warning", target: "neutral", safe: "success" };
-/** Shown when grades couldn't be compared, so the card never guesses "Target". */
-export const FIT_UNKNOWN = "unknown";
+const FIT_TONES: Record<Fit, StatusTone> = { reach: "warning", target: "neutral", safe: "success", unknown: "neutral" };
 
 type CourseCardProps = {
   /** Fee source and checked date only exist on StaffCourse (QA #36): the server never sends them to students. */
   course: StudentCourse | StaffCourse;
-  fit?: Fit | typeof FIT_UNKNOWN;
+  fit?: Fit;
   reasons?: string[];
   /**
    * Staff views only (admin, studio, counsellor shortlist tools). Students never see where a fee
@@ -36,7 +34,7 @@ export function CourseCard({ course, fit, reasons, showFeeSource = false, childr
       <div className="flex min-w-0 flex-col gap-2">
         <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h3 className="text-lg font-extrabold text-brand">{course.courseName}</h3>
-          {fit === FIT_UNKNOWN ? <StatusPill tone="neutral">Fit unknown</StatusPill> : fit ? <StatusPill tone={FIT_TONES[fit]}>{FIT_LABELS[fit]}</StatusPill> : null}
+          {fit ? <StatusPill tone={FIT_TONES[fit]}>{FIT_LABELS[fit]}</StatusPill> : null}
         </header>
         <p className="text-sm text-ink-muted">
           {course.universityName} · {course.city ? `${course.city}, ` : ""}

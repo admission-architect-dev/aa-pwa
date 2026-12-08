@@ -6,13 +6,14 @@ import { PageHeader } from "@/components/layout/page-header";
 import { RetryDeliveryButton } from "@/features/notifications/components/notification-controls";
 import { listFailedDeliveries } from "@/features/notifications/server/notification-center";
 import { requirePermission } from "@/lib/auth/require";
+import { DISPLAY_TIME_ZONE } from "@/lib/time/format-date";
 
 export const metadata: Metadata = {
   title: "Email delivery",
   description: "Emails that couldn't be sent after every retry.",
 };
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: DISPLAY_TIME_ZONE });
 
 async function FailedDeliveries() {
   await requirePermission("notification:monitor");
