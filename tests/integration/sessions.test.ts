@@ -284,6 +284,10 @@ describe("AUTH-05/06/07 sessions, devices and reset", () => {
       const before = await signIn();
       await call(requestPasswordResetDefinition, { email: person.email, turnstileToken: "ok-token" });
       const token = lastToken(person.email, "/reset-password");
+      // Decision #7: the token is after "#", so browsers never send it to the server or its logs.
+      const link = outbox.filter((m) => m.subject === "Reset your password").at(-1)?.text ?? "";
+      expect(link).toMatch(/\/reset-password#token=/);
+      expect(link).not.toContain("/reset-password?token=");
       expect((await call(resetPasswordDefinition, { token, newPassword: "another fine passphrase" })).outcome.ok).toBe(true);
       expect(await whoIs(before)).toBeNull();
       const again = await call(resetPasswordDefinition, { token, newPassword: "yet another passphrase" });
