@@ -8,7 +8,9 @@ import { ArchImage } from "@/components/ui/arch-image";
 import { buttonClassName } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
-import { type Destination, DESTINATION_SLUGS, DESTINATIONS, destinationHref, getDestination, RULES_CHANGE_NOTE } from "../constants/destinations";
+import { finderHrefFor } from "@/features/university-finder/finder-link";
+
+import { type Destination, DESTINATION_SLUGS, DESTINATIONS, destinationHref, FINDER_COUNTRY, getDestination, RULES_CHANGE_NOTE } from "../constants/destinations";
 import { BackgroundVideo } from "./background-video";
 
 const SECTION = "mx-auto max-w-content px-4 sm:px-6";
@@ -39,7 +41,7 @@ function DestinationHero({ destination }: { destination: Destination }) {
           </h1>
           <p className="max-w-[520px] text-[1.0625rem] leading-relaxed text-ink-muted sm:text-lg">{destination.intro}</p>
           <div className="flex flex-wrap gap-3">
-            <Link href="/university-finder" className={buttonClassName({ size: "lg" })}>
+            <Link href={finderHrefFor(FINDER_COUNTRY[destination.slug])} className={buttonClassName({ size: "lg" })}>
               {destination.labels.findUniversities}
             </Link>
             <Link href="/contact" className={buttonClassName({ variant: "secondary", size: "lg" })}>

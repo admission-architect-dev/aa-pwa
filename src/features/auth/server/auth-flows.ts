@@ -19,7 +19,7 @@ import type { GuardContext, GuardDefinition } from "@/lib/access/guard";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import { authHeaders, getAuth } from "@/lib/auth/auth";
 import { revokeSessions } from "@/lib/auth/revoked-sessions";
-import { homePathFor } from "@/lib/auth/session-policy";
+import { nextPathFor } from "@/lib/auth/next-path";
 import { isPasswordBreached } from "@/lib/auth/breached-password";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
 import { ACCOUNT_STATUSES, SIGNED_IN_STATUSES, UserModel } from "@/lib/auth/user.model";
@@ -222,7 +222,7 @@ export const signInDefinition = {
 
     applySetCookies(setCookie, ctx.cookies);
     await recordAudit({ actor: { type: "user", id: user._id, role: user.role }, action: "auth.login", targetType: "user", targetId: user._id, meta: ctx.meta });
-    return { status: "signed_in" as const, home: homePathFor(user.role) };
+    return { status: "signed_in" as const, home: nextPathFor(user.role, input.next) };
   },
 } satisfies GuardDefinition<typeof signInSchema, SignInResult>;
 

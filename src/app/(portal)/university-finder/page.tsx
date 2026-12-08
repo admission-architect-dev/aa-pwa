@@ -6,19 +6,21 @@ import { PageHeader } from "@/components/layout/page-header";
 import { getOwnProfile } from "@/features/profiles/server/profile";
 import { getSetting } from "@/features/settings/server/settings";
 import { FinderSearch } from "@/features/university-finder/components/finder-search";
+import { finderLinkFilters } from "@/features/university-finder/finder-link";
 import { favouriteIds } from "@/features/university-finder/server/universities";
 import { requireUser } from "@/lib/auth/require";
 
 export const metadata: Metadata = { title: "University finder", description: "Search courses that fit your grades, budget and plans." };
 
-async function Finder() {
+async function Finder({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
-  const [countries, saved, profile] = await Promise.all([getSetting("uni.countries"), favouriteIds(user.id), getOwnProfile(user)]);
+  const [countries, saved, profile, params] = await Promise.all([getSetting("uni.countries"), favouriteIds(user.id), getOwnProfile(user), searchParams]);
+  const fromLink = finderLinkFilters(params, countries);
   // Preselect the level from the profile when there is one (the search still re-reads the profile itself).
-  return <FinderSearch countries={countries} savedIds={saved} profileLevel={profile.academic.targetLevel} />;
+  return <FinderSearch countries={countries} savedIds={saved} profileLevel={fromLink.level ?? profile.academic.targetLevel} initialCountries={fromLink.countries} />;
 }
 
-export default function UniversityFinderPage() {
+export default function UniversityFinderPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   return (
     <>
       <PageHeader title="University finder" description="Matches come from our checked course list. Each one says why it's a Reach, Target or Safe choice." />
@@ -28,7 +30,7 @@ export default function UniversityFinderPage() {
       </nav>
       <div className="mt-6">
         <Suspense fallback={<p className="text-ink-muted">Loading…</p>}>
-          <Finder />
+          <Finder searchParams={searchParams} />
         </Suspense>
       </div>
     </>
