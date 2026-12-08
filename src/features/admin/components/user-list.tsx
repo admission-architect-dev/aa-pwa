@@ -37,7 +37,7 @@ const STATUS_TONES: Readonly<Record<AccountStatus, StatusTone>> = {
 };
 
 /** "Student · Active": the role in words and the status pill, as in the users list. */
-export function RoleAndStatus({ role, status }: { role: string; status: string }) {
+export function RoleAndStatus({ role, status, under18 = false }: { role: string; status: string; under18?: boolean }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       {ROLE_WORDS[role as Role] ?? role}
@@ -45,8 +45,14 @@ export function RoleAndStatus({ role, status }: { role: string; status: string }
         ·
       </span>
       <StatusPill tone={STATUS_TONES[status as AccountStatus] ?? "neutral"}>{ACCOUNT_STATUS_WORDS[status as AccountStatus] ?? status}</StatusPill>
+      {under18 ? <Under18 /> : null}
     </span>
   );
+}
+
+/** Admin-Users: under-18s need a parent's approval (SRD 3.3 step 4), so staff see it at a glance. */
+function Under18() {
+  return <StatusPill tone="warning">Under 18</StatusPill>;
 }
 
 /** The most rows the users search returns (searchUsers limit). */
@@ -61,8 +67,12 @@ function Person({ user }: { user: AdminUserRow }) {
         {initialsOf(user.name)}
       </span>
       <span className="min-w-0">
-        <span className="block font-semibold break-words text-ink">{user.name}</span>
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold break-words text-ink">{user.name}</span>
+          {user.under18 ? <Under18 /> : null}
+        </span>
         <span className="block text-sm break-all text-ink-muted">{user.email}</span>
+        {user.parentNames.length > 0 ? <span className="block text-sm break-words text-ink-muted">Parent: {user.parentNames.join(", ")}</span> : null}
       </span>
     </span>
   );

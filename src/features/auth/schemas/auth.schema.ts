@@ -30,6 +30,8 @@ export const signInSchema = z.object({
   email: emailSchema,
   password: z.string().min(1, "Enter your password").max(128, "Use 128 characters or fewer"),
   turnstileToken: z.string().trim().max(2048).optional(),
+  /** QA #35: the page to return to after login (checked by nextPathFor). */
+  next: z.string().trim().max(300).optional(),
 });
 
 /** AUTH-02 resend verification email. */

@@ -7,12 +7,14 @@ import { recordCheckInDefinition, reviewSubmissionDefinition, submitEvaluationDe
 import { downloadSubmissionFileDefinition, submissionFileLinkDefinition } from "@/features/internships/server/submission-files";
 import { acceptOfferDefinition, applyDefinition, listApplicants, moveApplicationDefinition } from "@/features/internships/server/intern-applications";
 import { runInternshipsJob } from "@/features/internships/server/internship-jobs";
-import { EnrolmentModel, InternApplicationModel, ProgrammeModel, SubmissionModel } from "@/features/internships/server/internship.model";
+import { EnrolmentModel, InternApplicationModel, PartnerOrgModel, type PartnerOrgRecord, ProgrammeModel, SubmissionModel } from "@/features/internships/server/internship.model";
 import { minorMessages, postMessageDefinition, rateProgrammeDefinition, reportMessageDefinition } from "@/features/internships/server/messages";
 import {
   acceptSafeguardingDefinition,
+  addPartnerMemberDefinition,
   browseProgrammes,
   getPublicProgramme,
+  listOrgSupervisors,
   programmeInput,
   publishProgrammeDefinition,
   registerPartnerDefinition,
@@ -24,6 +26,7 @@ import { OrderModel } from "@/features/payments/server/payment.model";
 import { handleWebhook } from "@/features/payments/server/webhook";
 import { ProfileModel } from "@/features/profiles/server/profile.model";
 import type { SessionUser } from "@/lib/auth/session";
+import { UserModel } from "@/lib/auth/user.model";
 import { createZip } from "@/lib/files/zip";
 
 import { expectOk, makeUser, movableClock, runAs, testDeps } from "../helpers/as-user";
@@ -102,6 +105,27 @@ describe("VINT virtual internships", () => {
       if (!collection.name.startsWith("system.")) await mongoose.connection.collection(collection.name).deleteMany({});
     }
     manager = await makeUser("admin");
+  });
+
+  it("QA #40: the dashboard list shows current supervisors with role and safeguarding; never another organisation's", async () => {
+    const { partner: lead, orgId } = await approvedPartner();
+    const supervisor = await makeUser("partner", { name: "Omar Ali", email: "omar@acme.com" });
+    const leaver = await makeUser("partner", { name: "Former Supervisor", email: "former@acme.com" });
+    for (const email of ["omar@acme.com", "former@acme.com"]) expectOk(await runAs(addPartnerMemberDefinition, { orgId, email }, lead, deps));
+    const leadName = (await UserModel.findById(lead.id, { name: 1 }).lean())!.name;
+    expectOk(await runAs(acceptSafeguardingDefinition, {}, supervisor, deps));
+    await UserModel.updateOne({ _id: leaver.id }, { $set: { status: "suspended" } });
+    const org = await PartnerOrgModel.findById(orgId).lean<PartnerOrgRecord>();
+    expect(await listOrgSupervisors(org!)).toEqual([
+      { id: lead.id, name: leadName, role: "lead", safeguarded: false },
+      { id: supervisor.id, name: "Omar Ali", role: "supervisor", safeguarded: true },
+    ]);
+
+    const { orgId: otherId } = await approvedPartner("Beta", "https://beta.com", "hr@beta.com");
+    const other = await listOrgSupervisors((await PartnerOrgModel.findById(otherId).lean<PartnerOrgRecord>())!);
+    expect(other).toHaveLength(1);
+    expect(other.map((member) => member.id)).not.toContain(supervisor.id);
+    expect(other.map((member) => member.id)).not.toContain(lead.id);
   });
 
   it("VINT-01 acceptance: an unapproved partner can't publish (403); an override without a reason is 422", async () => {

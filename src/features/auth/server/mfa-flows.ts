@@ -13,7 +13,7 @@ import { MfaFactorModel } from "@/lib/auth/mfa.model";
 import { revokeSessions } from "@/lib/auth/revoked-sessions";
 import { openSecret, sealSecret } from "@/lib/auth/secret-box";
 import type { SessionUser } from "@/lib/auth/session";
-import { homePathFor } from "@/lib/auth/session-policy";
+import { nextPathFor } from "@/lib/auth/next-path";
 import { base32Encode, newTotpSecret, otpauthUri, verifyTotp } from "@/lib/auth/totp";
 import { UserModel } from "@/lib/auth/user.model";
 import { op } from "@/lib/db/connect";
@@ -113,7 +113,7 @@ export const startMfaEnrollmentDefinition = {
   },
 } satisfies GuardDefinition<typeof noInput, { setupKey: string; otpauthUri: string }>;
 
-const confirmSchema = z.object({ code: codeSchema });
+const confirmSchema = z.object({ code: codeSchema, next: z.string().trim().max(300).optional() });
 
 export const confirmMfaEnrollmentDefinition = {
   name: "auth.mfa.confirm-enrollment",
@@ -152,14 +152,14 @@ export const confirmMfaEnrollmentDefinition = {
       });
     });
     await recordAudit({ actor: actorOf(user), action: "auth.mfa_enabled", targetType: "user", targetId: user.id, meta: ctx.meta });
-    return { recoveryCodes, home: homePathFor(user.role) };
+    return { recoveryCodes, home: nextPathFor(user.role, input.next) };
   },
 } satisfies GuardDefinition<typeof confirmSchema, { recoveryCodes: string[]; home: string }>;
 
 // ─── Second step of every Admin sign-in ────────────────────────────────────
 
 const verifySchema = z
-  .object({ code: codeSchema.optional(), recoveryCode: z.string().trim().min(10).max(20).optional() })
+  .object({ code: codeSchema.optional(), recoveryCode: z.string().trim().min(10).max(20).optional(), next: z.string().trim().max(300).optional() })
   .refine((value) => (value.code === undefined) !== (value.recoveryCode === undefined), {
     message: "Enter either a code from your app or a recovery code.",
     path: ["code"],
@@ -216,6 +216,6 @@ export const verifyMfaDefinition = {
       meta: ctx.meta,
       after: { method: input.code !== undefined ? "totp" : "recovery_code" },
     });
-    return { home: homePathFor(user.role) };
+    return { home: nextPathFor(user.role, input.next) };
   },
 } satisfies GuardDefinition<typeof verifySchema, { home: string }>;
