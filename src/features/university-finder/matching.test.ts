@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type MatchCourse, matchCourses, subjectsFor, toPercent } from "./matching";
+import { type MatchCourse, matchCourses, NO_GRADE_REASON, subjectsFor, toPercent } from "./matching";
 
 const rates = { PKR: 1, USD: 280, GBP: 355, EUR: 300, CAD: 205, AUD: 185 };
 const weights = { academic: 40, budget: 30, ranking: 20, intake: 10 };
@@ -48,6 +48,16 @@ describe("UNI-01 matching", () => {
     expect(results.map((result) => result.id).sort()).toEqual(["a", "b", "c"]);
     expect(Object.fromEntries(results.map((result) => [result.id, result.fit]))).toEqual({ a: "reach", b: "target", c: "safe" });
     expect(results.every((result) => result.reasons.length > 0)).toBe(true);
+  });
+
+  it("QA #39: fit is 'unknown', never a guessed 'target', when grades can't be compared", () => {
+    const base = { countries: [], level: "masters" as const, subjects: [], budget: null, ielts: null, intakeMonth: null };
+    const noStudentGrade = matchCourses([course("a", { minPercent: 70 })], { ...base, percent: null }, weights, rates);
+    const noRequirement = matchCourses([course("b", { minPercent: null })], { ...base, percent: 75 }, weights, rates);
+    for (const [result] of [noStudentGrade, noRequirement]) {
+      expect(result?.fit).toBe("unknown");
+      expect(result?.reasons).toContain(NO_GRADE_REASON);
+    }
   });
 
   it("acceptance: the same data and input give the same order every run", () => {

@@ -490,8 +490,18 @@ const explanationJsonSchema = {
 const EXPLAIN_TRIES = 3;
 export const EXPLANATION_FALLBACK = "We couldn't write a summary for these results just now. The labels and reasons next to each course explain each match.";
 
-/** The AI sees only these fields of the returned records: no student free text. */
-function explanationPayload(results: readonly SearchResult[]): string {
+export const EXPLANATION_SYSTEM_PROMPT = [
+  "You explain a shortlist of university courses to a student from Pakistan on a study-abroad platform.",
+  "Use ONLY the JSON records you are given. Never mention, suggest or compare any university, college or institution that is not in the records, even if asked.",
+  "Explain in plain English, in 120–220 words: which courses are Reach, Target or Safe and why, how the fees compare, and anything to check (fee dates, English scores, intakes).",
+  // QA #39: these courses have no grade comparison, so the summary must not give them a Reach / Target / Safe label.
+  'When a record\'s fit is "Fit unknown", say its grades couldn\'t be compared, never call it Reach, Target or Safe, and suggest adding grades to the profile to see one.',
+  "Don't promise admission. Don't invent fees, rankings or requirements.",
+  "List in universitiesMentioned every university you name in the summary, spelled exactly as in the records.",
+].join("\n");
+
+/** The AI sees only these fields of the returned records: no student free text. Fit is "Fit unknown" when grades couldn't be compared (QA #39). */
+export function explanationPayload(results: readonly SearchResult[]): string {
   return JSON.stringify(
     results.slice(0, 20).map((result) => ({
       university: result.universityName,
@@ -524,13 +534,7 @@ export const explainDefinition = {
       let reply: z.output<typeof explanationSchema>;
       try {
         reply = await ai.completeJson({
-          system: [
-            "You explain a shortlist of university courses to a student from Pakistan on a study-abroad platform.",
-            "Use ONLY the JSON records you are given. Never mention, suggest or compare any university, college or institution that is not in the records, even if asked.",
-            "Explain in plain English, in 120–220 words: which courses are Reach, Target or Safe and why, how the fees compare, and anything to check (fee dates, English scores, intakes).",
-            "Don't promise admission. Don't invent fees, rankings or requirements.",
-            "List in universitiesMentioned every university you name in the summary, spelled exactly as in the records.",
-          ].join("\n"),
+          system: EXPLANATION_SYSTEM_PROMPT,
           user: explanationPayload(results),
           schema: explanationSchema,
           jsonSchema: explanationJsonSchema,

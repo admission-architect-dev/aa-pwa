@@ -37,13 +37,14 @@ export function SignInForm({ signUpOpen }: { signUpOpen: boolean }) {
         email: values.email ?? "",
         password: values.password ?? "",
         ...(captchaToken ? { turnstileToken: captchaToken } : {}),
+        next: new URLSearchParams(window.location.search).get("next") ?? undefined,
       });
       if (result.ok) {
         // Next keeps visited pages alive in the background with what was typed into them:
         // clear the password so it isn't still sitting in this form after signing out.
         form.reset();
         // RBAC-04: Admin and Super Admin continue to the two-step code.
-        router.push(result.data.status === "signed_in" ? result.data.home : "/two-step");
+        router.push(result.data.status === "signed_in" ? result.data.home : `/two-step${window.location.search}`);
         router.refresh();
         return;
       }

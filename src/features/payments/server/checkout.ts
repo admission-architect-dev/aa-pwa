@@ -11,7 +11,7 @@ import { GuardianLinkModel } from "@/lib/auth/guardian.model";
 import { op, withTransaction } from "@/lib/db/connect";
 import { AppError } from "@/lib/errors/app-error";
 import type { ServerDeps } from "@/lib/server-deps";
-import { HOUR_MS, MINUTE_MS } from "@/lib/time/clock";
+import { DAY_MS, HOUR_MS, MINUTE_MS } from "@/lib/time/clock";
 
 import { CURRENCIES, type Currency, ORDER_EXPIRY_MINUTES, type OrderStatus } from "../constants/payment.constants";
 import { activePrice } from "./catalog";
@@ -19,7 +19,7 @@ import { grantFromProduct } from "./entitlements";
 import { contextHandlerFor } from "./fulfilment";
 import { gatewayForCurrency } from "./gateways";
 import { issueInvoice } from "./invoices";
-import { CouponModel, type CouponRecord, OrderModel, type OrderContext, type OrderRecord, ProductModel, type ProductRecord } from "./payment.model";
+import { CouponModel, CouponPayerLockModel, type CouponRecord, OrderModel, type OrderContext, type OrderRecord, ProductModel, type ProductRecord } from "./payment.model";
 
 type CheckoutDeps = Pick<ServerDeps, "env" | "clock">;
 
@@ -38,15 +38,29 @@ async function evaluateCoupon(code: string, product: ProductRecord, currency: Cu
   if (coupon.productIds.length > 0 && !coupon.productIds.includes(product._id)) throw couponError("This code can't be used for this item.");
   if (subtotalMinor < coupon.minOrderMinor) throw couponError("Your order is below this code's minimum.");
   if (coupon.kind === "fixed" && coupon.currency !== currency) throw couponError(`This code only works for payments in ${coupon.currency}.`);
-  if (coupon.firstPurchaseOnly && (await OrderModel.exists({ payerId, status: op({ $in: PAID_STATUSES }) }))) {
+  await assertPayerMayUse(coupon, payerId);
+  const discountMinor = coupon.kind === "percent" ? Math.round((subtotalMinor * coupon.value) / 100) : Math.min(coupon.value, subtotalMinor);
+  return { coupon, discountMinor };
+}
+
+/**
+ * PAY-04 per-person rules: first purchase only, and at most `maxUsesPerUser` orders.
+ * Inside a checkout transaction pass `tx`: the payer's lock record is written first, so
+ * two checkouts by the same payer at the same moment can't both pass (B18 / QA #7).
+ */
+async function assertPayerMayUse(coupon: CouponRecord, payerId: string, tx?: { session: ClientSession; now: Date }): Promise<void> {
+  if (!coupon.firstPurchaseOnly && coupon.maxUsesPerUser === null) return;
+  const session = tx?.session ?? null;
+  if (tx) {
+    await CouponPayerLockModel.updateOne({ _id: `payer:${payerId}` }, { $set: { expiresAt: new Date(tx.now.getTime() + DAY_MS) } }, { upsert: true, session: tx.session });
+  }
+  if (coupon.firstPurchaseOnly && (await OrderModel.exists({ payerId, status: op({ $in: PAID_STATUSES }) }).session(session))) {
     throw couponError("This code is for your first purchase only.");
   }
   if (coupon.maxUsesPerUser !== null) {
-    const mine = await OrderModel.countDocuments({ payerId, couponId: coupon._id, status: op({ $in: HELD_STATUSES }) });
+    const mine = await OrderModel.countDocuments({ payerId, couponId: coupon._id, status: op({ $in: HELD_STATUSES }) }).session(session);
     if (mine >= coupon.maxUsesPerUser) throw couponError("You've already used this code.");
   }
-  const discountMinor = coupon.kind === "percent" ? Math.round((subtotalMinor * coupon.value) / 100) : Math.min(coupon.value, subtotalMinor);
-  return { coupon, discountMinor };
 }
 
 /**
@@ -145,6 +159,8 @@ export async function createOrder(input: CreateOrderInput, deps: CheckoutDeps, s
         { session: tx },
       );
       if (held.modifiedCount === 0) throw couponError("This code has been used up.");
+      // Checked again inside the transaction, after taking the payer's lock (B18 / QA #7).
+      await assertPayerMayUse(coupon, input.payerId, { session: tx, now });
     }
     const [created] = await OrderModel.create(
       [

@@ -1,7 +1,8 @@
 import { VISA_DISCLAIMER } from "../service-types";
 import type { RequestView } from "../server/services";
+import { DISPLAY_TIME_ZONE } from "@/lib/time/format-date";
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: DISPLAY_TIME_ZONE });
 
 export const STATUS_LABEL: Record<string, string> = {
   submitted: "Received",
