@@ -32,6 +32,11 @@ export function formatDate(value: DateInput): string {
   return `${parts.day} ${MONTHS[parts.month - 1]} ${parts.year}`;
 }
 
+/** "05:00 Pakistan time": a clock time for messages such as daily-limit resets (QA #11). */
+export function formatPakistanTime(instant: Date): string {
+  return `${toLocalParts(instant, DISPLAY_TIME_ZONE).time} Pakistan time`;
+}
+
 /** "1 Feb 2027, 14:30" in Pakistan time. A calendar date has no time, so it's just the date. */
 export function formatDateTime(value: DateInput): string {
   const parts = partsOf(value);
