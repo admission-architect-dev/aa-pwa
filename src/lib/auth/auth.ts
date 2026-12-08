@@ -62,6 +62,15 @@ function isOAuthCallback(context: { path?: string } | null | undefined): boolean
   return typeof context?.path === "string" && context.path.startsWith("/callback/");
 }
 
+/**
+ * R31: a sign-in provider's tokens are blanked before an account record is written (password
+ * records have none). Set to null, not left out: Better Auth merges a hook's data into the record.
+ */
+export function withoutProviderTokens<T extends Record<string, unknown>>(account: T): T {
+  if (account.providerId === "credential") return account;
+  return { ...account, accessToken: null, refreshToken: null, idToken: null };
+}
+
 function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
   const { env, clock } = deps;
   const isLocal = env.appEnv === "development" || env.appEnv === "test";
@@ -185,7 +194,10 @@ function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
         },
       },
       account: {
+        // R31: we only use Google to know who someone is, during the callback itself. The
+        // access, refresh and ID tokens are never read later, so they're never stored.
         create: {
+          before: async (account) => ({ data: withoutProviderTokens(account) }),
           after: async (account, context) => {
             // Google is added to an account with a password only by the explicit link in
             // Settings → Security; a Google sign-up has no password and is audited as user.registered.
@@ -195,6 +207,9 @@ function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
             if (!user || hasPassword === 0) return;
             await recordAudit({ actor: { type: "user", id: account.userId, role: user.role }, action: "auth.google_linked", targetType: "user", targetId: account.userId });
           },
+        },
+        update: {
+          before: async (account) => ({ data: withoutProviderTokens(account) }),
         },
       },
       session: {
@@ -227,6 +242,8 @@ function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
     },
     account: {
       modelName: "accounts",
+      // R31 belt and braces: if a token is ever stored, it is encrypted with the auth secret.
+      encryptOAuthTokens: true,
       // AUTH-04: never attach Google to an existing account on its own. The owner signs in
       // with their password and links Google from Settings (prevents account takeover).
       accountLinking: { enabled: true, disableImplicitLinking: true, requireLocalEmailVerified: true, allowDifferentEmails: false },
