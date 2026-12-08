@@ -141,6 +141,47 @@ describe("PAY payments and entitlements", () => {
     expect(await checkout(student, id, { couponCode: "FREE" })).toMatchObject({ ok: false });
   });
 
+  describe("B18 / QA #7: per-person coupon limits hold when checkouts arrive at the same moment", () => {
+    const coupon = (code: string, extra: Record<string, unknown>) =>
+      runAs(createCouponDefinition, { code, kind: "percent", value: "100", currency: null, productIds: [], minOrder: "", startsAt: null, endsAt: null, maxUses: null, maxUsesPerUser: null, firstPurchaseOnly: false, ...extra }, superAdmin, deps);
+
+    it("a once-per-person 100% code used in 5 checkouts at once makes exactly 1 order", async () => {
+      const student = await makeUser("student");
+      const id = await product();
+      expectOk(await coupon("ONCE", { maxUsesPerUser: 1 }));
+      const results = await Promise.all(Array.from({ length: 5 }, () => checkout(student, id, { couponCode: "ONCE" })));
+      expect(results.filter((result) => result.ok)).toHaveLength(1);
+      for (const result of results.filter((r) => !r.ok)) expect(result).toMatchObject({ ok: false, message: "You've already used this code." });
+      expect(await OrderModel.countDocuments({ payerId: student.id, couponCode: "ONCE" })).toBe(1);
+    });
+
+    it("a twice-per-person code used in 5 checkouts at once makes exactly 2 orders", async () => {
+      const student = await makeUser("student");
+      const id = await product();
+      expectOk(await coupon("TWICE", { maxUsesPerUser: 2 }));
+      const results = await Promise.all(Array.from({ length: 5 }, () => checkout(student, id, { couponCode: "TWICE" })));
+      expect(results.filter((result) => result.ok)).toHaveLength(2);
+      expect(await OrderModel.countDocuments({ payerId: student.id, couponCode: "TWICE" })).toBe(2);
+    });
+
+    it("a first-purchase 100% code used in 5 checkouts at once makes exactly 1 order", async () => {
+      const student = await makeUser("student");
+      const id = await product();
+      expectOk(await coupon("FIRST", { firstPurchaseOnly: true }));
+      const results = await Promise.all(Array.from({ length: 5 }, () => checkout(student, id, { couponCode: "FIRST" })));
+      expect(results.filter((result) => result.ok)).toHaveLength(1);
+      expect(await OrderModel.countDocuments({ payerId: student.id, couponCode: "FIRST", status: "paid" })).toBe(1);
+    });
+
+    it("different students aren't held up by each other", async () => {
+      const id = await product();
+      expectOk(await coupon("EACH", { maxUsesPerUser: 1 }));
+      const students = await Promise.all(Array.from({ length: 4 }, () => makeUser("student")));
+      const results = await Promise.all(students.map((student) => checkout(student, id, { couponCode: "EACH" })));
+      expect(results.every((result) => result.ok)).toBe(true);
+    });
+  });
+
   it("PAY-05 acceptance: deleting the entitlement makes the premium check answer 402", async () => {
     const student = await makeUser("student");
     const { orderId } = expectOk(await checkout(student, await product()));
