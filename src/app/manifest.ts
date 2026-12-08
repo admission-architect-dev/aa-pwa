@@ -5,8 +5,8 @@ import { SITE_CONFIG } from "@/config/site";
 /**
  * Web App Manifest (SRD 2.1 PWA layer), served at /manifest.webmanifest and
  * linked automatically. The service worker is public/sw.js (SRD 5.6, no package).
- * Colours match the placeholder tokens in globals.css; icons are placeholders
- * until the business supplies a logo.
+ * Colours match the placeholder tokens in globals.css. Icons are the Admission
+ * Architect emblem (public/images/brand/logo-emblem.png) on white.
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -26,7 +26,7 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     background_color: "#f4f7fa",
     theme_color: "#0f3152",
-    // PNG copies of the SVGs for launchers that don't take SVG (Android, Windows); rendered from the SVGs, same design.
+    // PNG icons for launchers that don't take SVG (Android, Windows); the SVGs wrap the same emblem image.
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
