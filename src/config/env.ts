@@ -56,6 +56,8 @@ const envSchema = z
     RESEND_API_KEY: optionalValue,
     /** Sender for transactional email, e.g. "Admission Architect <no-reply@example.com>". */
     EMAIL_FROM: z.string().trim().min(3).max(200).optional(),
+    /** Decision #9: staging only. When set, every page asks for this shared password (src/lib/http/staging-gate.ts). */
+    STAGING_PASSWORD: z.string().trim().min(12, "STAGING_PASSWORD: use at least 12 characters").max(200).optional(),
     /** Set to "1" by Vercel on its servers. Only then are Vercel's geo headers trusted. */
     VERCEL: z.string().optional(),
     // Netlify sets these in functions at runtime (QA bug #3: trust its country header).
@@ -217,6 +219,9 @@ export function loadEnv(input: Record<string, string | undefined>): AppEnvConfig
     }
     if (database && RESERVED_DATABASES.has(database)) {
       problems.push(`MONGODB_URI/MONGODB_DB: "${database}" is MongoDB's default or system database, not this environment's`);
+    }
+    if (env.APP_ENV === "production" && env.STAGING_PASSWORD) {
+      problems.push("STAGING_PASSWORD: must not be set in production (it would lock the live site)");
     }
     if (problems.length > 0) fail(problems);
   }

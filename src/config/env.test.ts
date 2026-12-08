@@ -44,6 +44,12 @@ describe("loadEnv (SRD 2.4: secrets server-only, validated with Zod)", () => {
     expect(loadEnv({ NODE_ENV: "development", MONGODB_URI: "mongodb://localhost:27017" }).mongodbDb).toBeNull();
   });
 
+  it("decision #9: allows a staging password on staging, refuses one on production, and needs 12+ characters", () => {
+    expect(() => loadEnv({ ...productionSecrets, APP_ENV: "staging", STAGING_PASSWORD: "long enough staging pw" })).not.toThrow();
+    expect(() => loadEnv({ ...productionSecrets, STAGING_PASSWORD: "long enough staging pw" })).toThrow(/STAGING_PASSWORD: must not be set in production/);
+    expect(() => loadEnv({ ...productionSecrets, APP_ENV: "staging", STAGING_PASSWORD: "short" })).toThrow(/12 characters/);
+  });
+
   it("accepts a complete production configuration", () => {
     expect(loadEnv(productionSecrets).appEnv).toBe("production");
   });

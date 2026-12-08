@@ -1,4 +1,6 @@
-import { NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
+
+import { stagingGate } from "@/lib/http/staging-gate";
 
 /**
  * Runs before matching requests (Next.js 16 `proxy`, formerly middleware).
@@ -8,7 +10,10 @@ import { NextResponse } from "next/server";
  * Route Handler and data read checks the session and permission itself.
  * No auth logic here until the AUTH module exists.
  */
-export function proxy() {
+export async function proxy(request: NextRequest) {
+  // Decision #9: the shared staging password (only when STAGING_PASSWORD is set).
+  const locked = await stagingGate({ headers: request.headers, pathname: request.nextUrl.pathname }, process.env.STAGING_PASSWORD?.trim());
+  if (locked) return locked;
   return NextResponse.next();
 }
 
