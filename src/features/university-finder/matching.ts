@@ -69,10 +69,11 @@ export type MatchInput = {
 export type Weights = { academic: number; budget: number; ranking: number; intake: number };
 /** PKR for one unit of each currency (PKR itself is 1). */
 export type Rates = Record<FeeCurrency, number>;
-export type Fit = "reach" | "target" | "safe";
+/** "unknown" when grades can't be compared (QA #39): never a guessed "target". */
+export type Fit = "reach" | "target" | "safe" | "unknown";
 export type Match = { id: string; score: number; fit: Fit; reasons: string[] };
 
-/** The reason given when grades can't be compared; the fit is then a placeholder, not a judgement. */
+/** The reason given when grades can't be compared; the fit is then "unknown". */
 export const NO_GRADE_REASON = "No grade comparison possible: the requirement or your grade isn't known.";
 
 /** CGPA on any scale → percentage. */
@@ -98,7 +99,7 @@ export function matchCourses(courses: readonly MatchCourse[], input: MatchInput,
     if (input.ielts !== null && course.minIelts !== null && input.ielts < course.minIelts) continue;
 
     const reasons: string[] = [];
-    let fit: Fit = "target";
+    let fit: Fit = "unknown";
     let academic = 0.5;
     if (input.percent !== null && course.minPercent !== null) {
       const margin = input.percent - course.minPercent;

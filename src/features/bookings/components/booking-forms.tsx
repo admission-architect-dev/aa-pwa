@@ -16,7 +16,7 @@ import { WEEKDAY_LABELS } from "../constants/booking.constants";
 
 /** The server accepts up to 10 countries (mentors.ts). */
 const MAX_DESTINATIONS = 10;
-import { OVERLAP_MESSAGE, overlappingWeekdays, WEEK_ORDER } from "./weekly-hours";
+import { OVERLAP_MESSAGE, overlappingWeekdays, WEEK_ORDER } from "../weekly-hours";
 import {
   addTimeOff,
   bookSession,

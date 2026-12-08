@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, useState, useTransition } from "react";
+import { type FormEvent, useState, useSyncExternalStore, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
 import { TextField } from "@/components/forms/text-field";
@@ -10,13 +10,30 @@ import { resetPassword } from "@/features/auth/server/actions";
 
 import { fieldErrors, formValues } from "./field-errors";
 
-/** AUTH-07: set a new password from a reset link. Submitting needs a click, so email scanners can't use up the link. */
-export function ResetPasswordForm({ token }: { token: string | null }) {
+/** The token from a "#token=…" link, read only in the browser (fragments never reach the server). */
+export function tokenFromHash(hash: string): string | null {
+  const value = new URLSearchParams(hash.replace(/^#/, "")).get("token");
+  return value ? value : null;
+}
+
+const subscribeToHash = (onChange: () => void) => {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+};
+
+/**
+ * AUTH-07: set a new password from a reset link. Submitting needs a click, so email scanners can't use up the link.
+ * New links carry the token after "#" so it stays out of request logs; `queryToken` still accepts links sent before that.
+ */
+export function ResetPasswordForm({ token: queryToken }: { token: string | null }) {
+  const hashToken = useSyncExternalStore(subscribeToHash, () => tokenFromHash(window.location.hash), () => undefined);
+  const token = queryToken ?? hashToken;
   const [pending, startTransition] = useTransition();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
+  if (token === undefined) return <p className="text-ink-muted">Loading…</p>;
   if (!token) {
     return (
       <FormAlert tone="error">

@@ -12,22 +12,54 @@ import type { GuardDefinition } from "@/lib/access/guard";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import { GuardianLinkModel } from "@/lib/auth/guardian.model";
 import { revokeSessions } from "@/lib/auth/revoked-sessions";
-import { ACCOUNT_STATUSES, type AccountStatus, UserModel, type UserRecord } from "@/lib/auth/user.model";
+import { ACCOUNT_STATUSES, type AccountStatus, ADULT_AGE, UserModel, type UserRecord } from "@/lib/auth/user.model";
 import { op } from "@/lib/db/connect";
 import { AppError } from "@/lib/errors/app-error";
 import { ROLES, type Role } from "@/lib/permissions/roles";
+import { ageOn } from "@/lib/time/age";
 
 /** Escapes text for a "contains" search, so input can't act as a regular expression. */
 function escapeRegex(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-export type AdminUserRow = { id: string; name: string; email: string; role: Role; status: AccountStatus; createdAt: string };
+/**
+ * under18 uses the same age rule as sign-up (ADULT_AGE, ageOn) on the app clock; the date of birth
+ * itself isn't sent to the page. parentNames: parents whose link is accepted (admin users list).
+ */
+export type AdminUserRow = { id: string; name: string; email: string; role: Role; status: AccountStatus; createdAt: string; under18: boolean; parentNames: string[] };
 
-const toRow = (user: UserRecord): AdminUserRow => ({ id: user._id, name: user.name, email: user.email, role: user.role, status: user.status, createdAt: user.createdAt.toISOString() });
+/** Admin users list: true when a date of birth is on file and the person is under 18 today. */
+export function isUnder18(dateOfBirth: string | null | undefined, now: Date): boolean {
+  return Boolean(dateOfBirth) && ageOn(dateOfBirth!, now) < ADULT_AGE;
+}
+
+const toRow = (user: UserRecord, now: Date, parentNames: string[] = []): AdminUserRow => ({
+  id: user._id,
+  name: user.name,
+  email: user.email,
+  role: user.role,
+  status: user.status,
+  createdAt: user.createdAt.toISOString(),
+  under18: isUnder18(user.dateOfBirth, now),
+  parentNames,
+});
+
+/** Accepted parents' names for each student id, in one query for the whole page of rows. */
+async function parentNamesFor(studentIds: readonly string[]): Promise<Map<string, string[]>> {
+  const byStudent = new Map<string, string[]>();
+  if (studentIds.length === 0) return byStudent;
+  const links = await GuardianLinkModel.find({ studentId: op({ $in: studentIds }), status: "accepted" }, { studentId: 1, guardianId: 1 }).lean();
+  const parents = new Map((await UserModel.find({ _id: op({ $in: links.map((link) => link.guardianId) }) }, { name: 1 }).lean()).map((parent) => [parent._id, parent.name]));
+  for (const link of links) {
+    const name = parents.get(link.guardianId);
+    if (name !== undefined) byStudent.set(link.studentId, [...(byStudent.get(link.studentId) ?? []), name]);
+  }
+  return byStudent;
+}
 
 /** ADM users: search by name or email, optionally by role and status. */
-export async function searchUsers(input: { q?: string; role?: string; status?: string }): Promise<AdminUserRow[]> {
+export async function searchUsers(input: { q?: string; role?: string; status?: string }, now: Date): Promise<AdminUserRow[]> {
   const filter: Record<string, unknown> = {};
   const q = (input.q ?? "").trim().slice(0, 100);
   if (q) {
@@ -37,7 +69,8 @@ export async function searchUsers(input: { q?: string; role?: string; status?: s
   if (input.role && (ROLES as readonly string[]).includes(input.role)) filter.role = input.role;
   if (input.status && (ACCOUNT_STATUSES as readonly string[]).includes(input.status)) filter.status = input.status;
   const users = await UserModel.find(filter).sort({ createdAt: -1 }).limit(100).lean<UserRecord[]>();
-  return users.map(toRow);
+  const parents = await parentNamesFor(users.filter((user) => user.role === "student").map((user) => user._id));
+  return users.map((user) => toRow(user, now, parents.get(user._id)));
 }
 
 export type AdminUserDetail = AdminUserRow & {
@@ -51,7 +84,7 @@ export type AdminUserDetail = AdminUserRow & {
   deletion: { requestedAt: string; eraseAfter: string } | null;
 };
 
-export async function getUserForAdmin(userId: string): Promise<AdminUserDetail | null> {
+export async function getUserForAdmin(userId: string, now: Date): Promise<AdminUserDetail | null> {
   const user = await UserModel.findById(userId).lean<UserRecord>();
   if (!user) return null;
   const [profile, links, mfa, orders, bookings, documents, deletion] = await Promise.all([
@@ -66,13 +99,14 @@ export async function getUserForAdmin(userId: string): Promise<AdminUserDetail |
   const relatedIds = links.map((link) => (link.studentId === userId ? link.guardianId : link.studentId));
   const related = new Map((await UserModel.find({ _id: op({ $in: relatedIds }) }, { name: 1, email: 1 }).lean()).map((person) => [person._id, person]));
   const person = (id: string) => ({ id, name: related.get(id)?.name ?? "", email: related.get(id)?.email ?? "" });
+  const parents = links.filter((link) => link.studentId === userId).map((link) => person(link.guardianId));
   return {
-    ...toRow(user),
+    ...toRow(user, now, parents.map((parent) => parent.name)),
     countryCode: user.countryCode,
     dateOfBirth: user.dateOfBirth,
     phone: profile?.phone ?? null,
     hasTwoStep: mfa > 0,
-    parents: links.filter((link) => link.studentId === userId).map((link) => person(link.guardianId)),
+    parents,
     children: links.filter((link) => link.guardianId === userId).map((link) => person(link.studentId)),
     counts: { orders, bookings, documents },
     deletion: deletion ? { requestedAt: deletion.requestedAt.toISOString(), eraseAfter: deletion.eraseAfter.toISOString() } : null,

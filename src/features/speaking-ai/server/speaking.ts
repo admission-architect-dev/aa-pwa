@@ -22,6 +22,7 @@ import { detectAudioType } from "@/lib/files/audio";
 import type { ServerDeps } from "@/lib/server-deps";
 import { deleteFile, putFile, readFile } from "@/lib/storage/file-store";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@/lib/time/clock";
+import { formatPakistanTime } from "@/lib/time/format-date";
 
 import { scorable, speechFeatures } from "../speech-features";
 import { type SpeakingAttemptRecord, SpeakingAttemptModel, type SpeakingItem, type SpeakingPromptRecord, SpeakingPromptModel, SpeakingQuotaModel, type SpeakingResult } from "./speaking.model";
@@ -127,7 +128,7 @@ export const startSpeakingDefinition = {
       if (error instanceof mongoose.mongo.MongoServerError && error.code === 11000) return null;
       throw error;
     });
-    if (!used || limit === 0) throw new AppError("RATE_LIMITED", `You've reached today's Speaking limit. It resets at ${reset.toISOString().slice(11, 16)} UTC.`);
+    if (!used || limit === 0) throw new AppError("RATE_LIMITED", `You've reached today's Speaking limit. It resets at ${formatPakistanTime(reset)}.`);
 
     const items: SpeakingItem[] = [];
     const add = (part: 1 | 2 | 3, prompt: string, points: string[], index: number) =>
