@@ -137,6 +137,25 @@ couponSchema.index({ code: 1 }, { unique: true });
 
 export const CouponModel = defineModel<CouponRecord>("Coupon", couponSchema);
 
+/**
+ * B18 / QA #7: one small record per payer, written inside every checkout that uses a
+ * per-person or first-purchase code. Two checkouts by the same payer at once both write
+ * it, so the database lets only one commit; the other retries and sees the first order.
+ * Removed a day after the last write (TTL), so it holds nothing long-term.
+ */
+export type CouponPayerLockRecord = { _id: string; expiresAt: Date };
+
+const couponPayerLockSchema = new Schema<CouponPayerLockRecord>(
+  {
+    _id: { type: String, required: true },
+    expiresAt: { type: Date, required: true },
+  },
+  { collection: "couponPayerLocks", versionKey: false, strict: true },
+);
+couponPayerLockSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+export const CouponPayerLockModel = defineModel<CouponPayerLockRecord>("CouponPayerLock", couponPayerLockSchema);
+
 /** What the order is for beyond the product itself, e.g. a held booking slot. */
 export type OrderContext = { kind: "booking"; bookingId: string } | { kind: "service_request"; requestId: string } | { kind: "internship"; applicationId: string } | null;
 

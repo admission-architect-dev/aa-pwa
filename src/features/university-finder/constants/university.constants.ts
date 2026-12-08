@@ -40,4 +40,4 @@ export const COUNTRY_NAMES: Record<string, string> = {
 
 export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
-export const FIT_LABELS = { reach: "Reach", target: "Target", safe: "Safe" } as const;
+export const FIT_LABELS = { reach: "Reach", target: "Target", safe: "Safe", unknown: "Fit unknown" } as const;

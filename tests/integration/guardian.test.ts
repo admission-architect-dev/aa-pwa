@@ -190,9 +190,14 @@ describe("AUTH-08 guardian consent for under-18 students", () => {
       expect(await statusAt(cookie, "2028-03-03T00:30:00Z")).toEqual({ ok: true, data: { status: "active" } });
     });
 
+    it("activates from midnight Pakistan time on the birthday (19:30 UTC the day before)", async () => {
+      const cookie = await minorSignedIn();
+      expect(await statusAt(cookie, "2028-03-02T19:30:00Z")).toEqual({ ok: true, data: { status: "active" } });
+    });
+
     it("keeps a student who is still 17 waiting, with nothing recorded", async () => {
       const cookie = await minorSignedIn();
-      expect(await statusAt(cookie, "2028-03-02T23:30:00Z")).toEqual({ ok: true, data: { status: "pending_guardian_consent" } });
+      expect(await statusAt(cookie, "2028-03-02T18:30:00Z")).toEqual({ ok: true, data: { status: "pending_guardian_consent" } });
       expect(await UserModel.findOne({ email: minor.email }).lean()).toMatchObject({ status: "pending_guardian_consent" });
       expect(await adultAudits()).toHaveLength(0);
     });

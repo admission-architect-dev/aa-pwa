@@ -22,7 +22,7 @@ describe("QA #38: parents open only the pages in their menu", () => {
       if (PARENT_PAGES.some((page) => page === `/${section}`)) continue;
       // /documents: the vault page itself is gated; /documents/forms stays open for parents.
       const gate = section === "documents" ? join(PORTAL, section, "page.tsx") : join(PORTAL, section, "layout.tsx");
-      if (!existsSync(gate) || !readFileSync(gate, "utf8").includes("<StudentOnly>")) open.push(`/${section}`);
+      if (!existsSync(gate) || !/<StudentOnly[\s>]/.test(readFileSync(gate, "utf8"))) open.push(`/${section}`);
     }
     expect(open).toEqual([]);
   });
