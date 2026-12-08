@@ -10,13 +10,14 @@ import { listCatalogue } from "@/features/mock-engine/server/attempts";
 import { getStats } from "@/features/mock-engine/server/grading";
 import { requireUser } from "@/lib/auth/require";
 import { getServerDeps } from "@/lib/server-deps";
+import { DISPLAY_TIME_ZONE } from "@/lib/time/format-date";
 
 export const metadata: Metadata = {
   title: "Mock tests",
   description: "Full mock tests and practice sets under real exam conditions.",
 };
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" });
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: DISPLAY_TIME_ZONE });
 
 async function Catalogue() {
   const user = await requireUser();

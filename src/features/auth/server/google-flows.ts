@@ -16,6 +16,7 @@ import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import { AppError } from "@/lib/errors/app-error";
 import { hitRateLimit } from "@/lib/rate-limit/rate-limit";
 import { HOUR_MS, MINUTE_MS } from "@/lib/time/clock";
+import { isSafeNextPath } from "@/lib/auth/next-path";
 
 import { applySetCookies } from "./set-cookies";
 
@@ -23,7 +24,7 @@ const GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/";
 
 // ─── Start Sign in with Google (AUTH-04) ───────────────────────────────────
 
-const startGoogleSchema = z.object({});
+const startGoogleSchema = z.object({ next: z.string().trim().max(300).optional() });
 
 export const startGoogleSignInDefinition = {
   name: "auth.google.start",
@@ -31,12 +32,13 @@ export const startGoogleSignInDefinition = {
   input: startGoogleSchema,
   // [TBC] Not set by the SRD.
   rateLimit: { limit: 20, windowMs: 15 * MINUTE_MS },
-  handler: async (_input, ctx) => {
+  handler: async (input, ctx) => {
     if (!googleProviderOptions(ctx.deps.env)) throw new AppError("NOT_FOUND", "Google sign-in isn't available.");
     const result = await getAuth(ctx.deps).api.signInSocial({
       body: {
         provider: "google",
-        callbackURL: "/continue",
+        // QA #35: /continue checks `next` again for the person's role before using it.
+        callbackURL: isSafeNextPath(input.next) ? `/continue?next=${encodeURIComponent(input.next)}` : "/continue",
         newUserCallbackURL: "/finish-account",
         errorCallbackURL: "/login",
         disableRedirect: true,
