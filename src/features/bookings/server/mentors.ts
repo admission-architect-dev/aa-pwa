@@ -12,6 +12,7 @@ import { countryCodeSchema } from "@/lib/validation/common";
 import { isValidTimeZone } from "@/lib/time/zoned";
 
 import { SLOT_STEP_MINUTES } from "../slots";
+import { OVERLAP_MESSAGE, overlappingWeekdays } from "../weekly-hours";
 import { MentorProfileModel, type MentorProfileRecord, SessionTypeModel, type SessionTypeRecord } from "./booking.model";
 
 const quarterHour = z
@@ -27,7 +28,11 @@ const mentorProfileSchema = z.object({
   bio: z.string().trim().max(3000),
   destinations: z.array(countryCodeSchema).max(10),
   timeZone: z.string().trim().refine(isValidTimeZone, "Choose a valid time zone"),
-  weeklyRules: z.array(weeklyRuleSchema).max(40),
+  // QA #17: the form blocks overlapping hours; the server refuses them too, with the same rule.
+  weeklyRules: z
+    .array(weeklyRuleSchema)
+    .max(40)
+    .refine((rules) => overlappingWeekdays(rules).size === 0, { message: OVERLAP_MESSAGE }),
 });
 
 async function ensureMentorProfile(userId: string, now: Date): Promise<void> {

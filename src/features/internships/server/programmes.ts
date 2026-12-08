@@ -161,6 +161,23 @@ export function hasSafeguarding(org: Pick<PartnerOrgRecord, "safeguarding">, use
   return org.safeguarding.some((entry) => entry.userId === userId && entry.version === SAFEGUARDING_VERSION);
 }
 
+export type OrgSupervisor = { id: string; name: string; role: "lead" | "supervisor"; safeguarded: boolean };
+
+/**
+ * QA #40: the organisation's current supervisors for its own dashboard. The caller passes the org
+ * it already resolved for the signed-in partner (orgOf), so one partner never sees another's.
+ * "Lead" is the member who registered the organisation (memberIds[0]); suspended, deactivated or
+ * deleted accounts are left out. Names only: no emails.
+ */
+export async function listOrgSupervisors(org: Pick<PartnerOrgRecord, "memberIds" | "safeguarding">): Promise<OrgSupervisor[]> {
+  const users = await UserModel.find({ _id: op({ $in: org.memberIds }), role: "partner", status: "active" }, { _id: 1, name: 1 }).lean();
+  const names = new Map(users.map((member) => [member._id, member.name]));
+  return org.memberIds.flatMap((id, index) => {
+    const name = names.get(id);
+    return name === undefined ? [] : [{ id, name, role: index === 0 ? ("lead" as const) : ("supervisor" as const), safeguarded: hasSafeguarding(org, id) }];
+  });
+}
+
 export async function listPartners(status?: PartnerStatus): Promise<PartnerOrgRecord[]> {
   return PartnerOrgModel.find(status && (PARTNER_STATUSES as readonly string[]).includes(status) ? { status } : {})
     .sort({ createdAt: -1 })

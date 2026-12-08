@@ -7,6 +7,7 @@ import { buttonClassName } from "@/components/ui/button";
 import { ACCOUNT_STATUS_WORDS, AdminUserList, ROLE_WORDS } from "@/features/admin/components/user-list";
 import { searchUsers } from "@/features/admin/server/admin-users";
 import { requirePermission } from "@/lib/auth/require";
+import { getServerDeps } from "@/lib/server-deps";
 
 export const metadata: Metadata = { title: "Users", description: "Students, parents, mentors, partners and staff." };
 
@@ -16,7 +17,7 @@ async function Users({ searchParams }: Props) {
   await requirePermission("user:read");
   const params = await searchParams;
   const text = (key: string) => (typeof params[key] === "string" ? params[key] : "");
-  const users = await searchUsers({ q: text("q"), role: text("role"), status: text("status") });
+  const users = await searchUsers({ q: text("q"), role: text("role"), status: text("status") }, getServerDeps().clock.now());
   const label = "flex flex-col gap-1 text-sm font-semibold text-brand";
   return (
     <>

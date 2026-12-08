@@ -151,8 +151,9 @@ const ROLE_WORDS: Readonly<Record<string, string>> = {
   super_admin: "A super admin",
 };
 
-/** The audit log's actor ("admin <id>", "job <name>", "guest") as words, without ids. */
-export function auditActorLabel(actor: string): string {
+/** The audit log's actor ("admin <id>", "job <name>", "guest") as words, without ids; the person's name when known (B17). */
+export function auditActorLabel(actor: string, name?: string | null): string {
+  if (name) return name;
   if (actor === "guest") return "A visitor";
   if (actor.startsWith("job ")) return "The system";
   return ROLE_WORDS[actor.split(" ")[0] ?? ""] ?? "Someone";

@@ -10,8 +10,9 @@ import type { DeviceView } from "@/features/auth/server/session-flows";
 
 import { fieldErrors, formValues } from "./field-errors";
 import { leaveAfterSignOut } from "./sign-out-button";
+import { DISPLAY_TIME_ZONE } from "@/lib/time/format-date";
 
-const timeFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
+const timeFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: DISPLAY_TIME_ZONE });
 
 /** AUTH-05/06: signed-in devices, sign-out per device or everywhere, and change password. */
 export function SecurityPanel() {

@@ -109,7 +109,9 @@ function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
       revokeSessionsOnPasswordReset: false,
       password: { hash: hashPassword, verify: verifyPassword },
       sendResetPassword: async ({ user, token }) => {
-        const url = `${env.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
+        // The token rides in the #fragment, which browsers never send to the server, so it can't
+        // land in host or proxy request logs (decision #7, 6 Dec). The page reads it in the browser.
+        const url = `${env.appUrl}/reset-password#token=${encodeURIComponent(token)}`;
         await deps.email.send({
           to: user.email,
           subject: "Reset your password",

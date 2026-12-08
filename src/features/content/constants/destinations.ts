@@ -26,6 +26,9 @@ export type Destination = {
   costCalculator: boolean;
 };
 
+/** QA #35: the finder country each destination's "Find universities" button ticks (Europe spans several). */
+export const FINDER_COUNTRY: Record<DestinationSlug, string | null> = { uk: "GB", usa: "US", canada: "CA", australia: "AU", europe: null };
+
 /** Shown under the "Good to know" list on every destination page. */
 export const RULES_CHANGE_NOTE = "Visa rules and fees change. We check the latest rules with you before you apply.";
 

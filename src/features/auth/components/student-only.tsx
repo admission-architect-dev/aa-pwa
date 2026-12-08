@@ -11,10 +11,12 @@ const STUDENTS: ReadonlySet<Role> = new Set<Role>(["student"]);
  * menu (PARENT_PAGES in constants/navigation). Student-only sections wrap their pages in this,
  * so a parent who types the address gets the same 404 as any other role.
  */
-export function StudentOnly({ children }: { children: ReactNode }) {
+export function StudentOnly({ children, parentsTo }: { children: ReactNode; /** Send parents here instead of the 404 (QA #37). */ parentsTo?: string }) {
   return (
     <Suspense fallback={null}>
-      <SessionGate allow={STUDENTS}>{children}</SessionGate>
+      <SessionGate allow={STUDENTS} redirectTo={parentsTo ? { parent: parentsTo } : undefined}>
+        {children}
+      </SessionGate>
     </Suspense>
   );
 }
