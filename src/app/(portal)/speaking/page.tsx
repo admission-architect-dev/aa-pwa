@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { StartSpeakingButton } from "@/features/speaking-ai/components/speaking-controls";
 import { listOwnSpeaking } from "@/features/speaking-ai/server/speaking";
 import { requireUser } from "@/lib/auth/require";
+import { DISPLAY_TIME_ZONE } from "@/lib/time/format-date";
 
 export const metadata: Metadata = {
   title: "Speaking practice",
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 const STATUS: Record<string, string> = { recording: "Not finished", queued: "Being scored", transcribing: "Being scored", scoring: "Being scored", done: "Scored", failed: "Couldn't be scored", no_score: "Not enough speech" };
-const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" });
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: DISPLAY_TIME_ZONE });
 
 async function Speaking() {
   const user = await requireUser();

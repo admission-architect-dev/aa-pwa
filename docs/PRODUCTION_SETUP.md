@@ -29,7 +29,7 @@ M0 has **no automatic backups**. A nightly backup is still to be built (R108).
 
 Run **Actions → Deploy production → Run workflow** (branch `main`), or `gh workflow run deploy-production.yml --ref main`.
 
-The first run creates the Vercel project `aa-pwa`, then **stops at the build** because the settings in step 4 aren't there yet. That's expected.
+The project already exists. To rebuild from scratch, create an empty project `aa-pwa` in Vercel **without importing the repository**, and put its Project ID and the account's Team ID into `VERCEL_PROJECT_ID` and `VERCEL_ORG_ID` in the workflow. Don't use `vercel link`: it connects the GitHub repository, after which every merge deploys itself without the CI check (happened once, 2026-11-29). If **Settings → Git** in Vercel ever shows a connected repository, disconnect it. `vercel.json` also turns Git deploys off.
 
 ## 4. Settings to enter in Vercel
 
@@ -43,6 +43,7 @@ In Vercel → project `aa-pwa` → **Settings → Environment Variables**, add t
 | `APP_URL` | `https://theadmissionarchitect.com` (no slash at the end). Before the domain is moved (step 6), use the project's `https://aa-pwa.vercel.app` address |
 | `TRUST_PROXY_HOPS` | `1` |
 | `MONGODB_URI` | The `aa_production` link from step 1 |
+| `MONGODB_DB` | `aa_production`. Not secret. The app refuses to start on MongoDB's default `test` database (R109) |
 | `AUTH_SECRET` | A new random value (command below). Never the staging one |
 | `JOB_SECRET` | A different new random value. You'll also give it to the scheduler in step 7 |
 | `GROQ_API_KEY` | A new production key from console.groq.com |
@@ -101,6 +102,31 @@ The same as staging step 6, but named `aa-production-scheduler`, with `APP_URL` 
 
 1. **Make yourself Super Admin**, as in staging step 5.2, but in the `aa_production` database.
 2. **Google sign-in**: a separate OAuth client `aa-production` (Google Cloud → APIs & Services → Credentials → Create credentials → OAuth client ID → Web application). Origins: `https://theadmissionarchitect.com`, `https://aa-pwa.vercel.app`. Redirect URIs: the same two addresses followed by `/api/auth/callback/google`. The consent screen must be **In production**, not Testing, or only listed testers can sign in.
+
+## 8b. File storage (Cloudflare R2, QA #29)
+
+Without this, files are stored inside the database (512 MB in total on the free tier) and uploads are limited to 4 MB by Vercel. With it, new files go to R2 (free up to 10 GB) and documents up to their own limit (10 MB) upload straight from the browser. Files already in the database keep working.
+
+1. Cloudflare dashboard → **R2 Object Storage** → **Create bucket**: name `aa-pwa-files`, location **Asia-Pacific** (automatic is fine). Leave public access **off**.
+2. In the bucket → **Settings** → **CORS policy** → **Add CORS policy**, and paste:
+
+   ```json
+   [{ "AllowedOrigins": ["https://theadmissionarchitect.com"], "AllowedMethods": ["PUT"], "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600 }]
+   ```
+
+3. Same page → **Object lifecycle rules** → **Add rule**: prefix `incoming/`, delete objects after **1 day** (abandoned uploads).
+4. R2 overview → **Manage API tokens** → **Create API token**: permission **Object Read & Write**, **Apply to specific buckets only**: `aa-pwa-files`, TTL as you like. Copy the **Access Key ID** and **Secret Access Key** once.
+5. In Vercel → project → **Environment Variables** (Production):
+
+   | Name | Value | Type |
+   |---|---|---|
+   | `R2_ACCOUNT_ID` | the 32-character Account ID on the R2 overview page | Config |
+   | `R2_BUCKET` | `aa-pwa-files` | Config |
+   | `R2_ACCESS_KEY_ID` | from step 4 | Secret |
+   | `R2_SECRET_ACCESS_KEY` | from step 4 | Secret |
+
+   Set all four or none: the app refuses to start with only some.
+6. Deploy. The content security policy then allows uploads to your own R2 account only.
 
 ## 9. Check it works
 

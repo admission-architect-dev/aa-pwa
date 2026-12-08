@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { type FormEvent, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
@@ -10,17 +11,28 @@ import { toMinor } from "@/features/payments/money";
 import { GRADING_SYSTEMS } from "@/features/profiles/constants/profile.constants";
 
 import { COUNTRY_NAMES, LEVEL_LABELS, LEVELS, MONTHS } from "../constants/university.constants";
-import { SUBJECT_KEYS, SUBJECTS } from "../matching";
+import { NO_GRADE_REASON, SUBJECT_KEYS, SUBJECTS } from "../matching";
 import { addFavourite, explainUniversityResults, removeFavourite, searchUniversities } from "../server/actions";
 import type { SearchResult } from "../server/universities";
 import { CourseCard } from "./course-card";
 
 type Criteria = Parameters<typeof searchUniversities>[0];
+type Level = (typeof LEVELS)[number];
+
+const LEVEL_MESSAGE = "Choose a study level.";
+const CHIP =
+  "inline-flex min-h-11 cursor-pointer items-center rounded-full border border-line bg-surface px-4 text-sm font-bold text-brand hover:border-brand has-checked:border-brand has-checked:bg-brand has-checked:text-on-brand has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand";
+
+/** Whether grades could be compared for this result (otherwise its fit is "unknown", QA #39). */
+export function gradeCompared(result: Pick<SearchResult, "fit">): boolean {
+  return result.fit !== "unknown";
+}
 
 function readCriteria(form: FormData): { criteria: Criteria; errors: Record<string, string> } {
   const errors: Record<string, string> = {};
   const text = (name: string) => String(form.get(name) ?? "").trim();
   const level = text("level");
+  if (!level) errors.level = LEVEL_MESSAGE;
   const gradeScore = text("gradeScore");
   const budgetMin = text("budgetMin");
   const budgetMax = text("budgetMax");
@@ -50,7 +62,7 @@ function readCriteria(form: FormData): { criteria: Criteria; errors: Record<stri
 }
 
 /** UNI-01 search form and results; UNI-04 favourites; UNI-05 optional summary. */
-export function FinderSearch({ countries, savedIds }: { countries: string[]; savedIds: string[] }) {
+export function FinderSearch({ countries, savedIds, profileLevel = null, initialCountries = [] }: { countries: string[]; savedIds: string[]; profileLevel?: Level | null; /** QA #35: ticked from the link, e.g. ?country=GB. */ initialCountries?: string[] }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [alert, setAlert] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [results, setResults] = useState<SearchResult[] | null>(null);
@@ -108,7 +120,7 @@ export function FinderSearch({ countries, savedIds }: { countries: string[]; sav
 
   return (
     <div className="flex flex-col gap-8">
-      <form onSubmit={onSubmit} noValidate className="grid gap-4 rounded-card border border-line bg-surface p-4 sm:grid-cols-2">
+      <form onSubmit={onSubmit} noValidate className="grid gap-4 rounded-[22px] border border-line bg-surface p-5 sm:grid-cols-2 sm:p-6">
         {alert ? (
           <div className="sm:col-span-2">
             <FormAlert tone={alert.tone}>{alert.text}</FormAlert>
@@ -120,10 +132,10 @@ export function FinderSearch({ countries, savedIds }: { countries: string[]; sav
         </label>
         <fieldset className="sm:col-span-2">
           <legend className="mb-2 text-sm font-semibold">Countries</legend>
-          <div className="flex flex-wrap gap-x-4 gap-y-2">
+          <div className="flex flex-wrap gap-2">
             {countries.map((code) => (
-              <label key={code} className="flex min-h-11 items-center gap-2 text-sm">
-                <input type="checkbox" name="countries" value={code} />
+              <label key={code} className={CHIP}>
+                <input type="checkbox" name="countries" value={code} defaultChecked={initialCountries.includes(code)} className="sr-only" />
                 {COUNTRY_NAMES[code] ?? code}
               </label>
             ))}
@@ -132,8 +144,10 @@ export function FinderSearch({ countries, savedIds }: { countries: string[]; sav
         </fieldset>
         <label className={LABEL_CLASS}>
           Level
-          <select name="level" defaultValue="" className={inputClassName(Boolean(errors.level))}>
-            <option value="">From my profile</option>
+          <select name="level" defaultValue={profileLevel ?? ""} aria-describedby={profileLevel ? undefined : "level-hint"} className={inputClassName(Boolean(errors.level))}>
+            <option value="" disabled={Boolean(profileLevel)}>
+              Choose a level
+            </option>
             {LEVELS.map((level) => (
               <option key={level} value={level}>
                 {LEVEL_LABELS[level]}
@@ -141,6 +155,14 @@ export function FinderSearch({ countries, savedIds }: { countries: string[]; sav
             ))}
           </select>
           {errors.level ? <span className={ERROR_CLASS}>{errors.level}</span> : null}
+          {profileLevel ? null : (
+            <span id="level-hint" className="text-sm font-normal text-ink-muted">
+              or{" "}
+              <Link href="/profile" className="font-semibold text-link underline">
+                add it to your profile
+              </Link>
+            </span>
+          )}
         </label>
         <label className={LABEL_CLASS}>
           What do you want to study?
@@ -221,7 +243,7 @@ export function FinderSearch({ countries, savedIds }: { countries: string[]; sav
       {results ? (
         <section aria-labelledby="results-heading" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="results-heading" className="text-lg font-semibold">
+            <h2 id="results-heading" className="text-lg font-extrabold text-brand">
               {results.length === 0 ? "No courses matched" : `${results.length} course${results.length === 1 ? "" : "s"} found`}
             </h2>
             {results.length > 0 ? (
@@ -232,24 +254,36 @@ export function FinderSearch({ countries, savedIds }: { countries: string[]; sav
           </div>
           {filled.length > 0 ? <p className="text-sm text-ink-muted">Filled from your profile: {filled.join(", ")}.</p> : null}
           {summary ? (
-            <div aria-live="polite" className="rounded-card border border-line bg-brand-soft p-4 text-sm">
+            <div aria-live="polite" className="rounded-[18px] border border-line bg-brand-soft p-4 text-sm">
               <p className="mb-1 font-semibold">Summary (AI, based only on these results)</p>
               <p className="whitespace-pre-line">{summary}</p>
             </div>
           ) : null}
           {results.length === 0 ? <p className="text-ink-muted">Try a bigger budget, more countries or a broader subject.</p> : null}
+          {results.length > 0 && !results.some(gradeCompared) ? (
+            <p className="rounded-[18px] border border-line bg-canvas p-4 text-sm">
+              Add your grades to your profile to see Reach, Target or Safe.{" "}
+              <Link href="/profile" className="font-semibold text-link underline">
+                Go to my profile
+              </Link>
+            </p>
+          ) : null}
           <ul className="flex flex-col gap-3">
             {results.map((result) => (
               <li key={result.courseId}>
-                <CourseCard course={result} fit={result.fit} reasons={result.reasons}>
-                  <Button type="button" variant="ghost" onClick={() => toggle(result.courseId)} disabled={pending} aria-pressed={saved.has(result.courseId)}>
+                <CourseCard
+                  course={result}
+                  fit={result.fit}
+                  reasons={result.reasons.filter((reason) => reason !== NO_GRADE_REASON)}
+                >
+                  <Button type="button" variant={saved.has(result.courseId) ? "secondary" : "primary"} onClick={() => toggle(result.courseId)} disabled={pending} aria-pressed={saved.has(result.courseId)}>
                     {saved.has(result.courseId) ? "Saved ✓" : "Save"}
                   </Button>
                 </CourseCard>
               </li>
             ))}
           </ul>
-          <p className="text-xs text-ink-muted">Fees come from each university&apos;s own website on the date shown. Always check the current fee before you apply.</p>
+          <p className="text-xs text-ink-muted">Fees change. Always check the current fee with the university before you apply.</p>
         </section>
       ) : null}
     </div>

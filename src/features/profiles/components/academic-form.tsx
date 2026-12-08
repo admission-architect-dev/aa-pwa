@@ -4,9 +4,11 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { DateField } from "@/components/forms/date-field";
 import { ERROR_CLASS, inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
 import { Button } from "@/components/ui/button";
 import { fieldErrors, formValues } from "@/features/auth/components/field-errors";
+import type { CountryOption } from "@/lib/countries";
 
 import {
   BUDGET_CURRENCIES,
@@ -17,9 +19,12 @@ import {
   INTAKE_TERMS,
   SCORE_SOURCE_LABELS,
   type ScoreSource,
+  MAX_MAJORS,
+  MAX_TARGET_COUNTRIES,
   TARGET_LEVELS,
 } from "../constants/profile.constants";
 import { addTestScore, deleteTestScore, updateAcademicProfile } from "../server/actions";
+import { CountryChips, TextChips } from "@/components/forms/pickers";
 
 type Academic = {
   currentLevel: string | null;
@@ -39,7 +44,7 @@ const list = (value: string | undefined) =>
     .filter(Boolean);
 
 /** PROF-02 academic profile. Empty fields are saved as "not given". */
-export function AcademicForm({ initial, thisYear }: { initial: Academic; thisYear: number }) {
+export function AcademicForm({ initial, thisYear, countries }: { initial: Academic; thisYear: number; countries: readonly CountryOption[] }) {
   const router = useRouter();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
@@ -115,18 +120,30 @@ export function AcademicForm({ initial, thisYear }: { initial: Academic; thisYea
           ))}
         </select>
       </label>
-      <label className={LABEL_CLASS}>
-        Countries you&apos;re considering
-        <input name="targetCountries" defaultValue={initial.targetCountries.join(", ")} placeholder="GB, CA, AU" className={inputClassName(Boolean(errors.targetCountries))} />
-        <span className="font-normal text-ink-muted">2-letter codes, separated by commas (up to 10).</span>
-        {error("targetCountries") ?? error("targetCountries.0")}
-      </label>
-      <label className={`${LABEL_CLASS} sm:col-span-2`}>
-        Subjects you want to study
-        <input name="majors" defaultValue={initial.majors.join(", ")} placeholder="Computer Science, Data Science" className={inputClassName(Boolean(errors.majors))} />
-        <span className="font-normal text-ink-muted">Up to 3, separated by commas.</span>
-        {error("majors")}
-      </label>
+      <div className="sm:col-span-2">
+        <CountryChips
+          name="targetCountries"
+          label="Countries you're considering"
+          hint={`Pick up to ${MAX_TARGET_COUNTRIES}.`}
+          max={MAX_TARGET_COUNTRIES}
+          noun="country"
+          defaultCodes={initial.targetCountries}
+          options={countries}
+          error={errors.targetCountries ?? errors["targetCountries.0"]}
+        />
+      </div>
+      <div className="sm:col-span-2">
+        <TextChips
+          name="majors"
+          label="Subjects you want to study"
+          hint={`Add one at a time, up to ${MAX_MAJORS}.`}
+          max={MAX_MAJORS}
+          noun="subject"
+          defaultValues={initial.majors}
+          placeholder="e.g. Computer Science"
+          error={errors.majors ?? errors["majors.0"]}
+        />
+      </div>
       <label className={LABEL_CLASS}>
         Intake
         <select name="intakeTerm" defaultValue={initial.intake?.term ?? ""} className={inputClassName()}>
@@ -259,10 +276,7 @@ export function TestScores({ scores }: { scores: Score[] }) {
           Score
           <input name="score" inputMode="decimal" required className={inputClassName()} />
         </label>
-        <label className={LABEL_CLASS}>
-          Date taken
-          <input name="takenOn" type="date" className={inputClassName()} />
-        </label>
+        <DateField name="takenOn" label="Date taken" years={{ from: new Date().getFullYear() - 10, to: new Date().getFullYear() }} className="sm:col-span-4" />
         <div className="sm:col-span-4">
           <Button type="submit" disabled={pending}>{pending ? "Adding…" : "Add score"}</Button>
           <p className="mt-2 text-sm text-ink-muted">Scores you add are marked self-reported until our team checks your official report.</p>

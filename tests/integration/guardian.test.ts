@@ -11,6 +11,7 @@ import {
 import { GUARDIAN_POLICY_VERSION } from "@/config/legal";
 import { type GuardDefinition, runGuarded } from "@/lib/access/guard";
 import { prepareDatabase } from "@/lib/access/prepare-database";
+import { AuditEntryModel } from "@/lib/audit/audit-entry.model";
 import { assertGuardianConsent } from "@/lib/auth/guardian-consent";
 import { UserModel } from "@/lib/auth/user.model";
 import type { EmailMessage } from "@/lib/email/send-email";
@@ -96,6 +97,13 @@ const paidThing = {
   },
 } satisfies GuardDefinition<z.ZodObject, { checkedOut: boolean }>;
 
+const whoAmI = {
+  name: "test.who_am_i",
+  access: { kind: "authenticated" },
+  input: z.object({}),
+  handler: async (_input, ctx) => ({ status: ctx.user?.status ?? null }),
+} satisfies GuardDefinition<z.ZodObject, { status: string | null }>;
+
 describe("AUTH-08 guardian consent for under-18 students", () => {
   let db: Awaited<ReturnType<typeof startTestDb>>;
 
@@ -148,6 +156,62 @@ describe("AUTH-08 guardian consent for under-18 students", () => {
       } finally {
         now = before;
       }
+    });
+  });
+
+  describe("#41 turning 18 while waiting", () => {
+    async function statusAt(cookie: string, at: string) {
+      const before = now;
+      try {
+        now = new Date(at);
+        const { outcome } = await call(whoAmI, {}, cookie);
+        return outcome;
+      } finally {
+        now = before;
+      }
+    }
+    const adultAudits = async () => {
+      const user = await UserModel.findOne({ email: minor.email }).select({ _id: 1 }).lean();
+      return AuditEntryModel.find({ action: "guardian.consent_not_needed", targetId: String(user?._id) }).lean();
+    };
+
+    it("activates on the next page load after the 18th birthday, and records it once", async () => {
+      const cookie = await minorSignedIn();
+      expect(await statusAt(cookie, "2028-03-04T09:00:00Z")).toEqual({ ok: true, data: { status: "active" } });
+      expect(await UserModel.findOne({ email: minor.email }).lean()).toMatchObject({ status: "active" });
+      expect(await statusAt(cookie, "2028-03-04T10:00:00Z")).toEqual({ ok: true, data: { status: "active" } });
+      const audits = await adultAudits();
+      expect(audits).toHaveLength(1);
+      expect(audits[0]).toMatchObject({ actor: { type: "system" }, targetType: "user", after: { status: "active" } });
+    });
+
+    it("activates on the birthday itself", async () => {
+      const cookie = await minorSignedIn();
+      expect(await statusAt(cookie, "2028-03-03T00:30:00Z")).toEqual({ ok: true, data: { status: "active" } });
+    });
+
+    it("activates from midnight Pakistan time on the birthday (19:30 UTC the day before)", async () => {
+      const cookie = await minorSignedIn();
+      expect(await statusAt(cookie, "2028-03-02T19:30:00Z")).toEqual({ ok: true, data: { status: "active" } });
+    });
+
+    it("keeps a student who is still 17 waiting, with nothing recorded", async () => {
+      const cookie = await minorSignedIn();
+      expect(await statusAt(cookie, "2028-03-02T18:30:00Z")).toEqual({ ok: true, data: { status: "pending_guardian_consent" } });
+      expect(await UserModel.findOne({ email: minor.email }).lean()).toMatchObject({ status: "pending_guardian_consent" });
+      expect(await adultAudits()).toHaveLength(0);
+    });
+
+    it("records only one switch when two requests arrive at once", async () => {
+      const cookie = await minorSignedIn();
+      const before = now;
+      try {
+        now = new Date("2028-03-04T09:00:00Z");
+        await Promise.all([call(whoAmI, {}, cookie), call(whoAmI, {}, cookie)]);
+      } finally {
+        now = before;
+      }
+      expect(await adultAudits()).toHaveLength(1);
     });
   });
 

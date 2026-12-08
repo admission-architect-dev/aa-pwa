@@ -1,0 +1,71 @@
+# Nightly encrypted backup of the production database (risk R108: Atlas M0
+# has no backups of its own). Runs at 21:00 UTC (02:00 in Pakistan) and can be
+# run by hand: GitHub → Actions → Back up database → Run workflow.
+#
+# Each backup is kept as a workflow artifact for 30 days, encrypted with a
+# passphrase only the owner holds (scripts/db-backup.mts). Restoring is in
+# docs/BACKUPS.md.
+#
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   BACKUP_MONGODB_URI  link for a READ-ONLY Atlas user on aa_production
+#   BACKUP_PASSPHRASE   at least 24 characters, also kept in the owner's
+#                       password manager: without it no backup can be opened
+#
+# GitHub turns off scheduled workflows after 60 days without repository
+# activity, and emails the person who set up the schedule when a run fails.
+name: Back up database
+
+on:
+  schedule:
+    - cron: "0 21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-db
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BACKUP_MONGODB_URI: ${{ secrets.BACKUP_MONGODB_URI }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      # Not secret. Used when the link names no database; the script refuses "test".
+      BACKUP_MONGODB_DB: aa_production
+    steps:
+      - name: Check the backup secrets are set
+        run: |
+          if [ -z "$BACKUP_MONGODB_URI" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Add BACKUP_MONGODB_URI and BACKUP_PASSPHRASE as repository secrets (docs/BACKUPS.md)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Back up
+        run: node scripts/db-backup.mts backup --out backup-out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aa-production-${{ github.run_id }}
+          path: backup-out/*.aabk
+          if-no-files-found: error
+          retention-days: 30
+          # Already gzipped and encrypted.
+          compression-level: 0

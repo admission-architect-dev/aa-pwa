@@ -1,40 +1,52 @@
+import Image from "next/image";
 import Link from "next/link";
 
 import { buttonClassName } from "@/components/ui/button";
+import { TAGLINE } from "@/config/contact";
 import { getJoinLink } from "@/features/auth/server/join-link";
 
-const SECONDARY_LINK =
-  "inline-flex min-h-12 items-center rounded-lg px-6 font-semibold text-surface underline-offset-4 hover:underline";
+import { joinLabel } from "./home-hero";
 
 export function HomeCallToAction() {
   // While sign-up is closed the waitlist sits just above, so this offers a conversation instead.
-  const { signUpOpen } = getJoinLink();
+  const join = getJoinLink();
+  const { signUpOpen } = join;
   return (
-    <section aria-labelledby="home-cta-title" className="mx-auto max-w-content px-4 sm:px-6">
-      <div className="flex flex-col items-start gap-6 rounded-card bg-ink px-6 py-10 text-surface sm:px-10 md:flex-row md:items-center md:justify-between">
-        <div className="max-w-xl">
-          <h2 id="home-cta-title" className="text-2xl font-bold tracking-tight sm:text-3xl">
-            {signUpOpen ? "Ready to start your plan?" : "Have a question first?"}
+    <section aria-labelledby="home-cta-title" className="mx-auto max-w-content px-4 pb-6 sm:px-6">
+      <div className="grid overflow-hidden rounded-[32px] bg-brand md:grid-cols-2">
+        <div className="flex flex-col justify-center gap-5 px-6 py-12 sm:px-12 sm:py-16">
+          <h2 id="home-cta-title" className="text-[clamp(30px,4vw,46px)] leading-[1.1] font-extrabold tracking-[-0.02em] text-white">
+            {TAGLINE}
           </h2>
-          <p className="mt-2 text-line">
+          <p className="max-w-[460px] text-[1.0625rem] leading-relaxed text-on-brand-muted">
             {signUpOpen
-              ? "Create an account to save your progress and keep your plan in one place."
-              : "Talk to our team, or ask the AI assistant about studying abroad."}
+              ? "Create your free account and get your first next steps in minutes."
+              : "Talk to our team, or ask Archie, our AI guide, about studying abroad."}
           </p>
+          <div className="flex flex-wrap gap-3">
+            {signUpOpen ? (
+              <>
+                <Link href={join.href} className={buttonClassName({ variant: "gold", size: "lg" })}>
+                  {joinLabel(join)}
+                </Link>
+                <Link href="/contact" className={buttonClassName({ variant: "outline-inverse", size: "lg" })}>
+                  Book a free call
+                </Link>
+              </>
+            ) : (
+              <>
+                <Link href="/contact" className={buttonClassName({ variant: "gold", size: "lg" })}>
+                  Talk to us
+                </Link>
+                <Link href="/assistant" className={buttonClassName({ variant: "outline-inverse", size: "lg" })}>
+                  Ask Archie
+                </Link>
+              </>
+            )}
+          </div>
         </div>
-        <div className="flex flex-wrap gap-3">
-          {signUpOpen ? (
-            <Link href="/register" className={buttonClassName({ size: "lg" })}>
-              Create an account
-            </Link>
-          ) : (
-            <Link href="/contact" className={buttonClassName({ size: "lg" })}>
-              Talk to us
-            </Link>
-          )}
-          <Link href={signUpOpen ? "/contact" : "/assistant"} className={SECONDARY_LINK}>
-            {signUpOpen ? "Talk to us" : "Ask the AI assistant"}
-          </Link>
+        <div className="relative min-h-[280px] sm:min-h-[360px]">
+          <Image src="/images/aa-grad.jpg" alt="Graduates celebrating" fill sizes="(min-width: 768px) 600px, 100vw" className="object-cover" />
         </div>
       </div>
     </section>

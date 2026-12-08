@@ -83,7 +83,7 @@ export async function runGuardJob(deps: Deps): Promise<{ budgetAlerts: number; s
   }
 
   // GUARD-11 housekeeping: empty in-flight records, expired job locks, counters older than two years.
-  await InFlightModel.deleteMany({ entries: { $size: 0 } });
+  await InFlightModel.deleteMany({ entries: op({ $size: 0 }) });
   await JobLockModel.deleteMany({ expiresAt: op({ $lt: new Date(now.getTime() - HOUR_MS) }) });
   const twoYearsAgo = new Date(now);
   twoYearsAgo.setUTCFullYear(twoYearsAgo.getUTCFullYear() - 2);

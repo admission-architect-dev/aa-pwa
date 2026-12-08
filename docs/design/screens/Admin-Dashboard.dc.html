@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1D5687}a:hover{color:#0F3152}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 1000px; background: #F4F7FA; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; color: #0F2238; display: flex; flex-wrap: wrap; align-items: stretch">
+  <aside style="flex: 1 1 248px; max-width: 100%; background: #0B2540; padding: 24px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px; font-size: 14px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 8px"><span style="width: 40px; height: 40px; border-radius: 10px; background: #FFFFFF; display: inline-flex; align-items: center; justify-content: center"><img src="../assets/logo-emblem.png" alt="" style="width: 32px; height: 27px; object-fit: contain"></span><div><p style="margin: 0; font-weight: 800; font-size: 13px; color: #FFFFFF; letter-spacing: 0.03em">ADMISSION ARCHITECT</p><p style="margin: 2px 0 0; font-size: 12px; color: #CFA96E; font-weight: 700">Admin</p></div></div>
+    <nav aria-label="Admin" style="display: flex; flex-direction: column; gap: 2px; font-weight: 600">
+      <a href="Admin-Dashboard.dc.html" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; background: rgba(255,255,255,0.12); color: #FFFFFF">Dashboard</a>
+      <p style="margin: 12px 12px 4px; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; color: #8FA3B8">PEOPLE</p>
+      <a href="Admin-Users.dc.html" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">Users</a><a href="#" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">Leads</a><a href="#" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">Support questions</a>
+      <p style="margin: 12px 12px 4px; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; color: #8FA3B8">SERVICES</p>
+      <a href="#" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">Bookings</a><a href="#" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">Service requests</a><a href="#" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">Internships</a><a href="#" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">Client forms</a>
+      <p style="margin: 12px 12px 4px; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; color: #8FA3B8">CONTENT</p>
+      <a href="#" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">Universities &amp; fees</a><a href="#" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">Question bank</a><a href="#" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">Guides &amp; articles</a><a href="#" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">Knowledge base</a>
+      <p style="margin: 12px 12px 4px; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; color: #8FA3B8">MONEY &amp; SYSTEM</p>
+      <a href="#" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">Payments</a><a href="#" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">Reports</a><a href="#" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">Spending</a><a href="#" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">Audit log</a><a href="#" style="text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #C9D6E3">Settings</a>
+    </nav>
+  </aside>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 32px 40px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 22px">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap">
+      <div><h1 style="margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; color: #0F3152">Admin dashboard</h1><p style="margin: 6px 0 0; font-size: 15px; color: #4A5D70">What needs the team today. Times in Pakistan time (PKT).</p></div>
+      <label for="q" style="position: absolute; left: -9999px">Search</label><input id="q" placeholder="Search people, orders, applications" style="font: inherit; font-size: 14px; padding: 12px 14px; border: 1px solid #C9D4DF; border-radius: 12px; min-width: 280px; background: #FFFFFF">
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 14px">
+      <a href="#" style="text-decoration: none; background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 18px; padding: 18px; color: #0F2238"><p style="margin: 0; font-size: 13px; font-weight: 700; color: #4A5D70">New enquiries</p><p style="margin: 6px 0 0; font-size: 28px; font-weight: 800; color: #0F3152">[n]</p></a>
+      <a href="#" style="text-decoration: none; background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 18px; padding: 18px; color: #0F2238"><p style="margin: 0; font-size: 13px; font-weight: 700; color: #4A5D70">Sessions today</p><p style="margin: 6px 0 0; font-size: 28px; font-weight: 800; color: #0F3152">[n]</p></a>
+      <a href="#" style="text-decoration: none; background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 18px; padding: 18px; color: #0F2238"><p style="margin: 0; font-size: 13px; font-weight: 700; color: #4A5D70">Payments today</p><p style="margin: 6px 0 0; font-size: 28px; font-weight: 800; color: #0F3152">[n]</p></a>
+      <a href="#" style="text-decoration: none; background: #FBF0DC; border: 1px solid #EEDFC4; border-radius: 18px; padding: 18px; color: #0F2238"><p style="margin: 0; font-size: 13px; font-weight: 700; color: #8A5A00">Documents to review</p><p style="margin: 6px 0 0; font-size: 28px; font-weight: 800; color: #0F3152">[n]</p></a>
+      <a href="#" style="text-decoration: none; background: #FDECEA; border: 1px solid #F6D3CF; border-radius: 18px; padding: 18px; color: #0F2238"><p style="margin: 0; font-size: 13px; font-weight: 700; color: #A8231A">Support overdue</p><p style="margin: 6px 0 0; font-size: 28px; font-weight: 800; color: #0F3152">[n]</p></a>
+      <a href="#" style="text-decoration: none; background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 18px; padding: 18px; color: #0F2238"><p style="margin: 0; font-size: 13px; font-weight: 700; color: #4A5D70">Partners to verify</p><p style="margin: 6px 0 0; font-size: 28px; font-weight: 800; color: #0F3152">[n]</p></a>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 20px; align-items: start">
+      <section style="background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 4px">
+        <h2 style="margin: 0 0 10px; font-size: 18px; font-weight: 800; color: #0F3152">Needs attention</h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid #EEF2F6"><div><p style="margin: 0; font-weight: 700; font-size: 14px">Support question · Visa</p><p style="margin: 2px 0 0; font-size: 13px; color: #4A5D70">[Student] · reply due in 2 h</p></div><a href="#" style="font-weight: 700; font-size: 14px">Reply</a></div>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid #EEF2F6"><div><p style="margin: 0; font-weight: 700; font-size: 14px">Programme in review</p><p style="margin: 2px 0 0; font-size: 13px; color: #4A5D70">[Partner] · [Programme title]</p></div><a href="#" style="font-weight: 700; font-size: 14px">Review</a></div>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid #EEF2F6"><div><p style="margin: 0; font-weight: 700; font-size: 14px">Refund request</p><p style="margin: 2px 0 0; font-size: 13px; color: #4A5D70">[Student] · AI premium · within refund window</p></div><a href="#" style="font-weight: 700; font-size: 14px">Open</a></div>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0"><div><p style="margin: 0; font-weight: 700; font-size: 14px">Fees to re-check</p><p style="margin: 2px 0 0; font-size: 13px; color: #4A5D70">[n] courses not checked in 12 months</p></div><a href="#" style="font-weight: 700; font-size: 14px">Open list</a></div>
+      </section>
+      <section style="background: #FFFFFF; border: 1px solid #E3EAF1; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 4px">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px"><h2 style="margin: 0; font-size: 18px; font-weight: 800; color: #0F3152">Recent activity</h2><a href="#" style="font-size: 14px; font-weight: 700">Audit log</a></div>
+        <div style="display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF2F6; font-size: 14px"><span style="color: #4A5D70; min-width: 64px">17:20</span><span><b>[Admin]</b> published a guide · UK Student visa</span></div>
+        <div style="display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF2F6; font-size: 14px"><span style="color: #4A5D70; min-width: 64px">16:05</span><span><b>[Mentor]</b> approved a document · IELTS Report</span></div>
+        <div style="display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF2F6; font-size: 14px"><span style="color: #4A5D70; min-width: 64px">13:05</span><span><b>[Student]</b> paid an order · Visa review</span></div>
+        <div style="display: flex; gap: 12px; padding: 10px 0; font-size: 14px"><span style="color: #4A5D70; min-width: 64px">11:40</span><span><b>[Super Admin]</b> approved a partner</span></div>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

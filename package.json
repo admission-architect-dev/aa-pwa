@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "make-admin": "node --env-file=.env.local scripts/make-admin.mts",
+    "dev-minor-waiting": "node --env-file=.env.local scripts/dev-minor-waiting.mts",
     "load-ielts-sample": "node --env-file=.env.local scripts/load-ielts-sample.mts"
   },
   "dependencies": {

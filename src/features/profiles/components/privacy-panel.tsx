@@ -8,6 +8,7 @@ import { inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
 import { Button } from "@/components/ui/button";
 
 import { requestAccountDeletion, requestDataExport } from "../server/actions";
+import { DISPLAY_TIME_ZONE } from "@/lib/time/format-date";
 
 /** PROF-05: ask for a copy of your data. The link arrives by email. */
 export function DataExportButton({ status, nextAllowedAt }: { status: string; nextAllowedAt: string | null }) {
@@ -40,7 +41,7 @@ export function DataExportButton({ status, nextAllowedAt }: { status: string; ne
         </Button>
       </div>
       {waiting ? (
-        <p className="text-sm text-ink-muted">You can ask for another export after {new Date(nextAllowedAt).toLocaleString("en-GB")}.</p>
+        <p className="text-sm text-ink-muted">You can ask for another export after {new Date(nextAllowedAt).toLocaleString("en-GB", { timeZone: DISPLAY_TIME_ZONE })}.</p>
       ) : null}
     </div>
   );

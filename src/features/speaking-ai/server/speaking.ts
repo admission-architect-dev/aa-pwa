@@ -16,11 +16,13 @@ import { speechFor } from "@/lib/ai/speech";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import type { SessionUser } from "@/lib/auth/session";
 import { op } from "@/lib/db/connect";
+import { assertGuardianConsent } from "@/lib/auth/guardian-consent";
 import { AppError } from "@/lib/errors/app-error";
 import { detectAudioType } from "@/lib/files/audio";
 import type { ServerDeps } from "@/lib/server-deps";
 import { deleteFile, putFile, readFile } from "@/lib/storage/file-store";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@/lib/time/clock";
+import { formatPakistanTime } from "@/lib/time/format-date";
 
 import { scorable, speechFeatures } from "../speech-features";
 import { type SpeakingAttemptRecord, SpeakingAttemptModel, type SpeakingItem, type SpeakingPromptRecord, SpeakingPromptModel, SpeakingQuotaModel, type SpeakingResult } from "./speaking.model";
@@ -109,6 +111,8 @@ export const startSpeakingDefinition = {
   handler: async (input, ctx) => {
     const user = ctx.user;
     if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+    // AUTH-08, QA #5: voice recordings are uploads, so they wait for parent approval too.
+    await assertGuardianConsent(user, ctx.deps);
     const now = ctx.deps.clock.now();
     const premium = await hasEntitlement(user.id, "speaking_premium", now);
     if (input.mode === "full" && !premium) throw new AppError("ENTITLEMENT_REQUIRED", "Full Speaking tests are part of Speaking premium.");
@@ -124,7 +128,7 @@ export const startSpeakingDefinition = {
       if (error instanceof mongoose.mongo.MongoServerError && error.code === 11000) return null;
       throw error;
     });
-    if (!used || limit === 0) throw new AppError("RATE_LIMITED", `You've reached today's Speaking limit. It resets at ${reset.toISOString().slice(11, 16)} UTC.`);
+    if (!used || limit === 0) throw new AppError("RATE_LIMITED", `You've reached today's Speaking limit. It resets at ${formatPakistanTime(reset)}.`);
 
     const items: SpeakingItem[] = [];
     const add = (part: 1 | 2 | 3, prompt: string, points: string[], index: number) =>
@@ -159,6 +163,7 @@ export const uploadAnswerDefinition = {
   handler: async (input, ctx) => {
     const user = ctx.user;
     if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+    await assertGuardianConsent(user, ctx.deps);
     if (input.body.length > MAX_ANSWER_BYTES) throw new AppError("FILE_TOO_LARGE", "Recordings can be up to 5 MB.");
     const type = detectAudioType(input.body);
     if (!type || !ALLOWED_MIME.has(type.mime)) throw new AppError("VALIDATION_FAILED", "That isn't a supported recording.");

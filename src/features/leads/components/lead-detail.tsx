@@ -9,7 +9,7 @@ import { getServerDeps } from "@/lib/server-deps";
 import type { LeadActivityType } from "../constants/lead.constants";
 import { getLeadFor, type LeadActivityView, type LeadDetail } from "../server/lead-staff";
 import { requireLeadStaff } from "./lead-inbox";
-import { formatLeadDate, LeadStatusBadge } from "./lead-labels";
+import { formatLeadDate, LeadStatusBadge, leadLevelLabel, leadSourceLabel } from "./lead-labels";
 import { LeadStatusForm } from "./lead-status-form";
 
 const ACTIVITY_LABELS: Record<LeadActivityType, string> = {
@@ -34,7 +34,7 @@ function ActivityItem({ activity }: { activity: LeadActivityView }) {
   const to = text(data.to);
   const reason = text(data.lostReason);
   // A repeat isn't verified, so what it claimed is shown here rather than replacing the record.
-  const claimed = activity.type === "resubmitted" ? [text(data.name), text(data.phone), text(data.destination), text(data.level)].filter(Boolean).join(" · ") : null;
+  const claimed = activity.type === "resubmitted" ? [text(data.name), text(data.phone), text(data.destination), leadLevelLabel(text(data.level))].filter(Boolean).join(" · ") : null;
   return (
     <li className="px-4 py-3">
       <p className="text-sm font-semibold">
@@ -75,7 +75,7 @@ export async function LeadDetailView({ basePath, params }: { basePath: string; p
 
   return (
     <>
-      <Link href={basePath} className="mb-4 inline-block text-sm font-semibold">
+      <Link href={basePath} className="mb-2 inline-flex min-h-11 items-center text-sm font-bold text-link underline-offset-2 hover:underline">
         Back to leads
       </Link>
       <PageHeader title={lead.name} description={lead.email} actions={<LeadStatusBadge status={lead.status} />} />
@@ -84,8 +84,8 @@ export async function LeadDetailView({ basePath, params }: { basePath: string; p
           <dl className="grid gap-4 rounded-card border border-line bg-surface p-4 sm:grid-cols-2">
             <Fact label="Phone" value={lead.phone} />
             <Fact label="Destination" value={lead.destination} />
-            <Fact label="Level" value={lead.level} />
-            <Fact label="Source" value={lead.source} />
+            <Fact label="Level" value={leadLevelLabel(lead.level)} />
+            <Fact label="Source" value={leadSourceLabel(lead.source)} />
             <Fact label="Reply due" value={formatLeadDate(lead.slaDueAt)} />
             <Fact label="Marketing emails" value={lead.marketingConsent ? "Yes" : "No"} />
             <Fact label="Campaign" value={utm || null} />
@@ -96,11 +96,15 @@ export async function LeadDetailView({ basePath, params }: { basePath: string; p
             <h2 id="lead-history" className="mb-2 text-lg font-semibold">
               History
             </h2>
-            <ol className="divide-y divide-line rounded-card border border-line bg-surface">
-              {activities.map((activity) => (
-                <ActivityItem key={activity.id} activity={activity} />
-              ))}
-            </ol>
+            {activities.length === 0 ? (
+              <p className="rounded-card border border-line bg-surface px-4 py-3 text-ink-muted">No history yet.</p>
+            ) : (
+              <ol className="divide-y divide-line rounded-card border border-line bg-surface">
+                {activities.map((activity) => (
+                  <ActivityItem key={activity.id} activity={activity} />
+                ))}
+              </ol>
+            )}
           </section>
         </div>
         <aside className="h-fit rounded-card border border-line bg-surface p-4">

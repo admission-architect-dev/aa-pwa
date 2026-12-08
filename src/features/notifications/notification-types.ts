@@ -217,7 +217,7 @@ export const NOTIFICATION_TYPES = {
     fields: ["ticketId", "hours"],
     render: (d) => ({
       title: "We've got your question",
-      body: `A counsellor will reply within ${d.hours} hours. You can follow it in the assistant.`,
+      body: `A counsellor will reply within ${d.hours} hours. You can follow it under Ask Archie.`,
       href: `/ai-assistant/tickets/${d.ticketId}`,
     }),
   }),
@@ -270,4 +270,11 @@ export function renderEmail(content: NotificationContent, appUrl: string, name: 
   if (content.href) lines.push("", `${appUrl}${content.href}`);
   lines.push("", "You can change which emails you get in Notifications on your account.");
   return { subject: content.title, text: lines.join("\n") };
+}
+
+/** Notification page copy. Parents follow their child's progress, so theirs says so (the list itself is the same). */
+export function notificationCopy(role: string): { description: string; empty: string } {
+  return role === "parent"
+    ? { description: "Updates about your child's applications, sessions and payments.", empty: "Updates about your child's sessions, payments and applications will appear here." }
+    : { description: "Updates on your applications, bookings and requests.", empty: "Updates about your bookings, payments and applications will appear here." };
 }

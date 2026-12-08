@@ -11,13 +11,13 @@ import { convertLeadForVerifiedUser } from "@/features/leads/server/lead-convers
 import { recordAudit } from "@/lib/audit/record-audit";
 import type { RequestMeta } from "@/lib/http/request-meta";
 import type { ServerDeps } from "@/lib/server-deps";
-import { clearHold } from "@/lib/rate-limit/rate-limit";
 import { DAY_MS, MINUTE_MS } from "@/lib/time/clock";
 
 import { MFA_REQUIRED_ROLES } from "@/lib/permissions/roles";
 
 import "./auth-indexes";
 import { googleProviderOptions } from "./google";
+import { endLoginLock } from "./login-lock";
 import { hashPassword, verifyPassword } from "./password";
 import { revokeSessions } from "./revoked-sessions";
 import { PROFILE_INCOMPLETE_STATUSES, SIGNED_IN_STATUSES, statusAfterEmailConfirmed, UserModel } from "./user.model";
@@ -62,6 +62,15 @@ function isOAuthCallback(context: { path?: string } | null | undefined): boolean
   return typeof context?.path === "string" && context.path.startsWith("/callback/");
 }
 
+/**
+ * R31: a sign-in provider's tokens are blanked before an account record is written (password
+ * records have none). Set to null, not left out: Better Auth merges a hook's data into the record.
+ */
+export function withoutProviderTokens<T extends Record<string, unknown>>(account: T): T {
+  if (account.providerId === "credential") return account;
+  return { ...account, accessToken: null, refreshToken: null, idToken: null };
+}
+
 function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
   const { env, clock } = deps;
   const isLocal = env.appEnv === "development" || env.appEnv === "test";
@@ -72,7 +81,9 @@ function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
     basePath: "/api/auth",
     secret: appSecretFor(env),
     // Transactions need the client (Atlas and the test database are replica sets).
-    database: mongodbAdapter(client.db(), { client }),
+    // Same database as mongoose: client.db() alone falls back to the link's name, or
+    // MongoDB's "test" when the link names none and MONGODB_DB is set (R109, 2026-12-02).
+    database: mongodbAdapter(client.db(mongoose.connection.db?.databaseName), { client }),
     telemetry: { enabled: false },
     // Only the library's own message: its extra arguments can carry database errors
     // that include emails (e.g. duplicate-key details), which must not reach the logs.
@@ -98,7 +109,9 @@ function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
       revokeSessionsOnPasswordReset: false,
       password: { hash: hashPassword, verify: verifyPassword },
       sendResetPassword: async ({ user, token }) => {
-        const url = `${env.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
+        // The token rides in the #fragment, which browsers never send to the server, so it can't
+        // land in host or proxy request logs (decision #7, 6 Dec). The page reads it in the browser.
+        const url = `${env.appUrl}/reset-password#token=${encodeURIComponent(token)}`;
         await deps.email.send({
           to: user.email,
           subject: "Reset your password",
@@ -116,8 +129,9 @@ function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
       onPasswordReset: async ({ user }) => {
         const now = clock.now();
         await revokeSessions(user.id, "password_reset", clock);
-        // The lockout email tells people to reset; after a reset the lock has done its job.
-        await clearHold("auth.login-lock", user.email.toLowerCase());
+        // The lockout email tells people to reset; after a reset the lock has done its job,
+        // and the failed-attempt count starts again (QA #1).
+        await endLoginLock(user.email, clock);
         // A reset proves the person controls the email, so it also confirms it.
         const record = await UserModel.findById(user.id).lean();
         if (record?.status === "pending_verification") {
@@ -180,7 +194,10 @@ function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
         },
       },
       account: {
+        // R31: we only use Google to know who someone is, during the callback itself. The
+        // access, refresh and ID tokens are never read later, so they're never stored.
         create: {
+          before: async (account) => ({ data: withoutProviderTokens(account) }),
           after: async (account, context) => {
             // Google is added to an account with a password only by the explicit link in
             // Settings → Security; a Google sign-up has no password and is audited as user.registered.
@@ -190,6 +207,9 @@ function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
             if (!user || hasPassword === 0) return;
             await recordAudit({ actor: { type: "user", id: account.userId, role: user.role }, action: "auth.google_linked", targetType: "user", targetId: account.userId });
           },
+        },
+        update: {
+          before: async (account) => ({ data: withoutProviderTokens(account) }),
         },
       },
       session: {
@@ -222,6 +242,8 @@ function createAuth(deps: AuthDeps, client: mongoose.mongo.MongoClient) {
     },
     account: {
       modelName: "accounts",
+      // R31 belt and braces: if a token is ever stored, it is encrypted with the auth secret.
+      encryptOAuthTokens: true,
       // AUTH-04: never attach Google to an existing account on its own. The owner signs in
       // with their password and links Google from Settings (prevents account takeover).
       accountLinking: { enabled: true, disableImplicitLinking: true, requireLocalEmailVerified: true, allowDifferentEmails: false },

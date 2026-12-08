@@ -14,6 +14,7 @@ import {
 import { type GuardDefinition, runGuarded } from "@/lib/access/guard";
 import { prepareDatabase } from "@/lib/access/prepare-database";
 import { getSessionUser } from "@/lib/auth/session";
+import { peekRateLimit } from "@/lib/rate-limit/rate-limit";
 import { UserModel } from "@/lib/auth/user.model";
 import type { EmailMessage } from "@/lib/email/send-email";
 import { createMemoryCookieJar } from "@/lib/http/cookie-jar";
@@ -247,6 +248,15 @@ describe("AUTH-05/06/07 sessions, devices and reset", () => {
     });
   });
 
+  it("QA #35: login returns to the page asked for, only when it's safe for the role", async () => {
+    await register();
+    const login = (next: string) => call(signInDefinition, { email: person.email, password: person.password, next });
+    expect((await login("/university-finder?country=GB")).outcome).toMatchObject({ ok: true, data: { status: "signed_in", home: "/university-finder?country=GB" } });
+    expect((await login("https://evil.example/")).outcome).toMatchObject({ ok: true, data: { home: "/dashboard" } });
+    expect((await login("//evil.example")).outcome).toMatchObject({ ok: true, data: { home: "/dashboard" } });
+    expect((await login("/admin/users")).outcome).toMatchObject({ ok: true, data: { home: "/dashboard" } });
+  });
+
   describe("AUTH-07 password reset", () => {
     it("requires the security check", async () => {
       const { outcome } = await call(requestPasswordResetDefinition, { email: person.email, turnstileToken: "bad" });
@@ -274,6 +284,10 @@ describe("AUTH-05/06/07 sessions, devices and reset", () => {
       const before = await signIn();
       await call(requestPasswordResetDefinition, { email: person.email, turnstileToken: "ok-token" });
       const token = lastToken(person.email, "/reset-password");
+      // Decision #7: the token is after "#", so browsers never send it to the server or its logs.
+      const link = outbox.filter((m) => m.subject === "Reset your password").at(-1)?.text ?? "";
+      expect(link).toMatch(/\/reset-password#token=/);
+      expect(link).not.toContain("/reset-password?token=");
       expect((await call(resetPasswordDefinition, { token, newPassword: "another fine passphrase" })).outcome.ok).toBe(true);
       expect(await whoIs(before)).toBeNull();
       const again = await call(resetPasswordDefinition, { token, newPassword: "yet another passphrase" });
@@ -288,6 +302,29 @@ describe("AUTH-05/06/07 sessions, devices and reset", () => {
       await call(requestPasswordResetDefinition, { email: person.email, turnstileToken: "ok-token" });
       await call(resetPasswordDefinition, { token: lastToken(person.email, "/reset-password"), newPassword: "another fine passphrase" });
       await expect(signIn(person.email, "another fine passphrase")).resolves.toBeTruthy();
+    });
+
+    it("QA #1 / AUTH-07: after a reset, one wrong password doesn't re-lock the account", async () => {
+      await register();
+      for (let i = 0; i < 5; i += 1) await call(signInDefinition, { email: person.email, password: `wrong ${i}` });
+      await call(requestPasswordResetDefinition, { email: person.email, turnstileToken: "ok-token" });
+      await call(resetPasswordDefinition, { token: lastToken(person.email, "/reset-password"), newPassword: "another fine passphrase" });
+      const typo = await call(signInDefinition, { email: person.email, password: "another fine passphrse" });
+      expect(typo.outcome).toMatchObject({ ok: false, status: 401 });
+      await expect(signIn(person.email, "another fine passphrase")).resolves.toBeTruthy();
+    });
+
+    it("QA #1: after a reset it takes 5 new wrong passwords to lock again; the per-IP count is kept", async () => {
+      await register();
+      const ipRule = { limit: 20, windowMs: 15 * 60 * 1000 };
+      for (let i = 0; i < 5; i += 1) await call(signInDefinition, { email: person.email, password: `wrong ${i}` });
+      await call(requestPasswordResetDefinition, { email: person.email, turnstileToken: "ok-token" });
+      await call(resetPasswordDefinition, { token: lastToken(person.email, "/reset-password"), newPassword: "another fine passphrase" });
+      expect(await peekRateLimit("auth.login-failed.ip", "203.0.113.7", ipRule, { now: () => now })).toBe(5);
+      for (let i = 0; i < 4; i += 1) await call(signInDefinition, { email: person.email, password: `again ${i}` });
+      await expect(signIn(person.email, "another fine passphrase")).resolves.toBeTruthy();
+      await call(signInDefinition, { email: person.email, password: "fifth wrong" });
+      await expect(signIn(person.email, "another fine passphrase")).rejects.toThrow(/Too many failed attempts/);
     });
 
     it("refuses an expired link (30 minutes) and a breached new password", async () => {

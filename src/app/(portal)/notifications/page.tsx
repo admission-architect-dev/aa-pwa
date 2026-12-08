@@ -6,20 +6,25 @@ import clsx from "clsx";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { MarkAllReadButton, MarkReadButton, PreferencesForm } from "@/features/notifications/components/notification-controls";
+import { notificationCopy } from "@/features/notifications/notification-types";
 import { getOwnPreferences, listOwnNotifications } from "@/features/notifications/server/notification-center";
 import { requireUser } from "@/lib/auth/require";
+import { DISPLAY_TIME_ZONE } from "@/lib/time/format-date";
 
 export const metadata: Metadata = {
   title: "Notifications",
   description: "Updates on your applications, bookings and requests.",
 };
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: DISPLAY_TIME_ZONE });
 
 async function NotificationCentre() {
   const user = await requireUser();
   const [{ items, unread }, preferences] = await Promise.all([listOwnNotifications(user), getOwnPreferences(user)]);
+  const copy = notificationCopy(user.role);
   return (
+    <>
+    <PageHeader title="Notifications" description={copy.description} />
     <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_20rem]">
       <section aria-labelledby="notifications-list">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -29,7 +34,7 @@ async function NotificationCentre() {
           {unread > 0 ? <MarkAllReadButton /> : null}
         </div>
         {items.length === 0 ? (
-          <EmptyState title="No notifications yet" description="Updates about your bookings, payments and applications will appear here." />
+          <EmptyState title="No notifications yet" description={copy.empty} />
         ) : (
           <ul className="mt-4 divide-y divide-line rounded-card border border-line bg-surface">
             {items.map((item) => (
@@ -55,14 +60,21 @@ async function NotificationCentre() {
         <PreferencesForm initial={preferences} />
       </section>
     </div>
+    </>
   );
 }
 
 export default function NotificationsPage() {
   return (
     <>
-      <PageHeader title="Notifications" description="Updates on your applications, bookings and requests." />
-      <Suspense fallback={<p className="mt-6 text-ink-muted">Loading notifications…</p>}>
+      <Suspense
+        fallback={
+          <>
+            <PageHeader title="Notifications" />
+            <p className="mt-6 text-ink-muted">Loading notifications…</p>
+          </>
+        }
+      >
         <NotificationCentre />
       </Suspense>
     </>

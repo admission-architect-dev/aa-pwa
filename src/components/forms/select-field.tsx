@@ -25,9 +25,9 @@ export function SelectField({ name, label, options, placeholder, error, classNam
         aria-invalid={error ? true : undefined}
         aria-describedby={errorId}
         className={clsx(
-          "min-h-11 rounded-lg border bg-surface px-3 text-base text-ink outline-none",
-          "focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1",
-          error ? "border-danger" : "border-line-strong",
+          "min-h-11 rounded-control border bg-surface px-3 text-base text-ink outline-none",
+          "focus-visible:ring-2 focus-visible:ring-link focus-visible:ring-offset-1",
+          error ? "border-danger" : "border-field-line hover:border-brand",
         )}
         {...selectProps}
       >

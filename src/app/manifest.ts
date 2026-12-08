@@ -21,11 +21,11 @@ export default function manifest(): MetadataRoute.Manifest {
     shortcuts: [
       { name: "Dashboard", url: "/dashboard" },
       { name: "Mock tests", url: "/mock-tests" },
-      { name: "AI assistant", url: "/ai-assistant" },
+      { name: "Ask Archie", url: "/ai-assistant" },
     ],
     display: "standalone",
-    background_color: "#f6f8fa",
-    theme_color: "#087e8b",
+    background_color: "#f4f7fa",
+    theme_color: "#0f3152",
     // PNG copies of the SVGs for launchers that don't take SVG (Android, Windows); rendered from the SVGs, same design.
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },

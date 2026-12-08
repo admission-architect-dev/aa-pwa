@@ -19,7 +19,7 @@ import type { GuardContext, GuardDefinition } from "@/lib/access/guard";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import { authHeaders, getAuth } from "@/lib/auth/auth";
 import { revokeSessions } from "@/lib/auth/revoked-sessions";
-import { homePathFor } from "@/lib/auth/session-policy";
+import { nextPathFor } from "@/lib/auth/next-path";
 import { isPasswordBreached } from "@/lib/auth/breached-password";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
 import { ACCOUNT_STATUSES, SIGNED_IN_STATUSES, UserModel } from "@/lib/auth/user.model";
@@ -27,14 +27,12 @@ import { AppError } from "@/lib/errors/app-error";
 import { MfaFactorModel } from "@/lib/auth/mfa.model";
 import { MFA_REQUIRED_ROLES, ROLES } from "@/lib/permissions/roles";
 import { getHold, hitRateLimit, peekRateLimit, setHold } from "@/lib/rate-limit/rate-limit";
+import { ACCOUNT_FAILURE_BUCKET, ACCOUNT_FAILURE_RULE, ACCOUNT_LOCK_MS, LOGIN_LOCK_BUCKET } from "@/lib/auth/login-lock";
 import { HOUR_MS, MINUTE_MS } from "@/lib/time/clock";
 
 import { applySetCookies, clearSessionCookies } from "./set-cookies";
 import { consumeVerificationToken, issueVerificationLink, sendExistingAccountNotice, sendVerificationEmail } from "./email-verification";
 
-/** AUTH-03: 5 failed attempts per account in 15 minutes → 15-minute lock. */
-const ACCOUNT_FAILURE_RULE = { limit: 4, windowMs: 15 * MINUTE_MS };
-const ACCOUNT_LOCK_MS = 15 * MINUTE_MS;
 /** AUTH-03: 20 failed attempts per IP in 15 minutes → CAPTCHA required. */
 const IP_FAILURE_RULE = { limit: 20, windowMs: 15 * MINUTE_MS };
 /** AUTH-02: resend max 3 per hour (per account). */
@@ -177,7 +175,7 @@ export const signInDefinition = {
       }
     }
     // Locks are keyed by the email typed, so unknown emails lock too and reveal nothing.
-    if (await getHold("auth.login-lock", input.email, clock)) throw new AppError("RATE_LIMITED", LOCKED);
+    if (await getHold(LOGIN_LOCK_BUCKET, input.email, clock)) throw new AppError("RATE_LIMITED", LOCKED);
 
     const auth = getAuth(ctx.deps);
     let setCookie: string | null;
@@ -224,7 +222,7 @@ export const signInDefinition = {
 
     applySetCookies(setCookie, ctx.cookies);
     await recordAudit({ actor: { type: "user", id: user._id, role: user.role }, action: "auth.login", targetType: "user", targetId: user._id, meta: ctx.meta });
-    return { status: "signed_in" as const, home: homePathFor(user.role) };
+    return { status: "signed_in" as const, home: nextPathFor(user.role, input.next) };
   },
 } satisfies GuardDefinition<typeof signInSchema, SignInResult>;
 
@@ -235,7 +233,7 @@ export async function recordFailedSignIn(email: string, ctx: GuardContext, reaso
   const { clock } = ctx.deps;
   const [, account, user] = await Promise.all([
     hitRateLimit("auth.login-failed.ip", ctx.meta.ip, IP_FAILURE_RULE, clock),
-    hitRateLimit("auth.login-failed.account", email, ACCOUNT_FAILURE_RULE, clock),
+    hitRateLimit(ACCOUNT_FAILURE_BUCKET, email, ACCOUNT_FAILURE_RULE, clock),
     UserModel.findOne({ email }).lean(),
   ]);
   // A wrong two-step code means the password was right: record it against the person (RBAC-04).
@@ -247,7 +245,7 @@ export async function recordFailedSignIn(email: string, ctx: GuardContext, reaso
     meta: ctx.meta,
   });
   if (account.allowed) return;
-  await setHold("auth.login-lock", email, new Date(clock.now().getTime() + ACCOUNT_LOCK_MS));
+  await setHold(LOGIN_LOCK_BUCKET, email, new Date(clock.now().getTime() + ACCOUNT_LOCK_MS));
   if (!user) return;
   const { deps } = ctx;
   ctx.defer(async () => {

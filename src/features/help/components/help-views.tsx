@@ -72,11 +72,10 @@ export async function HelpCentre({ user }: { user: SessionUser }) {
             Still stuck?
           </h2>
           <p>
-            Ask the{" "}
             <Link href="/ai-assistant" className="font-semibold text-brand-strong underline">
-              AI assistant
-            </Link>{" "}
-            or{" "}
+              Ask Archie
+            </Link>
+            , our AI guide, or{" "}
             <Link href="/ai-assistant/tickets/new" className="font-semibold text-brand-strong underline">
               send a question to a counsellor
             </Link>

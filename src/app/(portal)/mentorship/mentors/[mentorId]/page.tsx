@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import clsx from "clsx";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { isWaitingForParent, NeedsApprovalNote } from "@/features/auth/components/needs-approval";
 import { BookSlotButton } from "@/features/bookings/components/booking-forms";
 import { formatSlot } from "@/features/bookings/components/booking-labels";
 import { getAvailableSlots } from "@/features/bookings/server/booking-flow";
@@ -21,6 +22,7 @@ type Props = { params: Promise<{ mentorId: string }>; searchParams: Promise<Reco
 
 async function Booking({ params, searchParams }: Props) {
   const user = await requireUser();
+  const waiting = isWaitingForParent(user.status);
   const { mentorId } = await params;
   const query = await searchParams;
   const mentor = (await listBookableMentors()).find((candidate) => candidate.id === mentorId);
@@ -66,13 +68,16 @@ async function Booking({ params, searchParams }: Props) {
       ) : slots.length === 0 ? (
         <p className="mt-4 text-ink-muted">No free times this week. Try later weeks.</p>
       ) : (
+        <>
+        {waiting ? <NeedsApprovalNote id="book-approval" className="mt-4" /> : null}
         <ul className="mt-4 flex flex-wrap gap-2">
           {slots.slice(0, 80).map((slot) => (
             <li key={slot.start.toISOString()}>
-              <BookSlotButton mentorId={mentorId} sessionTypeId={sessionType._id} startAt={slot.start.toISOString()} label={formatSlot(slot.start.toISOString(), timeZone)} hasCredit={hasCredit} />
+              <BookSlotButton mentorId={mentorId} sessionTypeId={sessionType._id} startAt={slot.start.toISOString()} label={formatSlot(slot.start.toISOString(), timeZone)} hasCredit={hasCredit} waitingForParent={waiting} describedBy="book-approval" />
             </li>
           ))}
         </ul>
+        </>
       )}
       <p className="mt-8"><Link href="/mentorship">Back to mentorship</Link></p>
     </>

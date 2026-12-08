@@ -13,8 +13,10 @@
 #   VERCEL_TOKEN  a Vercel access token with an expiry date, scoped to the
 #                 account that owns the project
 #
-# The first run creates the Vercel project "aa-pwa" in that account if it
-# doesn't exist yet; later runs reuse it.
+# The project is named by its IDs below (not secret), not by `vercel link`:
+# linking quietly connected the GitHub repository to Vercel on 2026-11-29,
+# which made every merge deploy itself without this workflow's CI check. The
+# repo was disconnected again, and vercel.json turns off Git deploys too.
 #
 # vercel 65.16.0 passed the SkillSpector gate on 2026-11-29. Keep the exact
 # version, install it without install scripts and keep telemetry off. Re-scan
@@ -39,6 +41,9 @@ jobs:
     timeout-minutes: 25
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      # Vercel account (team) and project "aa-pwa". Identifiers, not secrets.
+      VERCEL_ORG_ID: team_oIAJVPVXRqviOERnH5A6OtHB
+      VERCEL_PROJECT_ID: prj_nt32cLLn9Jh3SYzOYsNUpWOHQ1Ln
       VERCEL_TELEMETRY_DISABLED: "1"
       DO_NOT_TRACK: "1"
       NEXT_TELEMETRY_DISABLED: "1"
@@ -76,9 +81,6 @@ jobs:
 
       - name: Install the Vercel CLI (pinned, no install scripts)
         run: npm install --global --ignore-scripts --no-audit --no-fund vercel@65.16.0
-
-      - name: Link the Vercel project
-        run: vercel link --yes --project aa-pwa --token "$VERCEL_TOKEN"
 
       - name: Fetch production settings
         run: vercel pull --yes --environment=production --token "$VERCEL_TOKEN"

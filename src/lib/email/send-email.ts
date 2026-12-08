@@ -59,8 +59,22 @@ export function createResendEmailSender(options: {
   };
 }
 
-/** Resend when configured, otherwise the console sender (development/test only). */
-export function emailSenderFor(env: AppEnvConfig): EmailSender {
+/**
+ * Staging/production without Resend settings: refuse to send rather than print the message,
+ * so reset, sign-in and consent links can never end up in host logs (decision #7, 6 Dec).
+ */
+export function createUnconfiguredEmailSender(log: (line: string) => void = console.error): EmailSender {
+  return {
+    send: async () => {
+      log(JSON.stringify({ level: "error", event: "email.not_configured" }));
+      throw new Error("Email isn't set up on this server.");
+    },
+  };
+}
+
+/** Resend when configured; the console sender only in development/test; otherwise refuse. */
+export function emailSenderFor(env: Pick<AppEnvConfig, "appEnv" | "resendApiKey" | "emailFrom">): EmailSender {
   if (env.resendApiKey && env.emailFrom) return createResendEmailSender({ apiKey: env.resendApiKey, from: env.emailFrom });
-  return createConsoleEmailSender();
+  if (env.appEnv === "development" || env.appEnv === "test") return createConsoleEmailSender();
+  return createUnconfiguredEmailSender();
 }

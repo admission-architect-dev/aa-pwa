@@ -71,6 +71,10 @@ node scripts/generate-vapid-keys.mjs
 
 Settings are read when the site is built, so **redeploy after changing any of them** (step 5).
 
+### Shared staging password (decision #9, 6 Dec)
+
+Add `STAGING_PASSWORD` to the staging settings (wherever staging runs: Netlify or a Vercel preview/staging environment), at least 12 characters, made by you and shared with testers privately. Every page then shows the browser's own sign-in box; any user name works. Scheduled jobs, payment webhooks and `/api/v1/health` skip it (they check their own secret or signature). Never set it in production: the app refuses to start if you do. Remove it to open staging again.
+
 ## 4. Let GitHub deploy to Netlify
 
 1. In Netlify, open your avatar → **User settings → Applications → Personal access tokens → New access token**. Name it `aa-staging-github-deploy` and give it an **expiry date** (60 days is enough for staging). Copy the token once; Netlify won't show it again.

@@ -5,9 +5,10 @@ import { EmptyState } from "@/components/feedback/empty-state";
 import { getSetting } from "@/features/settings/server/settings";
 import type { SessionUser } from "@/lib/auth/session";
 import { getServerDeps } from "@/lib/server-deps";
+import { formatDate } from "@/lib/time/format-date";
 
 import { COUNTRY_NAMES } from "../constants/university.constants";
-import { canManageShortlist, getUniversityForStaff, listFavourites, listUniversitiesForStaff, staffShortlist, staleFeeReport } from "../server/universities";
+import { canManageShortlist, getUniversityForStaff, listFavourites, listUniversitiesForStaff, type StaffCourse, staffShortlist, staleFeeReport, studentShortlist, toStaffCourse } from "../server/universities";
 import { CourseForm, type CourseFormValues, ShortlistItemForm, UniversityForm } from "./catalogue-forms";
 import { CourseCard } from "./course-card";
 
@@ -20,7 +21,7 @@ export async function CatalogueList({ basePath }: { basePath: string }) {
   return (
     <div className="mt-6 flex flex-col gap-10">
       <p>
-        <Link href={`${basePath}/stale-fees`} className="font-semibold text-brand-strong underline">
+        <Link href={`${basePath}/stale-fees`} className="inline-flex min-h-11 items-center rounded-control border border-line-strong bg-surface px-4 text-sm font-bold text-brand no-underline hover:border-brand">
           Fees to re-check (older than 12 months)
         </Link>
       </p>
@@ -29,8 +30,8 @@ export async function CatalogueList({ basePath }: { basePath: string }) {
       ) : (
         <ul className="divide-y divide-line rounded-card border border-line bg-surface">
           {universities.map((university) => (
-            <li key={university.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-              <Link href={`${basePath}/${university.id}`} className="font-semibold underline">
+            <li key={university.id} className="flex flex-wrap items-center justify-between gap-x-3 px-4 py-2">
+              <Link href={`${basePath}/${university.id}`} className="inline-flex min-h-11 items-center font-semibold text-link underline">
                 {university.name}
               </Link>
               <span className="text-sm text-ink-muted">
@@ -81,7 +82,7 @@ export async function UniversityEditor({ universityId, basePath, editCourseId }:
   return (
     <div className="mt-6 flex flex-col gap-10">
       <p>
-        <Link href={basePath} className="text-sm underline">
+        <Link href={basePath} className="inline-flex min-h-11 items-center text-sm font-semibold text-link underline">
           ← All universities
         </Link>
       </p>
@@ -99,8 +100,8 @@ export async function UniversityEditor({ universityId, basePath, editCourseId }:
         <ul className="flex flex-col gap-3">
           {courses.map((course) => (
             <li key={course.courseId}>
-              <CourseCard course={course}>
-                <Link href={`${basePath}/${university._id}?course=${course.courseId}#course-form`} className="text-sm underline">
+              <CourseCard course={course} showFeeSource>
+                <Link href={`${basePath}/${university._id}?course=${course.courseId}#course-form`} className="inline-flex min-h-11 items-center rounded-control border border-line-strong px-4 text-sm font-bold text-brand no-underline hover:border-brand">
                   Edit
                 </Link>
                 {!course.active ? <span className="text-sm text-ink-muted">Hidden</span> : null}
@@ -134,7 +135,7 @@ export async function StaleFeeList({ basePath }: { basePath: string }) {
             {!row.active ? <span className="text-sm text-ink-muted"> (hidden)</span> : null}
           </span>
           <span className="text-sm text-ink-muted">
-            Checked {row.verifiedOn} ·{" "}
+            Checked {formatDate(row.verifiedOn)} ·{" "}
             <a href={row.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">
               source
             </a>
@@ -149,7 +150,11 @@ export async function StaleFeeList({ basePath }: { basePath: string }) {
 export async function ShortlistManager({ user, studentId }: { user: SessionUser; studentId: string }) {
   if (!/^[\w-]{1,64}$/.test(studentId) || !(await canManageShortlist(user, studentId))) notFound();
   const at = now();
-  const [entries, favourites] = await Promise.all([staffShortlist(studentId, at), listFavourites(studentId, at)]);
+  // QA #36: fee sources, internal notes and partner status are for staff (shortlist:manage); assigned mentors get the student view.
+  const staff = user.permissions.has("shortlist:manage");
+  const [entries, favourites] = staff
+    ? await Promise.all([staffShortlist(studentId, at), listFavourites(studentId, at, toStaffCourse)])
+    : await Promise.all([studentShortlist(studentId, at), listFavourites(studentId, at)]);
   const onList = new Set(entries.map((entry) => entry.course.courseId));
   const exportHref = (format: string) => `/api/v1/universities/shortlist-export?format=${format}&studentId=${encodeURIComponent(studentId)}`;
   return (
@@ -159,11 +164,11 @@ export async function ShortlistManager({ user, studentId }: { user: SessionUser;
           <h2 id="shortlist" className="text-lg font-semibold">
             Shortlist ({entries.length})
           </h2>
-          <span className="flex gap-4 text-sm">
-            <a href={exportHref("csv")} className="underline">
+          <span className="flex flex-wrap gap-x-4 text-sm">
+            <a href={exportHref("csv")} className="inline-flex min-h-11 items-center font-bold text-link underline">
               Download for Excel
             </a>
-            <a href={exportHref("pdf")} className="underline">
+            <a href={exportHref("pdf")} className="inline-flex min-h-11 items-center font-bold text-link underline">
               Download PDF
             </a>
           </span>
@@ -172,8 +177,8 @@ export async function ShortlistManager({ user, studentId }: { user: SessionUser;
         <ul className="flex flex-col gap-3">
           {entries.map((entry) => (
             <li key={entry.course.courseId}>
-              <CourseCard course={entry.course}>
-                {entry.course.universityInternal.partner ? <span className="text-sm text-ink-muted">Partner (internal)</span> : null}
+              <CourseCard course={entry.course} showFeeSource>
+                {"universityInternal" in entry.course && (entry.course as StaffCourse).universityInternal.partner ? <span className="text-sm text-ink-muted">Partner (internal)</span> : null}
                 <ShortlistItemForm studentId={studentId} courseId={entry.course.courseId} comment={entry.comment} onList />
               </CourseCard>
             </li>
@@ -190,7 +195,7 @@ export async function ShortlistManager({ user, studentId }: { user: SessionUser;
             .filter((course) => !onList.has(course.courseId))
             .map((course) => (
               <li key={course.courseId}>
-                <CourseCard course={course}>
+                <CourseCard course={course} showFeeSource>
                   <ShortlistItemForm studentId={studentId} courseId={course.courseId} comment="" onList={false} />
                 </CourseCard>
               </li>

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { DateField } from "@/components/forms/date-field";
 import { ERROR_CLASS, inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
 import { Button } from "@/components/ui/button";
 import { fieldErrors } from "@/features/auth/components/field-errors";
@@ -167,16 +168,8 @@ export function ProgrammeForm({ initial, orgId, detailBasePath }: { initial?: Pr
           <input name="attendancePercent" inputMode="numeric" defaultValue={initial?.attendancePercent ?? 80} className={inputClassName(Boolean(errors.attendancePercent))} />
         </label>
       </div>
-      <label className={LABEL_CLASS}>
-        Applications close
-        <input name="deadline" type="date" defaultValue={initial?.deadline} className={inputClassName(Boolean(errors.deadline))} />
-        {error("deadline")}
-      </label>
-      <label className={LABEL_CLASS}>
-        Starts
-        <input name="startDate" type="date" defaultValue={initial?.startDate} className={inputClassName(Boolean(errors.startDate))} />
-        {error("startDate")}
-      </label>
+      <DateField name="deadline" label="Applications close" defaultValue={initial?.deadline} error={errors.deadline} />
+      <DateField name="startDate" label="Starts" defaultValue={initial?.startDate} error={errors.startDate} />
       <div className="grid grid-cols-2 gap-2">
         <label className={LABEL_CLASS}>
           Fee <span className="font-normal text-ink-muted">(empty = free)</span>
@@ -214,10 +207,7 @@ export function ProgrammeForm({ initial, orgId, detailBasePath }: { initial?: Pr
                   Task
                   <input value={task.title} onChange={(event) => updateTask(milestoneIndex, taskIndex, { title: event.target.value })} className={inputClassName()} />
                 </label>
-                <label className={LABEL_CLASS}>
-                  Due
-                  <input type="date" value={task.dueDate} onChange={(event) => updateTask(milestoneIndex, taskIndex, { dueDate: event.target.value })} className={inputClassName()} />
-                </label>
+                <DateField name={`due-${milestoneIndex}-${taskIndex}`} label="Due" value={task.dueDate} onChange={(dueDate) => updateTask(milestoneIndex, taskIndex, { dueDate })} className="sm:col-span-3" />
                 <label className={LABEL_CLASS}>
                   Hand in as
                   <select value={task.deliverable} onChange={(event) => updateTask(milestoneIndex, taskIndex, { deliverable: event.target.value as Deliverable })} className={inputClassName()}>

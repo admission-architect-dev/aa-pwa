@@ -59,8 +59,10 @@ export const CONNECT_OPTIONS = {
  * One cached connection per server instance (risk A7). Safe to call on every
  * request; dev hot reload and serverless warm starts reuse the same pool.
  */
-export function connectDb(uri: string, options: { autoIndex: boolean }): Promise<typeof mongoose> {
-  if (cache.promise && cache.uri === uri) return cache.promise;
+export function connectDb(uri: string, options: { autoIndex: boolean; dbName?: string | null }): Promise<typeof mongoose> {
+  // The cache key includes the database name: the same link with another MONGODB_DB is another target.
+  const key = options.dbName ? `${uri}#${options.dbName}` : uri;
+  if (cache.promise && cache.uri === key) return cache.promise;
   // A different URI: close the old connection first (mongoose refuses to reopen an active one).
   const previous = cache.promise;
   const closed = previous
@@ -69,8 +71,9 @@ export function connectDb(uri: string, options: { autoIndex: boolean }): Promise
         () => undefined,
       )
     : Promise.resolve();
-  cache.uri = uri;
-  const attempt = () => mongoose.connect(uri, { ...CONNECT_OPTIONS, autoIndex: options.autoIndex });
+  cache.uri = key;
+  const attempt = () =>
+    mongoose.connect(uri, { ...CONNECT_OPTIONS, autoIndex: options.autoIndex, ...(options.dbName ? { dbName: options.dbName } : {}) });
   cache.promise = closed
     .then(attempt)
     // R99: one retry. A cold serverless start can stall the first handshake

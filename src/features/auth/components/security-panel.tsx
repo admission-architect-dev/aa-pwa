@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
@@ -10,12 +9,13 @@ import { changePassword, listDevices, signOutDevice, signOutEverywhere } from "@
 import type { DeviceView } from "@/features/auth/server/session-flows";
 
 import { fieldErrors, formValues } from "./field-errors";
+import { leaveAfterSignOut } from "./sign-out-button";
+import { DISPLAY_TIME_ZONE } from "@/lib/time/format-date";
 
-const timeFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
+const timeFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: DISPLAY_TIME_ZONE });
 
 /** AUTH-05/06: signed-in devices, sign-out per device or everywhere, and change password. */
 export function SecurityPanel() {
-  const router = useRouter();
   const [devices, setDevices] = useState<DeviceView[] | null>(null);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -37,7 +37,7 @@ export function SecurityPanel() {
         return;
       }
       if (result.data.wasThisDevice) {
-        router.replace("/login");
+        leaveAfterSignOut();
         return;
       }
       setMessage({ tone: "success", text: `Signed out ${device.label}.` });
@@ -48,7 +48,7 @@ export function SecurityPanel() {
   function endEverywhere() {
     startTransition(async () => {
       const result = await signOutEverywhere({});
-      if (result.ok) router.replace("/login");
+      if (result.ok) leaveAfterSignOut();
       else setMessage({ tone: "error", text: result.error.message });
     });
   }

@@ -144,14 +144,16 @@ describe("UNI university finder", () => {
     const results = expectOk(await runAs(searchDefinition, search, await makeUser("student"), deps)).results;
     expect(results.find((result) => result.courseId === stale)?.checkCurrentFee).toBe(true);
     expect(results.find((result) => result.courseId !== stale)?.checkCurrentFee).toBe(false);
-    expect(results[0]?.tuition.sourceUrl).toMatch(/^https:\/\/www\.staleuni\.ac\.uk\//);
+    // QA #36: students get the "check current fee" flag, never the source page or checked date.
+    expect(results[0]?.tuition).not.toHaveProperty("sourceUrl");
+    expect(results[0]?.tuition).not.toHaveProperty("verifiedOn");
   });
 
   it("UNI-03 acceptance: the raw student response has no internal fields", async () => {
     const courseId = await course(await university("Hidden Uni"), "MSc Internal");
     const student = await makeUser("student");
     const raw = JSON.stringify(expectOk(await runAs(searchDefinition, search, student, deps)));
-    for (const secret of ["SECRET", "internal", "commission", "pathway", "partner", "updatedBy"]) expect(raw).not.toContain(secret);
+    for (const secret of ["SECRET", "internal", "commission", "pathway", "partner", "updatedBy", "sourceUrl", "verifiedOn"]) expect(raw).not.toContain(secret);
     const counsellor = await makeUser("admin");
     expectOk(await runAs(saveShortlistItemDefinition, { studentId: student.id, courseId, comment: "Strong fit" }, counsellor, deps));
     expect(JSON.stringify(await studentShortlist(student.id, time.clock.now()))).not.toContain("SECRET");
@@ -193,6 +195,33 @@ describe("UNI university finder", () => {
     expect(await mongoose.connection.collection("auditLog").countDocuments({ action: "data.exported", targetType: "shortlist" })).toBe(2);
   });
 
+  it("QA #36: shortlist exports show the fee source and checked date to staff only", async () => {
+    const uni = await university("Source Uni");
+    const picked = await course(uni, "MSc Sourced");
+    const student = await makeUser("student");
+    const mentor = await makeUser("mentor");
+    const counsellor = await makeUser("admin");
+    await BookingModel.collection.insertOne({ _id: crypto.randomUUID() as never, mentorId: mentor.id, studentId: student.id, status: "completed" });
+    expectOk(await runAs(saveShortlistItemDefinition, { studentId: student.id, courseId: picked, comment: "" }, counsellor, deps));
+
+    for (const viewer of [student, mentor]) {
+      const csv = expectOk(await runAs(exportShortlistDefinition, { studentId: student.id, format: "csv" }, viewer, deps));
+      expect(csv.body).toContain("MSc Sourced");
+      expect(csv.body).not.toContain("Fee source");
+      expect(csv.body).not.toContain("Fee checked on");
+      expect(csv.body).not.toContain("sourceuni.ac.uk/fees");
+      const pdf = Buffer.from(expectOk(await runAs(exportShortlistDefinition, { studentId: student.id, format: "pdf" }, viewer, deps)).body).toString("latin1");
+      expect(pdf).not.toContain("Fee source");
+      expect(pdf).not.toContain("checked 20");
+    }
+
+    const staffCsv = expectOk(await runAs(exportShortlistDefinition, { studentId: student.id, format: "csv" }, counsellor, deps));
+    expect(staffCsv.body).toContain("Fee source");
+    expect(staffCsv.body).toContain("Fee checked on");
+    const staffPdf = Buffer.from(expectOk(await runAs(exportShortlistDefinition, { studentId: student.id, format: "pdf" }, counsellor, deps)).body).toString("latin1");
+    expect(staffPdf).toContain("Fee source");
+  });
+
   it("UNI-05 acceptance: a summary naming another university is rejected and regenerated", async () => {
     await course(await university("Grounded Uni"), "MSc Grounded");
     const prompts: string[] = [];
@@ -215,6 +244,10 @@ describe("UNI university finder", () => {
     // Only the returned records reach the model, never the student's free text.
     expect(prompts[0]).not.toContain("Harvard");
     expect(prompts[0]).not.toContain("SECRET");
+    // QA #36: the fee source and checked date never reach the model, so it can't repeat them.
+    expect(prompts[0]).not.toContain("feeCheckedOn");
+    expect(prompts[0]).not.toContain("groundeduni.ac.uk");
+    expect(prompts[0]).not.toMatch(/20\d\d-\d\d-\d\d/);
 
     deps = { ...baseDeps, ai: { completeJson: async (request) => request.schema.parse({ summary: "Consider Stanford University.", universitiesMentioned: [] }) } };
     expect(expectOk(await runAs(explainDefinition, search, student, deps))).toEqual({ summary: EXPLANATION_FALLBACK, grounded: false });

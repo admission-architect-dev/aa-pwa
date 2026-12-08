@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { DateField } from "@/components/forms/date-field";
 import { TextField } from "@/components/forms/text-field";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
@@ -116,14 +117,7 @@ export function RateTableEditor({ initial }: { initial: CostEditorData }) {
           onChange={(event) => setSourceNote(event.currentTarget.value)}
           error={errors.sourceNote}
         />
-        <TextField
-          name="effectiveDate"
-          label="Goes live on"
-          type="date"
-          value={effectiveDate}
-          onChange={(event) => setEffectiveDate(event.currentTarget.value)}
-          error={errors.effectiveDate}
-        />
+        <DateField name="effectiveDate" label="Goes live on" value={effectiveDate} onChange={setEffectiveDate} error={errors.effectiveDate} />
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="secondary" disabled={pending} onClick={onSave}>

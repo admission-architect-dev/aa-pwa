@@ -56,3 +56,23 @@ export function computeProgress(input: { tasks: readonly ProgressTask[]; submiss
     atRisk: missedDeadlines >= 2 || (input.checkIns.length > 0 && attendancePercent < (input.atRiskAttendance ?? 70)),
   };
 }
+
+/**
+ * Why "Issue certificate" isn't available yet, in words, or null when it is. Uses only what
+ * the partner's page already has: eligibility, whether the evaluation is saved, and the
+ * programme's last day. The server checks all of this again when the button is used.
+ */
+export function certificateBlockedReason(input: { eligible: boolean; hasEvaluation: boolean; endDate: string; today: string; endDateLabel: string }): string | null {
+  if (!input.eligible && !input.hasEvaluation) return "Available once all required tasks are accepted, attendance is met and the evaluation is saved.";
+  if (!input.eligible) return "Available once all required tasks are accepted and attendance is met.";
+  if (!input.hasEvaluation) return "Available once the evaluation is saved.";
+  if (input.today <= input.endDate) return `Available from the day after the programme ends (${input.endDateLabel}).`;
+  return null;
+}
+
+/** A plan week's heading: "Week 2: Research", or just "Week 1" when the title only repeats the week number. */
+export function weekHeading(week: number, title: string): string {
+  const trimmed = title.trim();
+  if (!trimmed || trimmed.toLowerCase().replace(/\s+/g, " ") === `week ${week}`) return `Week ${week}`;
+  return `Week ${week}: ${trimmed}`;
+}

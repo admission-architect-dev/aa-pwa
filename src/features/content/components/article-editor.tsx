@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
+import { DateField } from "@/components/forms/date-field";
 import { TextField } from "@/components/forms/text-field";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
@@ -320,7 +321,7 @@ export function ArticleEditor({ initial }: { initial: StudioArticle }) {
 
       <div className="grid gap-5 rounded-card border border-line bg-surface p-4 sm:grid-cols-2 sm:p-6">
         <TextField name="authorName" label="Author" maxLength={100} value={fields.authorName} onChange={set("authorName")} error={errors.authorName} />
-        <TextField name="reviewDate" label="Review date" type="date" hint="When to check this is still accurate." value={fields.reviewDate} onChange={set("reviewDate")} error={errors.reviewDate} />
+        <DateField name="reviewDate" label="Review date" hint="When to check this is still accurate." value={fields.reviewDate} onChange={(reviewDate) => set("reviewDate")({ currentTarget: { value: reviewDate } })} error={errors.reviewDate} />
         <TextField name="countryTags" label="Countries" hint="2-letter codes, e.g. GB, CA" value={fields.countryTags} onChange={set("countryTags")} error={errors.countryTags} />
         <TextField name="seoTitle" label="Search title (optional)" maxLength={70} value={fields.seoTitle} onChange={set("seoTitle")} error={errors.seoTitle} />
         <TextareaField name="seoDescription" label="Search description (optional)" rows={2} maxLength={160} value={fields.seoDescription} onChange={set("seoDescription")} error={errors.seoDescription} className="sm:col-span-2" />
