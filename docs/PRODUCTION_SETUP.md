@@ -1,6 +1,6 @@
 # Production setup (Vercel Hobby, deployed by GitHub Actions)
 
-Production is the live app at `https://theadmissionarchitect.com`, launching 3 December 2026. It runs on Vercel's free **Hobby** plan (owner's decision 2026-11-29, risk **R108**). Vercel's rules limit Hobby to non-commercial use, so move to **Pro** at the first paid client or any warning from Vercel. Staging on Netlify stays as the fallback.
+Production is the live app at `https://theadmissionarchitect.com`, launching 3 December 2026. **Set up and live since 29 November 2026** (database, settings, indexes, Super Admin, scheduler and domain all done); this file is the record of how, and the guide to rebuild it. It runs on Vercel's free **Hobby** plan (owner's decision 2026-11-29, risk **R108**). Vercel's rules limit Hobby to non-commercial use, so move to **Pro** at the first paid client or any warning from Vercel. Staging on Netlify stays as the fallback.
 
 **GitHub builds the app and uploads it to Vercel** (`.github/workflows/deploy-production.yml`). Vercel never gets access to the private repository.
 
@@ -40,7 +40,7 @@ In Vercel → project `aa-pwa` → **Settings → Environment Variables**, add t
 | Name | Value |
 |---|---|
 | `APP_ENV` | `production` |
-| `APP_URL` | `https://theadmissionarchitect.com` (no slash at the end) |
+| `APP_URL` | `https://theadmissionarchitect.com` (no slash at the end). Before the domain is moved (step 6), use the project's `https://aa-pwa.vercel.app` address |
 | `TRUST_PROXY_HOPS` | `1` |
 | `MONGODB_URI` | The `aa_production` link from step 1 |
 | `MONGODB_DB` | `aa_production`. Not secret. The app refuses to start on MongoDB's default `test` database (R109) |
@@ -48,11 +48,16 @@ In Vercel → project `aa-pwa` → **Settings → Environment Variables**, add t
 | `JOB_SECRET` | A different new random value. You'll also give it to the scheduler in step 7 |
 | `GROQ_API_KEY` | A new production key from console.groq.com |
 | `TURNSTILE_SECRET_KEY` | From a Cloudflare Turnstile widget for `theadmissionarchitect.com` (not the test key) |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | The same widget's site key (public) |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | The same widget's site key (public). The widget's hostnames: `theadmissionarchitect.com`, `www.theadmissionarchitect.com`, `aa-pwa.vercel.app` |
 | `RESEND_API_KEY` | A new production key from Resend |
 | `EMAIL_FROM` | `Admission Architect <no-reply@theadmissionarchitect.com>` |
 
-**Optional**: the same as staging (`docs/STAGING_SETUP.md`, step 3): Google sign-in, `STUDENT_SIGN_UP`, phone-notification keys, `PAID_CALLS_OFF`, `AI_DAILY_MESSAGE_CAP`. Make new phone-notification keys for production.
+| `STUDENT_SIGN_UP` | `open` (owner's decision 2026-11-29: students can create accounts from launch) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | A **separate production** OAuth client in Google Cloud (step 8) |
+
+**Optional**: the same as staging (`docs/STAGING_SETUP.md`, step 3): phone-notification keys (make new ones for production), `PAID_CALLS_OFF`, `AI_DAILY_MESSAGE_CAP`.
+
+Editing a saved setting in Vercel asks for a code sent to the account's email, so only the account owner can change them.
 
 Make each random value on your computer and paste it straight into Vercel:
 
@@ -78,15 +83,16 @@ Invoke-RestMethod -Method Post -Uri "$env:PROD_URL/api/v1/jobs/sync-indexes" -He
 
 Success shows `failed : 0`. Until the domain works (step 6), use the `vercel.app` address instead.
 
-## 6. The address (Namecheap)
+## 6. The address
 
-This **replaces the current website**. Do it when the app is ready, and **keep your email working**.
+The domain is registered at Namecheap, but its records already point at Vercel (`@` A record and `www` CNAME), because the previous website was the Vercel project `frontend-verc`. So the switch happens **inside Vercel**, with no Namecheap change:
 
-1. In Vercel → project → **Settings → Domains**, add `theadmissionarchitect.com` and `www.theadmissionarchitect.com` (set `www` to redirect to the main address).
-2. Vercel shows the records to add. In Namecheap → **Domain List → Manage → Advanced DNS**:
-   - change only the `@` and `www` records to what Vercel shows;
-   - **don't touch** `MX` records or `TXT` records for email (SPF, DKIM, DMARC, Resend). They keep email working.
-3. Vercel adds the HTTPS certificate by itself once the records work (minutes to a few hours).
+1. Vercel → project `aa-pwa` → **Settings → Domains → Add Existing**, enter `theadmissionarchitect.com`, untick "Redirect apex domains to www", and confirm **Move domains** from `frontend-verc`.
+2. Edit `theadmissionarchitect.com`: **Connect to an environment → Production**.
+3. Edit `www.theadmissionarchitect.com`: **Redirect → 308 Permanent → theadmissionarchitect.com**.
+4. Change `APP_URL` (step 4) and the scheduler's `APP_URL` (step 7) to `https://theadmissionarchitect.com`, then deploy again.
+
+Never change the `MX` records or the email `TXT` records (Zoho mail SPF and verification, Resend DKIM, `send` and `_dmarc`). To roll back, move the domain back to `frontend-verc` the same way.
 
 ## 7. Timed jobs (free Cloudflare Worker)
 
@@ -95,7 +101,7 @@ The same as staging step 6, but named `aa-production-scheduler`, with `APP_URL` 
 ## 8. Accounts and sign-in
 
 1. **Make yourself Super Admin**, as in staging step 5.2, but in the `aa_production` database.
-2. **Google sign-in**: add `https://theadmissionarchitect.com/api/auth/callback/google` to the Google client's redirect URIs.
+2. **Google sign-in**: a separate OAuth client `aa-production` (Google Cloud → APIs & Services → Credentials → Create credentials → OAuth client ID → Web application). Origins: `https://theadmissionarchitect.com`, `https://aa-pwa.vercel.app`. Redirect URIs: the same two addresses followed by `/api/auth/callback/google`. The consent screen must be **In production**, not Testing, or only listed testers can sign in.
 
 ## 8b. File storage (Cloudflare R2, QA #29)
 
