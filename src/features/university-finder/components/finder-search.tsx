@@ -62,7 +62,7 @@ function readCriteria(form: FormData): { criteria: Criteria; errors: Record<stri
 }
 
 /** UNI-01 search form and results; UNI-04 favourites; UNI-05 optional summary. */
-export function FinderSearch({ countries, savedIds, profileLevel = null }: { countries: string[]; savedIds: string[]; profileLevel?: Level | null }) {
+export function FinderSearch({ countries, savedIds, profileLevel = null, initialCountries = [] }: { countries: string[]; savedIds: string[]; profileLevel?: Level | null; /** QA #35: ticked from the link, e.g. ?country=GB. */ initialCountries?: string[] }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [alert, setAlert] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [results, setResults] = useState<SearchResult[] | null>(null);
@@ -135,7 +135,7 @@ export function FinderSearch({ countries, savedIds, profileLevel = null }: { cou
           <div className="flex flex-wrap gap-2">
             {countries.map((code) => (
               <label key={code} className={CHIP}>
-                <input type="checkbox" name="countries" value={code} className="sr-only" />
+                <input type="checkbox" name="countries" value={code} defaultChecked={initialCountries.includes(code)} className="sr-only" />
                 {COUNTRY_NAMES[code] ?? code}
               </label>
             ))}

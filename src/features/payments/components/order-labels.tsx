@@ -1,6 +1,7 @@
 import clsx from "clsx";
 
 import { ORDER_STATUS_LABELS, type OrderStatus } from "../constants/payment.constants";
+import { DISPLAY_TIME_ZONE } from "@/lib/time/format-date";
 
 const TONE: Record<OrderStatus, string> = {
   pending: "bg-canvas text-ink-muted",
@@ -16,4 +17,4 @@ export function OrderStatusBadge({ status }: { status: OrderStatus }) {
   return <span className={clsx("rounded-full px-2.5 py-0.5 text-sm font-semibold", TONE[status])}>{ORDER_STATUS_LABELS[status]}</span>;
 }
 
-export const formatDate = (iso: string) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" }).format(new Date(iso));
+export const formatDate = (iso: string) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: DISPLAY_TIME_ZONE }).format(new Date(iso));
