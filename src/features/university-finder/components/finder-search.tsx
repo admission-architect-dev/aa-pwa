@@ -14,7 +14,7 @@ import { COUNTRY_NAMES, LEVEL_LABELS, LEVELS, MONTHS } from "../constants/univer
 import { NO_GRADE_REASON, SUBJECT_KEYS, SUBJECTS } from "../matching";
 import { addFavourite, explainUniversityResults, removeFavourite, searchUniversities } from "../server/actions";
 import type { SearchResult } from "../server/universities";
-import { CourseCard, FIT_UNKNOWN } from "./course-card";
+import { CourseCard } from "./course-card";
 
 type Criteria = Parameters<typeof searchUniversities>[0];
 type Level = (typeof LEVELS)[number];
@@ -23,9 +23,9 @@ const LEVEL_MESSAGE = "Choose a study level.";
 const CHIP =
   "inline-flex min-h-11 cursor-pointer items-center rounded-full border border-line bg-surface px-4 text-sm font-bold text-brand hover:border-brand has-checked:border-brand has-checked:bg-brand has-checked:text-on-brand has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand";
 
-/** Whether grades could be compared for this result (otherwise its fit is only a placeholder). */
-export function gradeCompared(result: Pick<SearchResult, "reasons">): boolean {
-  return !result.reasons.includes(NO_GRADE_REASON);
+/** Whether grades could be compared for this result (otherwise its fit is "unknown", QA #39). */
+export function gradeCompared(result: Pick<SearchResult, "fit">): boolean {
+  return result.fit !== "unknown";
 }
 
 function readCriteria(form: FormData): { criteria: Criteria; errors: Record<string, string> } {
@@ -62,7 +62,7 @@ function readCriteria(form: FormData): { criteria: Criteria; errors: Record<stri
 }
 
 /** UNI-01 search form and results; UNI-04 favourites; UNI-05 optional summary. */
-export function FinderSearch({ countries, savedIds, profileLevel = null }: { countries: string[]; savedIds: string[]; profileLevel?: Level | null }) {
+export function FinderSearch({ countries, savedIds, profileLevel = null, initialCountries = [] }: { countries: string[]; savedIds: string[]; profileLevel?: Level | null; /** QA #35: ticked from the link, e.g. ?country=GB. */ initialCountries?: string[] }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [alert, setAlert] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [results, setResults] = useState<SearchResult[] | null>(null);
@@ -135,7 +135,7 @@ export function FinderSearch({ countries, savedIds, profileLevel = null }: { cou
           <div className="flex flex-wrap gap-2">
             {countries.map((code) => (
               <label key={code} className={CHIP}>
-                <input type="checkbox" name="countries" value={code} className="sr-only" />
+                <input type="checkbox" name="countries" value={code} defaultChecked={initialCountries.includes(code)} className="sr-only" />
                 {COUNTRY_NAMES[code] ?? code}
               </label>
             ))}
@@ -273,7 +273,7 @@ export function FinderSearch({ countries, savedIds, profileLevel = null }: { cou
               <li key={result.courseId}>
                 <CourseCard
                   course={result}
-                  fit={gradeCompared(result) ? result.fit : FIT_UNKNOWN}
+                  fit={result.fit}
                   reasons={result.reasons.filter((reason) => reason !== NO_GRADE_REASON)}
                 >
                   <Button type="button" variant={saved.has(result.courseId) ? "secondary" : "primary"} onClick={() => toggle(result.courseId)} disabled={pending} aria-pressed={saved.has(result.courseId)}>

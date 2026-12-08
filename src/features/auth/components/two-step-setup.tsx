@@ -39,7 +39,7 @@ export function TwoStepSetup() {
     event.preventDefault();
     const values = formValues(event.currentTarget);
     startTransition(async () => {
-      const result = await confirmMfaEnrollment({ code: values.code ?? "" });
+      const result = await confirmMfaEnrollment({ code: values.code ?? "", next: new URLSearchParams(window.location.search).get("next") ?? undefined });
       if (result.ok) {
         setDone(result.data);
         return;

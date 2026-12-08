@@ -10,10 +10,11 @@ import { getUserForAdmin } from "@/features/admin/server/admin-users";
 import { requirePermission } from "@/lib/auth/require";
 import { getServerDeps } from "@/lib/server-deps";
 import { countryNameOf, countryOptions } from "@/lib/countries";
+import { DISPLAY_TIME_ZONE } from "@/lib/time/format-date";
 
 export const metadata: Metadata = { title: "User" };
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" });
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: DISPLAY_TIME_ZONE });
 
 async function User({ params }: { params: Promise<{ userId: string }> }) {
   const viewer = await requirePermission("user:read");
