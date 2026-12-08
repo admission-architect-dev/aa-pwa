@@ -6,7 +6,7 @@ vi.mock("@/features/profiles/server/profile", () => ({ getOwnProfile: vi.fn() })
 vi.mock("@/lib/auth/current-user", () => ({ getCurrentUser: vi.fn() }));
 
 import type { AdminUserRow } from "../server/admin-users";
-import { ACCOUNT_STATUS_WORDS, AdminUserList, ROLE_WORDS } from "./user-list";
+import { ACCOUNT_STATUS_WORDS, AdminUserList, ROLE_WORDS, RoleAndStatus } from "./user-list";
 
 const row = (index: number, over: Partial<AdminUserRow> = {}): AdminUserRow => ({
   id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
@@ -15,10 +15,26 @@ const row = (index: number, over: Partial<AdminUserRow> = {}): AdminUserRow => (
   role: "student",
   status: "active",
   createdAt: "2026-11-29T10:00:00.000Z",
+  under18: false,
+  parentNames: [],
   ...over,
 });
 
 describe("admin users list", () => {
+  it("B16: labels under-18s and names their approved parent, on the table and the phone cards", () => {
+    const html = renderToStaticMarkup(<AdminUserList users={[row(1, { name: "Young Student", under18: true, parentNames: ["Amina Parent"] }), row(2, { name: "Adult Student" })]} />);
+    expect(html.match(/>Under 18</g)).toHaveLength(2);
+    expect(html.match(/Parent: Amina Parent/g)).toHaveLength(2);
+    const adult = html.slice(html.indexOf("Adult Student"), html.indexOf("Adult Student") + 400);
+    expect(adult).not.toContain("Under 18");
+    expect(adult).not.toContain("Parent:");
+  });
+
+  it("B16: the user page's role line shows the Under 18 pill only when it applies", () => {
+    expect(renderToStaticMarkup(<RoleAndStatus role="student" status="active" under18 />)).toContain(">Under 18<");
+    expect(renderToStaticMarkup(<RoleAndStatus role="student" status="active" />)).not.toContain("Under 18");
+  });
+
   it("writes roles and statuses in words", () => {
     expect(ROLE_WORDS.content_editor).toBe("Content editor");
     expect(ROLE_WORDS.super_admin).toBe("Super admin");

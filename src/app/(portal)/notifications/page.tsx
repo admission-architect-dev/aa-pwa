@@ -9,13 +9,14 @@ import { MarkAllReadButton, MarkReadButton, PreferencesForm } from "@/features/n
 import { notificationCopy } from "@/features/notifications/notification-types";
 import { getOwnPreferences, listOwnNotifications } from "@/features/notifications/server/notification-center";
 import { requireUser } from "@/lib/auth/require";
+import { DISPLAY_TIME_ZONE } from "@/lib/time/format-date";
 
 export const metadata: Metadata = {
   title: "Notifications",
   description: "Updates on your applications, bookings and requests.",
 };
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: DISPLAY_TIME_ZONE });
 
 async function NotificationCentre() {
   const user = await requireUser();

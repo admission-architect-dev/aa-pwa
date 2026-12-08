@@ -14,7 +14,7 @@ import {
 } from "@/features/bookings/server/booking-flow";
 import { saveNoteDefinition } from "@/features/bookings/server/booking-notes";
 import { bookingIcsDefinition, getBookingDetail } from "@/features/bookings/server/booking-queries";
-import { BookingLockModel, BookingModel, type SessionTypeRecord } from "@/features/bookings/server/booking.model";
+import { BookingLockModel, BookingModel, MentorProfileModel, type SessionTypeRecord } from "@/features/bookings/server/booking.model";
 import { createSessionTypeDefinition, setMentorListedDefinition, updateMentorProfileDefinition } from "@/features/bookings/server/mentors";
 import { NotificationModel } from "@/features/notifications/server/notification.model";
 import { createProductDefinition, setPriceDefinition } from "@/features/payments/server/catalog";
@@ -88,6 +88,20 @@ describe("BOOK mentorship bookings", () => {
     freeType = expectOk(
       await runAs(createSessionTypeDefinition, { name: "Discovery call", description: "", durationMinutes: 30, bufferBeforeMinutes: 0, bufferAfterMinutes: 0, minNoticeHours: 12, maxAdvanceDays: 60, productId: null }, admin, deps),
     ).id;
+  });
+
+  it("QA #17: the server refuses overlapping weekly hours on one day and keeps the saved hours", async () => {
+    const profile = (weeklyRules: { weekday: number; start: string; end: string }[]) => ({ headline: "UK admissions", bio: "", destinations: ["GB"], timeZone: "Asia/Karachi", weeklyRules });
+    const refused = await runAs(updateMentorProfileDefinition, profile([{ weekday: 1, start: "09:00", end: "12:00" }, { weekday: 1, start: "11:00", end: "14:00" }]), mentor, deps);
+    expect(refused).toMatchObject({ ok: false, status: 400, code: "VALIDATION_FAILED" });
+    expect(!refused.ok && refused.message).toContain("These hours overlap. Change one before saving.");
+    const saved = await MentorProfileModel.findById(mentor.id, { weeklyRules: 1 }).lean();
+    expect(saved?.weeklyRules).toHaveLength(7);
+    expect(saved?.weeklyRules.every((rule) => rule.start === "09:00" && rule.end === "17:00")).toBe(true);
+
+    const touching = [{ weekday: 1, start: "09:00", end: "12:00" }, { weekday: 1, start: "12:00", end: "14:00" }, { weekday: 2, start: "10:00", end: "13:00" }];
+    expectOk(await runAs(updateMentorProfileDefinition, profile(touching), mentor, deps));
+    expect((await MentorProfileModel.findById(mentor.id, { weeklyRules: 1 }).lean())?.weeklyRules).toHaveLength(3);
   });
 
   it("BOOK-02 acceptance: 20 parallel requests for one slot give exactly one hold; the rest get 409", async () => {

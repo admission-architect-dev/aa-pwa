@@ -21,7 +21,7 @@ import { listInterns, listOwnEnrolments, reviewQueue, studentEnrolment } from ".
 import { listApplicants, listOwnApplications } from "../server/intern-applications";
 import { InternApplicationModel, ProgrammeModel, type ProgrammeRecord } from "../server/internship.model";
 import { listThread, minorMessages, openReports } from "../server/messages";
-import { browseProgrammes, emailMatchesWebsite, getPublicProgramme, hasSafeguarding, listManagedProgrammes, listPartners } from "../server/programmes";
+import { browseProgrammes, emailMatchesWebsite, getPublicProgramme, hasSafeguarding, listManagedProgrammes, listOrgSupervisors, listPartners } from "../server/programmes";
 import {
   AddMemberForm,
   ApplyForm,
@@ -401,6 +401,7 @@ export async function PartnerHome({ user }: { user: SessionUser }) {
     );
   }
   const safeguarded = hasSafeguarding(org, user.id);
+  const supervisors = await listOrgSupervisors(org);
   return (
     <div className="mt-6 flex flex-col gap-6">
       <div className={`${CARD} sm:p-5`}>
@@ -447,6 +448,23 @@ export async function PartnerHome({ user }: { user: SessionUser }) {
         <h2 id="members" className="mb-3 text-lg font-bold text-brand">
           Supervisors
         </h2>
+        {/* QA #40: who is in the organisation now, with their role and safeguarding status. */}
+        {supervisors.length > 0 ? (
+          <ul className="mb-4 flex flex-col divide-y divide-line">
+            {supervisors.map((supervisor) => (
+              <li key={supervisor.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="font-semibold break-words">
+                    {supervisor.name}
+                    {supervisor.id === user.id ? " (you)" : ""}
+                  </p>
+                  <p className="text-sm text-ink-muted">{supervisor.role === "lead" ? "Organisation lead" : "Supervisor"}</p>
+                </div>
+                <StatusPill tone={supervisor.safeguarded ? "success" : "warning"}>{supervisor.safeguarded ? "Safeguarding accepted" : "Safeguarding not accepted yet"}</StatusPill>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <AddMemberForm orgId={org._id} />
       </section>
     </div>

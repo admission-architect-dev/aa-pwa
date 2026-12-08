@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../server/actions", () => ({ searchUniversities: vi.fn(), explainUniversityResults: vi.fn(), addFavourite: vi.fn(), removeFavourite: vi.fn() }));
 
-import { NO_GRADE_REASON } from "../matching";
 import { FinderSearch, gradeCompared } from "./finder-search";
 
 const render = (profileLevel: "masters" | null) => renderToStaticMarkup(<FinderSearch countries={["GB", "CA"]} savedIds={[]} profileLevel={profileLevel} />);
@@ -29,7 +28,7 @@ describe("FinderSearch", () => {
   });
 
   it("treats a result as having no fit when grades couldn't be compared", () => {
-    expect(gradeCompared({ reasons: [NO_GRADE_REASON] })).toBe(false);
-    expect(gradeCompared({ reasons: ["Your grades meet the stated requirement."] })).toBe(true);
+    expect(gradeCompared({ fit: "unknown" })).toBe(false);
+    expect(gradeCompared({ fit: "target" })).toBe(true);
   });
 });
