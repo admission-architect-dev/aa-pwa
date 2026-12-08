@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SessionUser } from "@/lib/auth/session";
 import { AppError } from "@/lib/errors/app-error";
+import { ageOn as sharedAgeOn } from "@/lib/time/age";
 
 import { type EnrolmentRecord, EnrolmentModel, type PartnerOrgRecord, PartnerOrgModel, type ProgrammeRecord, ProgrammeModel } from "./internship.model";
 
@@ -52,13 +53,10 @@ export async function ownEnrolment(user: SessionUser, enrolmentId: string): Prom
   return enrolment;
 }
 
-/** Whole years between a YYYY-MM-DD birth date and a moment. */
+/** Whole years between a YYYY-MM-DD birth date and a moment, on Pakistan dates (the shared rule in lib/time/age). */
 export function ageOn(dateOfBirth: string | null | undefined, now: Date): number | null {
   if (!dateOfBirth || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) return null;
-  const [year, month, day] = dateOfBirth.split("-").map(Number) as [number, number, number];
-  let age = now.getUTCFullYear() - year;
-  if (now.getUTCMonth() + 1 < month || (now.getUTCMonth() + 1 === month && now.getUTCDate() < day)) age -= 1;
-  return age;
+  return sharedAgeOn(dateOfBirth, now);
 }
 
 /** "YYYY-MM-DD" for a day count after a date. */
