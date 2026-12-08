@@ -1,3 +1,9 @@
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
+
+# Security fixes for dev-only tools (Dependabot alerts, risk register R131).
+# Remove once eslint and friends pull in the fixed versions themselves.
+overrides:
+  "cross-spawn@>=7.0.0 <7.1.1": "^7.1.1"
+  "minimatch@>=11.0.6 <11.0.10": "^11.0.10"
