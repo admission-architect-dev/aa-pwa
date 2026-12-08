@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
@@ -25,5 +26,16 @@ describe("installable app icons (PWA, 2026-11-28)", () => {
   it("has a 180 px home-screen icon for iPhone (iOS ignores SVG icons)", () => {
     expect(existsSync("src/app/apple-icon.png")).toBe(true);
     expect(pngSize("src/app/apple-icon.png")).toEqual([180, 180]);
+  });
+
+  it("uses the Admission Architect emblem, not the Next.js starter or the AA placeholder", () => {
+    const md5 = (path: string) => createHash("md5").update(readFileSync(path)).digest("hex");
+    // The create-next-app favicon shipped with the first skeleton commit.
+    expect(md5("src/app/favicon.ico")).not.toBe("2be26fb5639bc7a24d9c816567b0de5f");
+    for (const svg of ["public/icons/icon.svg", "public/icons/maskable-icon.svg"]) {
+      const text = readFileSync(svg, "utf8");
+      expect(text).toContain("logo-emblem.png");
+      expect(text).not.toContain(">AA</text>");
+    }
   });
 });

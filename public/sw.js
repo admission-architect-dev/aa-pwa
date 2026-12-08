@@ -6,7 +6,7 @@
  * hold personal data (SRD 5.6: personal data is no-store). When there's no
  * connection, a page visit shows the offline page instead.
  */
-const VERSION = "aa-sw-v1";
+const VERSION = "aa-sw-v2"; // v2: icons now use the Admission Architect emblem.
 const STATIC_CACHE = `${VERSION}-static`;
 const PRECACHE = ["/offline", "/icons/icon.svg", "/icons/maskable-icon.svg"];
 
