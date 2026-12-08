@@ -199,6 +199,14 @@ describe("admin dashboard (Admin-Dashboard)", () => {
     expect(html).toContain('href="/admin/audit"');
   });
 
+  it("B17: recent activity names the person when the name is known", () => {
+    const named = [{ ...activity[0]!, actorName: "Sara Admin" }, activity[1]!];
+    const html = renderToStaticMarkup(<AdminHomeView tiles={tiles} superAdmin={null} activity={named} />);
+    expect(html).toContain(">Sara Admin<");
+    expect(html).not.toContain("An admin");
+    expect(html).toContain("The system");
+  });
+
   it("hides recent activity for accounts without audit access", () => {
     const html = renderToStaticMarkup(<AdminHomeView tiles={tiles} superAdmin={null} activity={null} />);
     expect(html).not.toContain("Recent activity");

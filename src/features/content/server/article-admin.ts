@@ -11,6 +11,7 @@ import { AppError, type ErrorDetail } from "@/lib/errors/app-error";
 
 import { ARTICLES_CACHE_TAG, type ArticleType, DEFAULT_AUTHOR_NAME, type RevisionKind } from "../constants/article.constants";
 import { articleActionSchema, createArticleSchema, listRevisionsSchema, rollbackArticleSchema, saveArticleSchema, type SaveArticleInput } from "../schemas/article.schema";
+import { type AssistantStatus, assistantStatus } from "@/features/knowledge-base/assistant-status";
 import { syncArticleChunks } from "@/features/knowledge-base/server/kb-index";
 
 import { type Article, type ArticleContent, ArticleModel, ArticleRevisionModel } from "./article.model";
@@ -234,13 +235,15 @@ export type StudioArticleRow = {
   title: string;
   isLive: boolean;
   hasUnpublishedChanges: boolean;
+  /** QA #33: null for drafts; otherwise whether the AI assistant uses the live copy, and why not. */
+  assistant: AssistantStatus | null;
   updatedAt: string;
 };
 
 export type StudioRevision = { id: string; number: number; kind: RevisionKind; title: string; createdAt: string };
 
 export type StudioArticle = {
-  article: Omit<StudioArticleRow, "title" | "updatedAt"> & { slugLocked: boolean; revision: number; draft: ArticleContent };
+  article: Omit<StudioArticleRow, "title" | "updatedAt" | "assistant"> & { slugLocked: boolean; revision: number; draft: ArticleContent };
   revisions: StudioRevision[];
   hasMoreRevisions: boolean;
 };
@@ -250,7 +253,7 @@ function hasChanges(article: Pick<Article, "draft" | "live">): boolean {
 }
 
 /** For Studio pages, which check `content:manage` themselves. */
-export async function listStudioArticles(): Promise<StudioArticleRow[]> {
+export async function listStudioArticles(now: Date): Promise<StudioArticleRow[]> {
   const rows = await ArticleModel.find().sort({ updatedAt: -1 }).limit(ARTICLES_SHOWN).lean();
   return rows.map((article) => ({
     id: article._id,
@@ -259,6 +262,7 @@ export async function listStudioArticles(): Promise<StudioArticleRow[]> {
     title: article.draft.title,
     isLive: article.live !== null,
     hasUnpublishedChanges: hasChanges(article),
+    assistant: assistantStatus(article.live, now),
     updatedAt: article.updatedAt.toISOString(),
   }));
 }
