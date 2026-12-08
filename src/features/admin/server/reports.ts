@@ -126,7 +126,30 @@ export const exportCsvDefinition = {
 
 // ─── Audit log viewer and archive (AUD-01, AUD-02) ─────────────────────────
 
-export type AuditRow = { id: string; at: string; actor: string; action: string; target: string; ip: string | null; before: unknown; after: unknown };
+/**
+ * actor/target keep the raw "role id" / "type id" text (filters and exports use ids). B17: actorName and
+ * targetName add the person's name for user actors and user targets ("Deleted account" when the
+ * account is gone); null for jobs, visitors and non-person targets.
+ */
+export type AuditRow = {
+  id: string;
+  at: string;
+  actor: string;
+  actorId: string | null;
+  actorRole: string | null;
+  actorName: string | null;
+  action: string;
+  target: string;
+  targetType: string;
+  targetId: string | null;
+  targetName: string | null;
+  ip: string | null;
+  before: unknown;
+  after: unknown;
+};
+
+/** Shown when an audit entry names an account that no longer exists. */
+export const DELETED_ACCOUNT = "Deleted account";
 
 export async function listAudit(filter: { action?: string; targetId?: string; actorId?: string; before?: string }): Promise<AuditRow[]> {
   const query: Record<string, unknown> = {};
@@ -135,12 +158,28 @@ export async function listAudit(filter: { action?: string; targetId?: string; ac
   if (filter.actorId) query["actor.id"] = filter.actorId.slice(0, 64);
   if (filter.before && !Number.isNaN(Date.parse(filter.before))) query.createdAt = op({ $lt: new Date(filter.before) });
   const entries = await AuditEntryModel.find(query).sort({ createdAt: -1 }).limit(100).lean();
+  // B17: every person on this page of entries, in one query.
+  const personIds = new Set<string>();
+  for (const entry of entries) {
+    if (entry.actor.type === "user") personIds.add(entry.actor.id);
+    if (entry.targetType === "user" && entry.targetId) personIds.add(entry.targetId);
+  }
+  const names = new Map(
+    personIds.size > 0 ? (await UserModel.find({ _id: op({ $in: [...personIds] }) }, { name: 1 }).lean()).map((person) => [person._id, person.name]) : [],
+  );
+  const nameOf = (id: string) => names.get(id) ?? DELETED_ACCOUNT;
   return entries.map((entry) => ({
     id: entry._id,
     at: entry.createdAt.toISOString(),
     actor: entry.actor.type === "user" ? `${entry.actor.role} ${entry.actor.id}` : entry.actor.type === "system" ? `job ${entry.actor.job}` : "guest",
+    actorId: entry.actor.type === "user" ? entry.actor.id : null,
+    actorRole: entry.actor.type === "user" ? entry.actor.role : null,
+    actorName: entry.actor.type === "user" ? nameOf(entry.actor.id) : null,
     action: entry.action,
     target: `${entry.targetType}${entry.targetId ? ` ${entry.targetId}` : ""}`,
+    targetType: entry.targetType,
+    targetId: entry.targetId,
+    targetName: entry.targetType === "user" && entry.targetId ? nameOf(entry.targetId) : null,
     ip: entry.ip,
     before: entry.before,
     after: entry.after,

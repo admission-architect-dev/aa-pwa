@@ -36,6 +36,25 @@ describe("ADM and AUD", () => {
     expect((await searchUsers({ q: "", role: "student" })).length).toBe(2);
   });
 
+  it("B17: the audit log names the person who acted and the person acted on; ids stay; gone accounts say so", async () => {
+    const admin = await makeUser("admin", { name: "Sara Admin" });
+    const student = await makeUser("student", { name: "Ali Student" });
+    const gone = await makeUser("student", { name: "Gone Student" });
+    await recordAudit({ actor: { type: "user", id: admin.id, role: "admin" }, action: "b17.user", targetType: "user", targetId: student.id });
+    await recordAudit({ actor: { type: "user", id: gone.id, role: "student" }, action: "b17.gone", targetType: "user", targetId: gone.id });
+    await recordAudit({ actor: { type: "system", job: "nightly" }, action: "b17.job", targetType: "order", targetId: "order-1" });
+    await recordAudit({ actor: { type: "guest" }, action: "b17.guest", targetType: "lead", targetId: null });
+    await UserModel.deleteOne({ _id: gone.id });
+
+    const rows = new Map((await listAudit({ action: "b17." })).map((row) => [row.action, row]));
+    expect(rows.get("b17.user")).toMatchObject({ actorName: "Sara Admin", actorRole: "admin", actorId: admin.id, targetName: "Ali Student", targetId: student.id, actor: `admin ${admin.id}` });
+    expect(rows.get("b17.gone")).toMatchObject({ actorName: "Deleted account", targetName: "Deleted account" });
+    expect(rows.get("b17.job")).toMatchObject({ actorName: null, actorId: null, targetName: null, target: "order order-1" });
+    expect(rows.get("b17.guest")).toMatchObject({ actorName: null, actor: "guest", targetName: null });
+    expect((await listAudit({ actorId: admin.id })).map((row) => row.action)).toEqual(["b17.user"]);
+    expect((await listAudit({ targetId: student.id })).map((row) => row.action)).toEqual(["b17.user"]);
+  });
+
   it("suspending signs the person out everywhere and is audited with a reason; staff can't act on a Super Admin", async () => {
     const admin = await makeUser("admin");
     const student = await makeUser("student");

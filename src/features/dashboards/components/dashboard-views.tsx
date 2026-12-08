@@ -473,7 +473,7 @@ export async function CounsellorHome({ user }: { user: SessionUser }) {
 // ─── Admin / Super Admin ───────────────────────────────────────────────────
 
 export type AdminTile = { label: string; value: number; href: string; warn: boolean };
-export type AdminActivity = { id: string; at: string; actor: string; action: string };
+export type AdminActivity = { id: string; at: string; actor: string; actorName?: string | null; action: string };
 type AdminHomeData = { tiles: readonly AdminTile[]; superAdmin: { spend: { label: string; percent: number }[] } | null; activity: readonly AdminActivity[] | null };
 
 const activityTime = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Karachi" });
@@ -594,7 +594,7 @@ export function AdminHomeView({ tiles, superAdmin, activity }: AdminHomeData) {
                   <li key={entry.id} className="flex gap-3 py-2 text-sm">
                     <span className="w-28 shrink-0 text-ink-muted tabular-nums">{activityTime(entry.at)}</span>
                     <span className="min-w-0 break-words">
-                      <span className="font-semibold">{auditActorLabel(entry.actor)}</span> · {auditActionLabel(entry.action)}
+                      <span className="font-semibold">{auditActorLabel(entry.actor, entry.actorName)}</span> · {auditActionLabel(entry.action)}
                     </span>
                   </li>
                 ))}
@@ -646,7 +646,7 @@ export async function AdminHome({ user }: { user: SessionUser }) {
   const data = await adminDashboard(user, now());
   // Only for accounts that may read the audit log (the audit page checks the same permission).
   const activity = user.permissions.has("audit:read")
-    ? (await listAudit({})).slice(0, 5).map((row) => ({ id: row.id, at: row.at, actor: row.actor, action: row.action }))
+    ? (await listAudit({})).slice(0, 5).map((row) => ({ id: row.id, at: row.at, actor: row.actor, actorName: row.actorName, action: row.action }))
     : null;
   return (
     <>
