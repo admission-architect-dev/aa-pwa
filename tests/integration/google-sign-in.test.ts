@@ -199,6 +199,17 @@ describe("AUTH-04 Sign in with Google", () => {
       expect(await googleAccounts()).toBe(0);
     });
 
+    it("R31: never stores Google's access, refresh or ID token, on sign-up or on a later sign-in", async () => {
+      await googleRoundTrip(google.idToken());
+      await googleRoundTrip(google.idToken());
+      const account = await UserModel.db.collection("accounts").findOne({ providerId: "google" });
+      expect(account).toBeTruthy();
+      expect(account?.accessToken ?? null).toBeNull();
+      expect(account?.refreshToken ?? null).toBeNull();
+      expect(account?.idToken ?? null).toBeNull();
+      expect(JSON.stringify(account)).not.toContain("fake-access-token");
+    });
+
     it("signs a returning Google user in and sends them on to /continue", async () => {
       await googleRoundTrip(google.idToken());
       const { location, response } = await googleRoundTrip(google.idToken());
