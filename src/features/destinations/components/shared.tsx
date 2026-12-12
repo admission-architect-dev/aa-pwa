@@ -4,14 +4,11 @@ import clsx from "clsx";
 
 import type { Destination, TagDefinition } from "../data/types";
 import { bestForHref, destinationHref, type Faq, fact, HUB_PATH } from "../lib";
-import { serializeJsonLd } from "../seo";
 
 export const SECTION = "mx-auto max-w-content px-4 sm:px-6";
 export const H2 = "text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em] text-brand sm:text-[2.125rem]";
 
-export function JsonLd({ data }: { data: unknown }) {
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(data) }} />;
-}
+export { JsonLd } from "@/components/seo/json-ld";
 
 export function Breadcrumbs({ items }: { items: readonly { name: string; href?: string }[] }) {
   return (

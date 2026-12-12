@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { EnquiryForm } from "@/features/leads/components/enquiry-form";
+import { pageMetadata } from "@/lib/seo/page-metadata";
 
-export const metadata: Metadata = {
-  title: "Contact",
-  description: "Tell us where you want to study. A counsellor will reply within 24 hours.",
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Contact us",
+  description:
+    "Tell The Admission Architect where you want to study and what help you need. A counsellor will reply within 24 hours to plan your next steps with you.",
+  path: "/contact",
+});
 
 export default function ContactPage() {
   return (

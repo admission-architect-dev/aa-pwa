@@ -3,11 +3,14 @@ import Link from "next/link";
 
 import { LegalPage } from "@/components/layout/legal-page";
 import { LEGAL_LOCATION, LEGAL_NAME, PRIVACY_EMAIL } from "@/config/legal";
+import { pageMetadata } from "@/lib/seo/page-metadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Terms of Use",
-  description: "The rules for using the Admission Architect website and its free tools.",
-};
+  description:
+    "The rules for using The Admission Architect website and its free tools, including accounts, under-18s, fair use, our content and the limits of our guidance.",
+  path: "/terms",
+});
 
 /*
  * Covers the Phase 0 site only (no payments, bookings or internships yet).

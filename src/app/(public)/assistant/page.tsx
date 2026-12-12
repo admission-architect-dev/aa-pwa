@@ -10,12 +10,14 @@ import { findAssistantTopic } from "@/features/knowledge-base/server/kb-retrieve
 import { prepareDatabase } from "@/lib/access/prepare-database";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getServerDeps } from "@/lib/server-deps";
+import { pageMetadata } from "@/lib/seo/page-metadata";
 
-export const metadata: Metadata = {
-  title: "Ask Archie, our AI study-abroad guide",
-  description: "Archie is Admission Architect's AI assistant. Ask about studying abroad and get answers from our published guides, or a labelled general answer.",
-  alternates: { canonical: "/assistant" },
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Ask Archie, our AI study guide",
+  description:
+    "Archie is The Admission Architect's AI assistant. Ask about studying abroad and get answers from our published guides, or a clearly labelled general answer.",
+  path: "/assistant",
+});
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 

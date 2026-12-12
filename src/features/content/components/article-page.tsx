@@ -3,6 +3,9 @@ import Link from "next/link";
 import { notFound, unstable_rethrow } from "next/navigation";
 
 import { EmptyState } from "@/components/feedback/empty-state";
+import { JsonLd } from "@/components/seo/json-ld";
+import { webPageWithBreadcrumbs } from "@/lib/seo/json-ld";
+import { fullTitle, MAX_TITLE, pageMetadata } from "@/lib/seo/page-metadata";
 
 import { ARTICLE_TYPE_PATHS, type ArticleType } from "../constants/article.constants";
 import { slugSchema } from "../schemas/article.schema";
@@ -30,13 +33,16 @@ export async function articleMetadata(type: ArticleType, slug: string): Promise<
   if (!article) notFound();
   const path = `${ARTICLE_TYPE_PATHS[type]}/${article.slug}`;
   const title = article.seoTitle || article.title;
-  const description = article.seoDescription || article.summary;
-  return {
+  return pageMetadata({
     title,
-    description,
-    alternates: { canonical: path },
-    openGraph: { type: "article", title, description, url: path, publishedTime: article.firstPublishedAt, modifiedTime: article.publishedAt },
-  };
+    // Keep the brand suffix only when the whole title still fits in search results.
+    absolute: fullTitle(title).length > MAX_TITLE,
+    description: article.seoDescription || article.summary,
+    path,
+    type: "article",
+    publishedTime: article.firstPublishedAt,
+    modifiedTime: article.publishedAt,
+  });
 }
 
 /** JSON-LD for the visible article. `<` is escaped so content can't close the script tag. */
@@ -74,6 +80,16 @@ export async function ArticleView({ type, slug }: { type: ArticleType; slug: str
   return (
     <article className="mx-auto max-w-content px-4 py-10 sm:px-6">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: articleJsonLd(article, path) }} />
+      <JsonLd
+        data={webPageWithBreadcrumbs(
+          { name: article.title, description: article.summary, path, dateModified: article.publishedAt },
+          [
+            { name: "Home", path: "/" },
+            { name: SECTION_LABELS[type], path: ARTICLE_TYPE_PATHS[type] },
+            { name: article.title, path },
+          ],
+        )}
+      />
       <nav aria-label="Breadcrumb" className="text-sm">
         <Link href={ARTICLE_TYPE_PATHS[type]} className="font-semibold text-brand-strong">
           {SECTION_LABELS[type]}

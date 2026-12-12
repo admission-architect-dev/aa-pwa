@@ -1,0 +1,23 @@
+# The Admission Architect
+
+> Study-abroad guidance, tools and mentors for students applying to the UK, USA, Canada, Australia and Europe
+
+## Destinations
+
+- [Compare study destinations](https://theadmissionarchitect.com/study-in): intakes, tuition, work rights and work after graduating, side by side
+- [Study in the UK](https://theadmissionarchitect.com/study-in/uk)
+- [Study in the USA](https://theadmissionarchitect.com/study-in/usa)
+- [Study in Canada](https://theadmissionarchitect.com/study-in/canada)
+- [Study in Australia](https://theadmissionarchitect.com/study-in/australia)
+- [Study in Europe](https://theadmissionarchitect.com/study-in/europe)
+
+## Guides and insights
+
+- [Guides](https://theadmissionarchitect.com/guides): step-by-step guides to studying abroad
+- [Insights](https://theadmissionarchitect.com/insights): news and analysis on admissions and study destinations
+
+## Free tools
+
+- [UK student living cost calculator](https://theadmissionarchitect.com/cost-calculator)
+- [Free IELTS Reading practice test](https://theadmissionarchitect.com/ielts-sample)
+- [Ask Archie, our AI study guide](https://theadmissionarchitect.com/assistant)
