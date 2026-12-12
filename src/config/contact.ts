@@ -4,9 +4,9 @@
  */
 export const CONTACT = {
   email: "info@theadmissionarchitect.com",
-  phone: "+92 319 1015697",
-  phoneHref: "tel:+923191015697",
-  whatsappHref: "https://wa.me/923191015697",
+  phone: "+92 339 7114725",
+  phoneHref: "tel:+923397114725",
+  whatsappHref: "https://wa.me/923397114725",
 } as const;
 
 export type SocialNetwork = "instagram" | "linkedin" | "facebook" | "tiktok";
