@@ -12,6 +12,7 @@ import { HomeMadeForYou } from "./home-made-for-you";
 import { HomeMentors } from "./home-mentors";
 import { HomeServices } from "./home-services";
 import { HomeTools } from "./home-tools";
+import { DESTINATIONS } from "@/features/destinations/data/destinations";
 
 const OPEN: JoinLink = { href: "/register", label: "Get started", signUpOpen: true };
 const CLOSED: JoinLink = { href: "/#waitlist", label: "Join the waitlist", signUpOpen: false };
@@ -103,12 +104,13 @@ describe("home page sections (A-Home)", () => {
     expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(/\[[^\]]*\]/);
   });
 
-  it("links each of the five postcards to its destination page", () => {
+  it("links one postcard per destination to its page, plus the comparison hub", () => {
     const html = render(<HomeDestinations />);
-    for (const [slug, name] of [["uk", "the UK"], ["usa", "the USA"], ["canada", "Canada"], ["australia", "Australia"], ["europe", "Europe"]]) {
-      expect(html).toMatch(new RegExp(`<a [^>]*href="/study-in/${slug}"[^>]*>.*?Study in ${name}.*?</a>`));
+    for (const destination of DESTINATIONS) {
+      expect(html).toMatch(new RegExp(`<a [^>]*href="/study-in/${destination.slug}"[^>]*>.*?${destination.title}.*?</a>`));
     }
-    expect(html.match(/<a /g)).toHaveLength(5);
+    expect(html).toMatch(/<a [^>]*href="\/study-in"[^>]*>Compare destinations side by side<\/a>/);
+    expect(html.match(/<a /g)).toHaveLength(DESTINATIONS.length + 1);
     expect(html).not.toContain('href="#"');
   });
 

@@ -25,9 +25,11 @@ describe("PublicFooter (approved compact footer)", () => {
     for (const href of ["/terms", "/privacy", "/privacy#cookies"]) expect(html).toContain(`href="${href}"`);
   });
 
-  it("has Services, Resources and Company columns and no destinations column", () => {
+  it("has Services, Resources and Company columns, and one Destinations link to the hub instead of a country list", () => {
     for (const title of ["Services", "Resources", "Company"]) expect(html).toContain(`aria-label="${title}"`);
-    expect(html).not.toMatch(/Destinations/i);
+    expect(html).not.toContain('aria-label="Destinations"');
+    expect(html.match(/href="\/study-in"[^>]*>Destinations<\/a>/g)).toHaveLength(1);
+    expect(html).not.toMatch(/href="\/study-in\/[a-z]/);
   });
 
   it("shows the brand copyright line", () => {

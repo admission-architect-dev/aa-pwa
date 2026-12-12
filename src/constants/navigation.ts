@@ -7,10 +7,11 @@ export type NavItem = {
 };
 
 /**
- * Main public navigation (redesign, Dec 2026): five links so it fits one row on desktop.
+ * Main public navigation (redesign, Dec 2026), one row on desktop.
  * Only pages that exist today; Contact lives in the footer.
  */
 export const PUBLIC_NAV: readonly NavItem[] = [
+  { href: "/study-in", label: "Destinations" },
   { href: "/guides", label: "Guides" },
   { href: "/cost-calculator", label: "Cost calculator" },
   { href: "/ielts-sample", label: "Free IELTS test" },
@@ -21,7 +22,7 @@ export const PUBLIC_NAV: readonly NavItem[] = [
 export type NavGroup = { title: string; items: readonly NavItem[] };
 
 /**
- * Footer link columns (approved: Services, Resources, Company; no destinations).
+ * Footer link columns (approved: Services, Resources, Company). Destinations links to the hub, not a country list.
  * Only public pages that exist; add the rest as their pages are built.
  */
 export const FOOTER_NAV: readonly NavGroup[] = [
@@ -36,6 +37,7 @@ export const FOOTER_NAV: readonly NavGroup[] = [
   {
     title: "Resources",
     items: [
+      { href: "/study-in", label: "Destinations" },
       { href: "/guides", label: "Guides" },
       { href: "/insights", label: "Insights" },
       { href: "/cost-calculator", label: "Cost calculator" },

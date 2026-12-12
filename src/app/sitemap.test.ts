@@ -7,13 +7,31 @@ vi.mock("@/features/content/server/content-queries", () => ({
   },
 }));
 
+import { DESTINATIONS } from "@/features/destinations/data/destinations";
+import { TAG_DEFINITIONS } from "@/features/destinations/data/tags";
+import { eligibleTags } from "@/features/destinations/lib";
+
 import sitemap from "./sitemap";
 
 describe("sitemap", () => {
-  it("lists the five destination pages, even when the database is down", async () => {
+  it("lists the hub and every destination page from the data, even when the database is down", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const urls = (await sitemap()).map((entry) => new URL(entry.url).pathname);
-    for (const slug of ["uk", "usa", "canada", "australia", "europe"]) expect(urls).toContain(`/study-in/${slug}`);
+    const entries = await sitemap();
+    const urls = entries.map((entry) => new URL(entry.url).pathname);
+    expect(urls).toContain("/study-in");
+    for (const destination of DESTINATIONS) {
+      expect(urls).toContain(`/study-in/${destination.slug}`);
+      expect(entries.find((entry) => new URL(entry.url).pathname === `/study-in/${destination.slug}`)?.lastModified).toBe(destination.dateModified);
+    }
     expect(urls).toContain("/about");
+  });
+
+  it("lists only the \"best for\" pages with enough destinations, and never filtered hub views", async () => {
+    const entries = await sitemap();
+    const urls = entries.map((entry) => new URL(entry.url).pathname);
+    const eligible = new Set(eligibleTags().map((definition) => definition.tag));
+    for (const definition of TAG_DEFINITIONS) expect(urls.includes(`/study-in/best-for/${definition.tag}`)).toBe(eligible.has(definition.tag));
+    expect(entries.some((entry) => entry.url.includes("?"))).toBe(false);
+    expect(new Set(urls).size).toBe(urls.length);
   });
 });

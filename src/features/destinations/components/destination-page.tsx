@@ -8,31 +8,22 @@ import { ArchImage } from "@/components/ui/arch-image";
 import { buttonClassName } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
+import { BackgroundVideo } from "@/features/content/components/background-video";
 import { finderHrefFor } from "@/features/university-finder/finder-link";
 
-import { type Destination, DESTINATION_SLUGS, DESTINATIONS, destinationHref, FINDER_COUNTRY, getDestination, RULES_CHANGE_NOTE } from "../constants/destinations";
-import { BackgroundVideo } from "./background-video";
+import { PAKISTAN_ATTESTATION } from "../data/destinations";
+import type { Destination } from "../data/types";
+import { allDestinations, childDestinations, destinationHref, eligibleTags, getDestination, HUB_PATH } from "../lib";
+import { destinationJsonLd } from "../seo";
+import { BestForLinks, Breadcrumbs, FaqSection, H2, JsonLd, SECTION } from "./shared";
 
-const SECTION = "mx-auto max-w-content px-4 sm:px-6";
+/** Shown under the essentials on every destination page. */
+export const RULES_CHANGE_NOTE = "Visa rules and fees change. We check the latest rules with you before you apply.";
 
 function DestinationHero({ destination }: { destination: Destination }) {
   return (
     <section aria-labelledby="destination-title" className={clsx(SECTION, "pt-6 pb-16 sm:pt-8 md:pb-20")}>
-      <nav aria-label="Breadcrumb" className="mb-7 text-sm text-ink-muted">
-        <ol className="flex flex-wrap items-center gap-x-2">
-          <li>
-            <Link href="/" className="inline-flex min-h-11 items-center text-ink-muted underline-offset-2 hover:text-brand hover:underline">
-              Home
-            </Link>
-          </li>
-          <li aria-hidden="true">/</li>
-          <li>
-            <span aria-current="page" className="font-semibold text-brand">
-              {destination.title}
-            </span>
-          </li>
-        </ol>
-      </nav>
+      <Breadcrumbs items={[{ name: "Home", href: "/" }, { name: "Destinations", href: HUB_PATH }, { name: destination.title }]} />
       <div className="grid items-center gap-14 lg:grid-cols-2">
         <div className="flex flex-col gap-6">
           <p className="text-[0.8125rem] font-bold tracking-[0.14em] text-gold-ink uppercase">Destination guide</p>
@@ -41,7 +32,7 @@ function DestinationHero({ destination }: { destination: Destination }) {
           </h1>
           <p className="max-w-[520px] text-[1.0625rem] leading-relaxed text-ink-muted sm:text-lg">{destination.intro}</p>
           <div className="flex flex-wrap gap-3">
-            <Link href={finderHrefFor(FINDER_COUNTRY[destination.slug])} className={buttonClassName({ size: "lg" })}>
+            <Link href={finderHrefFor(destination.finderCountry)} className={buttonClassName({ size: "lg" })}>
               {destination.labels.findUniversities}
             </Link>
             <Link href="/contact" className={buttonClassName({ variant: "secondary", size: "lg" })}>
@@ -85,30 +76,54 @@ function DestinationLifeBand({ destination }: { destination: Destination }) {
   );
 }
 
+/** Key facts as a real table: label, figure and the detail behind it. */
 function DestinationFacts({ destination }: { destination: Destination }) {
   return (
-    <section aria-label="Key facts" className="border-y border-line bg-canvas">
-      <dl className={clsx(SECTION, "grid gap-4 py-12 sm:grid-cols-2 lg:grid-cols-5")}>
-        {destination.facts.map((fact) => (
-          <Card key={fact.label} className="flex flex-col rounded-[18px] p-5">
-            <dt className="text-[0.8125rem] font-bold text-ink-muted">{fact.label}</dt>
-            <dd className="mt-1.5 text-[1.375rem] leading-tight font-extrabold text-brand">{fact.value}</dd>
-            <dd className="mt-1 text-[0.8125rem] leading-snug text-ink-muted">{fact.note}</dd>
-          </Card>
-        ))}
-      </dl>
+    <section aria-labelledby="destination-facts-title" className="border-y border-line bg-canvas">
+      <div className={clsx(SECTION, "grid gap-8 py-14 lg:grid-cols-3")}>
+        <h2 id="destination-facts-title" className={H2}>
+          Key facts
+        </h2>
+        <div className="overflow-hidden rounded-[24px] border border-line bg-surface lg:col-span-2">
+          <table className="w-full border-collapse text-left text-[0.9375rem]">
+            <caption className="sr-only">Key facts about studying in {destination.name}</caption>
+            <tbody className="divide-y divide-line">
+              {destination.facts.map((item) => (
+                <tr key={item.key}>
+                  <th scope="row" className="w-[34%] px-5 py-4 align-top text-[0.875rem] font-bold text-ink-muted">
+                    {item.label}
+                  </th>
+                  <td className="px-5 py-4 align-top">
+                    <span className="block text-lg leading-tight font-extrabold text-brand">{item.value}</span>
+                    <span className="mt-1 block text-[0.875rem] leading-snug text-ink-muted">{item.note}</span>
+                  </td>
+                </tr>
+              ))}
+              <tr>
+                <th scope="row" className="w-[34%] px-5 py-4 align-top text-[0.875rem] font-bold text-ink-muted">
+                  Work while you study
+                </th>
+                <td className="px-5 py-4 align-top text-lg leading-tight font-extrabold text-brand">{destination.workRights.text}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </section>
   );
 }
 
-function DestinationGoodToKnow({ destination }: { destination: Destination }) {
-  if (!destination.goodToKnow?.length) return null;
+function DestinationEssentials({ destination }: { destination: Destination }) {
   return (
-    <section aria-labelledby="destination-good-title" className={clsx(SECTION, "flex flex-col gap-6 pt-16 md:pt-20")}>
-      <h2 id="destination-good-title" className="text-[1.75rem] font-extrabold tracking-[-0.02em] text-brand sm:text-[2.125rem]">
-        Good to know
+    <section aria-labelledby="destination-essentials-title" className={clsx(SECTION, "flex flex-col gap-6 pt-16 md:pt-20")}>
+      <h2 id="destination-essentials-title" className={H2}>
+        Admission and visa essentials
       </h2>
       <ul className="grid gap-4 md:grid-cols-2">
+        <Card as="li" className="flex flex-col gap-2 rounded-[18px] p-5 sm:p-6">
+          <h3 className="text-lg font-bold text-brand">English requirements</h3>
+          <p className="text-[0.9375rem] leading-relaxed text-ink-muted">{destination.englishTest.text}</p>
+        </Card>
         {destination.goodToKnow.map((item) => (
           <Card key={item.title} as="li" className="flex flex-col gap-2 rounded-[18px] p-5 sm:p-6">
             <h3 className="text-lg font-bold text-brand">{item.title}</h3>
@@ -124,16 +139,70 @@ function DestinationGoodToKnow({ destination }: { destination: Destination }) {
   );
 }
 
+function FromPakistan({ destination }: { destination: Destination }) {
+  const { visa, costsPkr } = destination.fromPakistan;
+  return (
+    <section aria-labelledby="destination-pakistan-title" className={clsx(SECTION, "pt-16 md:pt-20")}>
+      <div className="grid gap-8 rounded-[32px] bg-brand px-6 py-10 text-on-brand-muted sm:px-10 sm:py-12 lg:grid-cols-3">
+        <div className="flex flex-col gap-3">
+          <h2 id="destination-pakistan-title" className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em] text-white sm:text-[2.125rem]">
+            Applying from Pakistan
+          </h2>
+          <p className="leading-relaxed">What to get ready at home before you apply to {destination.name}.</p>
+        </div>
+        <div className="grid gap-8 sm:grid-cols-2 lg:col-span-2">
+          <div className="flex flex-col gap-3">
+            <h3 className="text-lg font-bold text-accent">Attest your documents</h3>
+            <ul className="flex flex-col gap-3">
+              {PAKISTAN_ATTESTATION.map((item) => (
+                <li key={item.text} className="leading-relaxed">
+                  {item.text}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="flex flex-col gap-3">
+            <h3 className="text-lg font-bold text-accent">Your visa application</h3>
+            <ul className="flex flex-col gap-3">
+              {visa.map((item) => (
+                <li key={item.text} className="leading-relaxed">
+                  {item.text}
+                </li>
+              ))}
+            </ul>
+          </div>
+          {costsPkr.length ? (
+            <div className="flex flex-col gap-3 sm:col-span-2">
+              <h3 className="text-lg font-bold text-accent">Typical costs in rupees</h3>
+              <dl className="grid gap-3 sm:grid-cols-2">
+                {costsPkr.map((item) => (
+                  <div key={item.label}>
+                    <dt className="text-sm">{item.label}</dt>
+                    <dd className="text-lg font-extrabold text-white">{item.range}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function DestinationRoute({ destination }: { destination: Destination }) {
   return (
     <section aria-labelledby="destination-route-title" className={clsx(SECTION, "grid gap-12 py-16 md:py-20 lg:grid-cols-3")}>
       <div className="flex flex-col gap-3.5">
-        <h2 id="destination-route-title" className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em] text-brand sm:text-[2.125rem]">
+        <h2 id="destination-route-title" className={H2}>
           {destination.labels.route}
         </h2>
         <p className="leading-relaxed text-ink-muted">The same path every student follows, with the tools you&apos;ll use at each step.</p>
+        <Link href={finderHrefFor(destination.finderCountry)} className="inline-flex min-h-11 items-center self-start font-bold text-link underline-offset-2 hover:underline">
+          {destination.labels.findUniversities}
+        </Link>
         <Link href="/guides" className="inline-flex min-h-11 items-center self-start font-bold text-link underline-offset-2 hover:underline">
-          Read our guides <span aria-hidden="true">&nbsp;→</span>
+          Read our guides
         </Link>
       </div>
       <ol className="flex flex-col gap-3 lg:col-span-2">
@@ -159,7 +228,7 @@ function DestinationRoute({ destination }: { destination: Destination }) {
   );
 }
 
-/** Only where the cost calculator has data for the country (the UK today). Copy from the mockup. */
+/** Only where the cost calculator has data for the country (the UK today). */
 function DestinationCostBand({ destination }: { destination: Destination }) {
   if (!destination.costCalculator) return null;
   return (
@@ -182,14 +251,42 @@ function DestinationCostBand({ destination }: { destination: Destination }) {
   );
 }
 
-function OtherDestinations({ current }: { current: Destination }) {
-  const others = DESTINATION_SLUGS.filter((slug) => slug !== current.slug).map((slug) => DESTINATIONS[slug]);
+/** Regional overviews, e.g. Europe, list their country pages once those are added. */
+function CountriesInRegion({ destination }: { destination: Destination }) {
+  const children = childDestinations(destination.slug);
+  if (!children.length) return null;
+  return (
+    <section aria-labelledby="destination-countries-title" className={clsx(SECTION, "flex flex-col gap-6 pb-16 md:pb-20")}>
+      <h2 id="destination-countries-title" className={H2}>
+        Countries in {destination.name}
+      </h2>
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {children.map((child) => (
+          <li key={child.slug}>
+            <Link href={destinationHref(child.slug)} className="flex min-h-11 items-center rounded-[18px] border border-line px-5 py-4 font-bold text-brand no-underline hover:border-brand">
+              {child.title}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function CompareWithOthers({ current }: { current: Destination }) {
+  const others = allDestinations().filter((destination) => destination.slug !== current.slug);
+  const shortlists = eligibleTags().filter((definition) => current.tags.includes(definition.tag));
   return (
     <section aria-labelledby="destination-others-title" className="border-t border-line bg-canvas">
-      <div className={clsx(SECTION, "flex flex-col gap-7 py-14 md:py-18")}>
-        <h2 id="destination-others-title" className="text-[1.625rem] font-extrabold text-brand sm:text-[1.875rem]">
-          Other destinations
-        </h2>
+      <div className={clsx(SECTION, "flex flex-col gap-8 py-14 md:py-18")}>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <h2 id="destination-others-title" className="text-[1.625rem] font-extrabold text-brand sm:text-[1.875rem]">
+            Compare with other destinations
+          </h2>
+          <Link href={HUB_PATH} className="inline-flex min-h-11 items-center font-bold text-link underline-offset-2 hover:underline">
+            See every destination side by side
+          </Link>
+        </div>
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {others.map((destination) => (
             <li key={destination.slug}>
@@ -203,6 +300,7 @@ function OtherDestinations({ current }: { current: Destination }) {
             </li>
           ))}
         </ul>
+        <BestForLinks tags={shortlists} title={`Shortlists that include ${current.name}`} id="destination-best-for-title" />
       </div>
     </section>
   );
@@ -212,13 +310,17 @@ function OtherDestinations({ current }: { current: Destination }) {
 export function DestinationPage({ destination }: { destination: Destination }) {
   return (
     <>
+      <JsonLd data={destinationJsonLd(destination)} />
       <DestinationHero destination={destination} />
       <DestinationLifeBand destination={destination} />
       <DestinationFacts destination={destination} />
-      <DestinationGoodToKnow destination={destination} />
+      <DestinationEssentials destination={destination} />
+      <FromPakistan destination={destination} />
       <DestinationRoute destination={destination} />
       <DestinationCostBand destination={destination} />
-      <OtherDestinations current={destination} />
+      <CountriesInRegion destination={destination} />
+      <FaqSection id="destination-faq-title" title={`Studying in ${destination.name}: questions students ask`} faq={destination.faq} />
+      <CompareWithOthers current={destination} />
     </>
   );
 }
