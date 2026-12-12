@@ -101,7 +101,8 @@ describe("home page sections (A-Home)", () => {
     expect(html).toContain("How much do your services cost?");
     expect(html).toContain("After your consultation we&#x27;ll give you a clear price, with no obligation.");
     expect(html).not.toContain("free consultation");
-    expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(/\[[^\]]*\]/);
+    // Visible text only: the FAQPage JSON-LD legitimately contains arrays.
+    expect(html.replace(/<script[\s\S]*?<\/script>/g, " ").replace(/<[^>]+>/g, " ")).not.toMatch(/\[[^\]]*\]/);
   });
 
   it("links one postcard per destination to its page, plus the comparison hub", () => {

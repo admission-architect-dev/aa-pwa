@@ -8,11 +8,15 @@ import { BookingStatusBadge, formatSlot } from "@/features/bookings/components/b
 import { listOwnBookings, viewerTimeZone } from "@/features/bookings/server/booking-queries";
 import { listBookableMentors } from "@/features/bookings/server/mentors";
 import { requireUser } from "@/lib/auth/require";
+import { pageMetadata } from "@/lib/seo/page-metadata";
 
-export const metadata: Metadata = {
-  title: "Mentorship",
-  description: "Book sessions with mentors and manage your bookings.",
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Mentorship sessions",
+  description:
+    "Book one-to-one sessions with The Admission Architect mentors, see your upcoming and past sessions, and manage your bookings, all from your student account.",
+  path: "/mentorship",
+  noindex: true,
+});
 
 async function MentorshipContent() {
   const user = await requireUser();

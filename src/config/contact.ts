@@ -14,7 +14,7 @@ export type SocialNetwork = "instagram" | "linkedin" | "facebook" | "tiktok";
 export const SOCIAL_LINKS: readonly { network: SocialNetwork; label: string; href: string }[] = [
   { network: "instagram", label: "Instagram", href: "https://www.instagram.com/theadmissionarchitect/" },
   { network: "linkedin", label: "LinkedIn", href: "https://www.linkedin.com/company/the-admission-architect/" },
-  { network: "facebook", label: "Facebook", href: "https://www.facebook.com/413343328536815" },
+  { network: "facebook", label: "Facebook", href: "https://www.facebook.com/TheAdmissionArchitect/" },
   { network: "tiktok", label: "TikTok", href: "https://www.tiktok.com/@theadmissionarchitect" },
 ];
 

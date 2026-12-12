@@ -61,6 +61,18 @@ export function listNames(destinations: readonly Destination[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
+/** "UK, USA and Canada": short names, for lines that already say "the". */
+export function listShortNames(destinations: readonly Destination[] = allDestinations()): string {
+  const names = destinations.map((destination) => destination.shortName);
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+/** One line on what we do, built from the destination data (llms.txt, share image). */
+export function serviceSummary(): string {
+  return `Study-abroad guidance, tools and mentors for students applying to the ${listShortNames()}`;
+}
+
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const sentence = (text: string) => text.replace(/\.?$/, ".");
 

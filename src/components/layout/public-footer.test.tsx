@@ -9,7 +9,7 @@ describe("PublicFooter (approved compact footer)", () => {
   it.each([
     "https://www.instagram.com/theadmissionarchitect/",
     "https://www.linkedin.com/company/the-admission-architect/",
-    "https://www.facebook.com/413343328536815",
+    "https://www.facebook.com/TheAdmissionArchitect/",
     "https://www.tiktok.com/@theadmissionarchitect",
   ])("links to %s in a new tab, safely", (href) => {
     expect(html).toContain(`<a href="${href}" target="_blank" rel="noopener noreferrer" aria-label="The Admission Architect on `);

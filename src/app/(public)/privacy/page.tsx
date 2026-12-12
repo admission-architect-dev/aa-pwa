@@ -4,11 +4,14 @@ import Link from "next/link";
 import { LegalPage } from "@/components/layout/legal-page";
 import { LEGAL_LOCATION, LEGAL_NAME, PRIVACY_EMAIL } from "@/config/legal";
 import { COOKIE_LIST } from "@/features/legal/cookie-list";
+import { pageMetadata } from "@/lib/seo/page-metadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Privacy Policy",
-  description: "What personal information Admission Architect collects, why, who it is shared with and your choices.",
-};
+  description:
+    "What personal information The Admission Architect collects, why we collect it, who we share it with, how long we keep it, and the choices and rights you have.",
+  path: "/privacy",
+});
 
 /*
  * SRD 5.4. Describes only what the site does today (Phase 0): every cookie,

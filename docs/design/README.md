@@ -63,7 +63,7 @@ Pages without a mockup reuse these patterns: the same portal shell, cards, table
 ## Footer content (approved)
 
 - Brand block: logo, "Building futures, together.", info@theadmissionarchitect.com, +92 339 7114725, WhatsApp link (wa.me/923397114725).
-- Socials: Instagram https://www.instagram.com/theadmissionarchitect/ · LinkedIn https://www.linkedin.com/company/the-admission-architect/ · Facebook https://www.facebook.com/413343328536815 · TikTok https://www.tiktok.com/@theadmissionarchitect
+- Socials: Instagram https://www.instagram.com/theadmissionarchitect/ · LinkedIn https://www.linkedin.com/company/the-admission-architect/ · Facebook https://www.facebook.com/TheAdmissionArchitect/ · TikTok https://www.tiktok.com/@theadmissionarchitect
 - Columns: Services, Resources, Company (no destinations list).
 - Bottom bar: © line with [Registered company name and number] · [City, Country]; Privacy, Terms, Refunds, Cookies, Safeguarding, Accessibility.
 

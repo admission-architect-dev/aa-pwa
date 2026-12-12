@@ -9,12 +9,14 @@ import { PageHeader } from "@/components/layout/page-header";
 import { UK_COST_STRUCTURE } from "@/features/cost/constants/cost.constants";
 import { CostCalculator } from "@/features/cost/components/cost-calculator";
 import { getCachedCostOptions } from "@/features/cost/server/cost-queries";
+import { pageMetadata } from "@/lib/seo/page-metadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "UK student living cost calculator",
-  description: "Estimate your monthly living costs as a student in the UK: housing, food, transport and personal spending. Tuition isn't included.",
-  alternates: { canonical: "/cost-calculator" },
-};
+  description:
+    "Estimate your monthly living costs as a student in the UK, covering housing, food, transport and personal spending. A free tool; tuition fees aren't included.",
+  path: "/cost-calculator",
+});
 
 const counsellorLink = (
   <Link href="/contact?utm_source=cost-calculator" className="font-semibold text-brand-strong">

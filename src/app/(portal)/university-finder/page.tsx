@@ -9,8 +9,15 @@ import { FinderSearch } from "@/features/university-finder/components/finder-sea
 import { finderLinkFilters } from "@/features/university-finder/finder-link";
 import { favouriteIds } from "@/features/university-finder/server/universities";
 import { requireUser } from "@/lib/auth/require";
+import { pageMetadata } from "@/lib/seo/page-metadata";
 
-export const metadata: Metadata = { title: "University finder", description: "Search courses that fit your grades, budget and plans." };
+export const metadata: Metadata = pageMetadata({
+  title: "University finder",
+  description:
+    "Search universities and courses that fit your grades, budget and plans. Each match from our checked course list says why it's a Reach, Target or Safe choice.",
+  path: "/university-finder",
+  noindex: true,
+});
 
 async function Finder({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();

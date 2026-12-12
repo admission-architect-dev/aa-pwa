@@ -1,32 +1,11 @@
 import "server-only";
 
+import { absoluteUrl, breadcrumbJsonLd, faqPageJsonLd, webPageJsonLd } from "@/lib/seo/json-ld";
+
 import type { Destination } from "./data/types";
 import { destinationHref, type Faq, HUB_PATH } from "./lib";
 
-/** Absolute URL for JSON-LD and the sitemap. APP_URL is a public value, not a secret. */
-export function absoluteUrl(path: string): string {
-  const base = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/+$/, "");
-  return `${base}${path === "/" ? "" : path}`;
-}
-
-/** JSON for a <script type="application/ld+json">, with "<" escaped as the Next.js JSON-LD guide advises. */
-export function serializeJsonLd(data: unknown): string {
-  return JSON.stringify(data).replace(/</g, "\\u003c");
-}
-
-export function faqPageJsonLd(faq: readonly Faq[]) {
-  return {
-    "@type": "FAQPage",
-    mainEntity: faq.map((item) => ({ "@type": "Question", name: item.question, acceptedAnswer: { "@type": "Answer", text: item.answer } })),
-  };
-}
-
-export function breadcrumbJsonLd(items: readonly { name: string; path: string }[]) {
-  return {
-    "@type": "BreadcrumbList",
-    itemListElement: items.map((item, index) => ({ "@type": "ListItem", position: index + 1, name: item.name, item: absoluteUrl(item.path) })),
-  };
-}
+export { absoluteUrl, breadcrumbJsonLd, faqPageJsonLd, serializeJsonLd } from "@/lib/seo/json-ld";
 
 export function itemListJsonLd(name: string, destinations: readonly Destination[]) {
   return {
@@ -53,15 +32,7 @@ export function destinationJsonLd(destination: Destination) {
   return {
     "@context": "https://schema.org",
     "@graph": [
-      {
-        "@type": "WebPage",
-        name: destination.title,
-        description: destination.seo.description,
-        url: absoluteUrl(path),
-        inLanguage: "en",
-        dateModified: destination.dateModified,
-        publisher: { "@type": "Organization", name: "The Admission Architect" },
-      },
+      webPageJsonLd({ name: destination.title, description: destination.seo.description, path, dateModified: destination.dateModified }),
       breadcrumbJsonLd([
         { name: "Home", path: "/" },
         { name: "Destinations", path: HUB_PATH },
