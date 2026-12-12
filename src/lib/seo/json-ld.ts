@@ -1,4 +1,4 @@
-import { CONTACT } from "@/config/contact";
+import { CONTACT, SOCIAL_LINKS } from "@/config/contact";
 import { SITE_CONFIG } from "@/config/site";
 
 /**
@@ -33,12 +33,8 @@ export const ORGANIZATION_JSON_LD = {
     { "@type": "City", name: "Lahore" },
     { "@type": "Country", name: "Pakistan" },
   ],
-  sameAs: [
-    "https://www.instagram.com/theadmissionarchitect/",
-    "https://www.linkedin.com/company/the-admission-architect/",
-    "https://www.facebook.com/TheAdmissionArchitect/",
-    "https://www.tiktok.com/@theadmissionarchitect",
-  ],
+  // The same profiles the footer links to.
+  sameAs: SOCIAL_LINKS.map((link) => link.href),
 } as const;
 
 export type FaqItem = { readonly question: string; readonly answer: string };
