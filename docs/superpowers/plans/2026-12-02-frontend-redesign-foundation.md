@@ -88,14 +88,14 @@ Add: `--color-link: #1D5687` (Blueprint Blue), `--color-gold-ink: #8A6A2F` (Deep
 - Modify: `src/components/layout/brand-mark.tsx` (logo emblem image + "THE ADMISSION ARCHITECT")
 - Modify: `src/components/layout/public-header.tsx`, `src/components/navigation/public-nav.tsx` (restyle; from `lg`: logo · nav · Log in + join button in one row; below `lg`: logo + Menu button + join button, the menu opens the list)
 - Modify: `src/components/layout/public-footer.tsx`
-- Create: `src/config/contact.ts`: `CONTACT = { email, phone: "+92 319 1015697", phoneHref: "tel:+923191015697", whatsappHref: "https://wa.me/923191015697", socials: [{ label, href }] }` with the four URLs from the README.
+- Create: `src/config/contact.ts`: `CONTACT = { email, phone: "+92 339 7114725", phoneHref: "tel:+923397114725", whatsappHref: "https://wa.me/923397114725", socials: [{ label, href }] }` with the four URLs from the README.
 - Modify: `src/constants/navigation.ts`: add `FOOTER_NAV` (Services / Resources / Company groups). `PUBLIC_NAV` and `LEGAL_NAV` change only as decided in "Decisions needed".
 - Copy: `docs/design/assets/logo-emblem.png`, `logo-full.png` → `public/images/brand/`
 - Test: `src/components/layout/public-footer.test.tsx`
 
 Footer (Deep Navy): brand block (logo, "Building futures, together.", email, phone, WhatsApp, 4 social icon links, each ≥ 44 px with an `aria-label` and `target="_blank" rel="noopener noreferrer"`), three link columns, and a bottom bar with the © line and legal links. No destinations column.
 
-- [ ] Step 1: Footer test: the 4 social hrefs exactly, `tel:+923191015697`, `https://wa.me/923191015697`, `mailto:info@theadmissionarchitect.com`, links to `/terms`, `/privacy`, `/privacy#cookies`, no "Destinations" heading, and no `href="#"`.
+- [ ] Step 1: Footer test: the 4 social hrefs exactly, `tel:+923397114725`, `https://wa.me/923397114725`, `mailto:info@theadmissionarchitect.com`, links to `/terms`, `/privacy`, `/privacy#cookies`, no "Destinations" heading, and no `href="#"`.
 - [ ] Step 2: FAIL. Step 3: implement. Step 4: tests, lint, typecheck → PASS.
 - [ ] Step 5: Commit `Redesign: public header and compact footer`.
 
