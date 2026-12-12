@@ -9,13 +9,14 @@ Since 13 Dec 2026 every fact in `src/features/destinations/data/destinations.ts`
 - Funds £1,570 London / £1,203 elsewhere, up to 9 months, held 28 days: https://www.gov.uk/student-visa/money
 - Visa fee £558 outside UK; apply 6 months before; decision about 3 weeks: https://www.gov.uk/student-visa
 - IHS £776 a year for students: https://www.gov.uk/healthcare-immigration-application/how-much-pay
-- Work 20 hrs term time at degree level, full time outside term: https://www.ukcisa.org.uk/student-advice/working/student-work/
-- Tuition £10,000 to £26,000 classroom-based UG (Times Higher Education, Feb 2026, indicative): https://www.timeshighereducation.com/student/advice/cost-studying-university-uk
+- Work 20 hrs a week in term time at degree level, full time in vacations (Immigration Rules, Appendix Student; checked 13 Dec 2026): https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-student
+- Tuition: no range shown since 13 Dec 2026. Fees vary by university and course; students check the programme page.
+- Visa application centres in Pakistan: Islamabad, Lahore and Karachi, plus Mirpur for an extra fee: https://www.gov.uk/government/news/changes-to-the-visa-application-centre-service-in-mirpur
 
 ## USA
 - OPT 12 months; STEM extension 24 months: https://studyinthestates.dhs.gov/students/work/applying-for-practical-training
 - On-campus work 20 hrs/week in session: https://www.ice.gov/sevis/employment
-- Private nonprofit four-year average tuition and fees $45,000 (2025-26): https://newsroom.collegeboard.org/trends-college-pricing-and-student-aid-report-published-tuition-prices-public-institutions-and
+- Private nonprofit 4-year average tuition and fees $40,700 (2022–23, NCES Fast Facts; checked 13 Dec 2026): https://nces.ed.gov/fastfacts/display.asp?id=76
 - Watch: proposed DHS changes to F-1 duration of status and OPT. Update the page if they are finalised.
 
 ## Canada
@@ -48,7 +49,10 @@ Since 13 Dec 2026 every fact in `src/features/destinations/data/destinations.ts`
 - USA in Pakistan: consular services at the Embassy in Islamabad and the Consulate General in Karachi: https://pk.usembassy.gov/visas/
 - Canada: study permit applications must be made online; biometrics fee CAD 85: https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada/study-permit/apply.html
 - Canada: visa application centres in Islamabad, Karachi and Lahore: https://www.canada.ca/en/immigration-refugees-citizenship/services/biometrics/where-to-give.html
+- Canada: study permit fee CAD 150, biometrics CAD 85: https://ircc.canada.ca/english/information/fees/fees.asp
 - Australia: apply online from outside Australia; English test score with the application unless exempt: https://immi.homeaffairs.gov.au/visas/getting-a-visa/visa-listing/student-500
+- Australia in Pakistan: biometrics at an Australian Biometrics Collection Centre, no appointment needed: https://pakistan.embassy.gov.au/islm/Visas_and_Migration.html
+- Australia: Australian Immi App for eligible applications: https://immi.homeaffairs.gov.au/supporting/Pages/australian-immi-app.aspx
 - Germany from Pakistan: student visa via the Federal Foreign Office Consular Services Portal: https://pakistan.diplo.de/pk-en/service/2-study-visa-seite-1676104
 - HEC: fully online, paperless Degree Attestation System: https://www.hec.gov.pk/english/services/students/DAS/Pages/Degree-Attestation.aspx
 - IBCC: attests SSC and HSSC certificates from Pakistani boards, and foreign qualifications once equated: https://ibcc.edu.pk/attestation/

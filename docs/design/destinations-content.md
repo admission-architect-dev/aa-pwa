@@ -35,7 +35,7 @@ Key facts
 | Bachelor's length | 3 years | 4 in Scotland |
 | Master's length | 1 year | Most taught courses |
 | Main intakes | Sep · Jan | Some in May |
-| Typical tuition | £10,000 to £26,000 | Per year for most classroom-based bachelor's degrees. Lab-based courses and medicine cost more. |
+| Typical tuition | Fees vary by university and course | Check the programme page for the exact fee. |
 | Work after study | 18 months | Graduate Route for bachelor's and master's graduates applying from January 2027. 3 years after a PhD. |
 
 Good to know
@@ -67,7 +67,7 @@ Key facts
 | Bachelor's length | 4 years | Choose your major as you go |
 | Master's length | 1 to 2 years | Most take 2 years |
 | Main intakes | Aug · Jan | Fall, in August, is the main intake |
-| Typical tuition | About $45,000 | Average per year at private universities. Public universities often cost less. |
+| Typical tuition | About $40,700 | Average yearly tuition and fees at private nonprofit 4-year universities in 2022–23. |
 | Work after study | 12 months | Optional Practical Training, or OPT. Up to 24 more months for STEM degrees. |
 
 Good to know

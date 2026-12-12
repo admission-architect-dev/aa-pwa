@@ -121,6 +121,48 @@ describe("destination data", () => {
     expect(destination.steps).toEqual(expected.steps);
   });
 
+  it("uses no unofficial sources", () => {
+    const sources = sourcedItems([DESTINATIONS, PAKISTAN_ATTESTATION]).map((item) => item.source);
+    expect(sources.filter((url) => /ukcisa|collegeboard|timeshighereducation/.test(url))).toEqual([]);
+  });
+
+  it("keeps the facts confirmed on 13 Dec 2026", () => {
+    const bySlug = (slug: string) => DESTINATIONS.find((destination) => destination.slug === slug)!;
+    const uk = bySlug("uk");
+    const ukTuition = uk.facts.find((item) => item.key === "tuition")!;
+    expect(`${ukTuition.value}. ${ukTuition.note}`).toBe("Fees vary by university and course. Check the programme page for the exact fee.");
+    expect(uk.workRights.source).toBe("https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-student");
+    expect(uk.fromPakistan.visa.map((item) => item.text)).toContain(
+      "Visa application centres in Pakistan are in Islamabad, Lahore and Karachi, plus Mirpur for an extra fee.",
+    );
+
+    const usTuition = bySlug("usa").facts.find((item) => item.key === "tuition")!;
+    expect(usTuition.value).toBe("About $40,700");
+    expect(usTuition.note).toContain("2022–23");
+    expect(usTuition.source).toBe("https://nces.ed.gov/fastfacts/display.asp?id=76");
+
+    const canada = bySlug("canada");
+    const fee = canada.fromPakistan.visa.find((item) => item.text.includes("CAD 150"))!;
+    expect(fee.text).toBe("The study permit fee is CAD 150, plus CAD 85 for biometrics.");
+    expect(fee.source).toBe("https://ircc.canada.ca/english/information/fees/fees.asp");
+    expect(canada.faq.map((item) => item.answer)).toContain(fee.text);
+
+    const australia = bySlug("australia").fromPakistan.visa.map((item) => item.text).join(" ");
+    expect(australia).toContain("Australian Biometrics Collection Centre. No appointment is needed.");
+    expect(australia).toContain("Australian Immi App");
+  });
+
+  it("leaves out facts that could not be confirmed", () => {
+    const text = studentStrings(DESTINATIONS).join(" ");
+    expect(text).not.toMatch(/£10,000|£26,000|\$45,000/);
+    const europe = DESTINATIONS.find((destination) => destination.slug === "europe")!;
+    expect(studentStrings(europe.fromPakistan).join(" ")).not.toMatch(/Ireland/);
+  });
+
+  it("keeps 21 approved facts marked as needing a source", () => {
+    expect(sourcedItems([DESTINATIONS, PAKISTAN_ATTESTATION]).filter((item) => item.source === NEEDS_SOURCE)).toHaveLength(21);
+  });
+
   it("has no brackets, verified badges or guarantees in student-facing copy", () => {
     const strings = studentStrings([DESTINATIONS, PAKISTAN_ATTESTATION, TAG_DEFINITIONS]);
     expect(strings.length).toBeGreaterThan(150);

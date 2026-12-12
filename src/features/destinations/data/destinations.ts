@@ -19,14 +19,13 @@ const UK_VISA = "https://www.gov.uk/student-visa";
 const UK_APPLY = "https://www.gov.uk/student-visa/apply-online";
 const UK_ENGLISH = "https://www.gov.uk/student-visa/knowledge-of-english";
 const UK_IHS = "https://www.gov.uk/healthcare-immigration-application/how-much-pay";
-const UK_WORK = "https://www.ukcisa.org.uk/student-advice/working/student-work/";
-const UK_TUITION = "https://www.timeshighereducation.com/student/advice/cost-studying-university-uk";
+const UK_WORK = "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-student";
+const UK_VAC = "https://www.gov.uk/government/news/changes-to-the-visa-application-centre-service-in-mirpur";
 const UK_TB = "https://www.gov.uk/government/publications/tuberculosis-test-for-a-uk-visa-clinics-in-pakistan";
 
 const US_OPT = "https://studyinthestates.dhs.gov/students/work/applying-for-practical-training";
 const US_WORK = "https://www.ice.gov/sevis/employment";
-const US_TUITION =
-  "https://newsroom.collegeboard.org/trends-college-pricing-and-student-aid-report-published-tuition-prices-public-institutions-and";
+const US_TUITION = "https://nces.ed.gov/fastfacts/display.asp?id=76";
 const US_VISA = "https://travel.state.gov/content/travel/en/us-visas/study/student-visa.html";
 const US_PAKISTAN = "https://pk.usembassy.gov/visas/";
 
@@ -41,9 +40,12 @@ const CA_PAL =
   "https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada/study-permit/get-documents/provincial-attestation-letter.html";
 const CA_APPLY = "https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada/study-permit/apply.html";
 const CA_BIOMETRICS = "https://www.canada.ca/en/immigration-refugees-citizenship/services/biometrics/where-to-give.html";
+const CA_FEES = "https://ircc.canada.ca/english/information/fees/fees.asp";
 
 const AU_485 = "https://immi.homeaffairs.gov.au/visas/getting-a-visa/visa-listing/temporary-graduate-485/post-higher-education-work";
 const AU_500 = "https://immi.homeaffairs.gov.au/visas/getting-a-visa/visa-listing/student-500";
+const AU_PAKISTAN = "https://pakistan.embassy.gov.au/islm/Visas_and_Migration.html";
+const AU_IMMI_APP = "https://immi.homeaffairs.gov.au/supporting/Pages/australian-immi-app.aspx";
 const AU_TUITION = "https://www.rmit.edu.au/study-with-us/international-students/study/cost-of-studying-in-australia";
 
 const DE_REQUIREMENTS = "https://www.make-it-in-germany.com/en/study-vocational-training/studying-in-germany/requirements";
@@ -93,7 +95,7 @@ export const DESTINATIONS: readonly Destination[] = [
     seo: {
       title: "Study in the UK from Pakistan | The Admission Architect",
       description:
-        "Study in the UK from Pakistan: 1-year master's degrees, tuition ranges, the Graduate Route, term-time work rights, Student visa costs and HEC attestation.",
+        "Study in the UK from Pakistan: 1-year master's degrees, tuition fees, the Graduate Route, term-time work rights, Student visa costs and HEC attestation.",
     },
     heroImage: { src: "/images/aa-uk.jpg", alt: "Big Ben and the Houses of Parliament, London" },
     lifeBand: {
@@ -108,10 +110,10 @@ export const DESTINATIONS: readonly Destination[] = [
       {
         key: "tuition",
         label: "Typical tuition",
-        value: "£10,000 to £26,000",
-        note: "Per year for most classroom-based bachelor's degrees. Lab-based courses and medicine cost more.",
-        source: UK_TUITION,
-        checked: CHECKED,
+        value: "Fees vary by university and course",
+        note: "Check the programme page for the exact fee.",
+        source: UK_MONEY,
+        checked: CHECKED_NEW,
       },
       {
         key: "postStudyWork",
@@ -122,7 +124,7 @@ export const DESTINATIONS: readonly Destination[] = [
         checked: CHECKED,
       },
     ],
-    workRights: { text: "Up to 20 hours a week in term time at degree level", source: UK_WORK, checked: CHECKED },
+    workRights: { text: "Up to 20 hours a week in term time at degree level", source: UK_WORK, checked: CHECKED_NEW },
     englishTest: {
       text: "Degree-level study needs English at CEFR level B2. Your university can assess this itself, so it may accept a test other than IELTS.",
       source: UK_ENGLISH,
@@ -145,7 +147,7 @@ export const DESTINATIONS: readonly Destination[] = [
         title: "Working while you study",
         text: "At degree level you can usually work up to 20 hours a week in term time and full time in the holidays.",
         source: UK_WORK,
-        checked: CHECKED,
+        checked: CHECKED_NEW,
       },
       {
         title: "Timing",
@@ -159,6 +161,11 @@ export const DESTINATIONS: readonly Destination[] = [
         {
           text: "You apply online. To prove your identity you either use the UK Immigration: ID Check app or give your fingerprints and photo at a visa application centre. You're told which when you apply.",
           source: UK_APPLY,
+          checked: CHECKED_NEW,
+        },
+        {
+          text: "Visa application centres in Pakistan are in Islamabad, Lahore and Karachi, plus Mirpur for an extra fee.",
+          source: UK_VAC,
           checked: CHECKED_NEW,
         },
         {
@@ -191,7 +198,7 @@ export const DESTINATIONS: readonly Destination[] = [
         question: "Can I work while I study in the UK?",
         answer: "At degree level you can usually work up to 20 hours a week in term time and full time in the holidays.",
         source: UK_WORK,
-        checked: CHECKED,
+        checked: CHECKED_NEW,
       },
       {
         question: "Do Pakistani students need a TB test for a UK Student visa?",
@@ -227,10 +234,10 @@ export const DESTINATIONS: readonly Destination[] = [
       {
         key: "tuition",
         label: "Typical tuition",
-        value: "About $45,000",
-        note: "Average per year at private universities. Public universities often cost less.",
+        value: "About $40,700",
+        note: "Average yearly tuition and fees at private nonprofit 4-year universities in 2022–23.",
         source: US_TUITION,
-        checked: CHECKED,
+        checked: CHECKED_NEW,
       },
       {
         key: "postStudyWork",
@@ -395,8 +402,9 @@ export const DESTINATIONS: readonly Destination[] = [
     fromPakistan: {
       visa: [
         { text: "You apply for your study permit online.", source: CA_APPLY, checked: CHECKED_NEW },
+        { text: "The study permit fee is CAD 150, plus CAD 85 for biometrics.", source: CA_FEES, checked: CHECKED_NEW },
         {
-          text: "You give your fingerprints and photo at a visa application centre in Islamabad, Karachi or Lahore. The biometrics fee is CAD 85.",
+          text: "You give your fingerprints and photo at a visa application centre in Islamabad, Karachi or Lahore.",
           source: CA_BIOMETRICS,
           checked: CHECKED_NEW,
         },
@@ -414,6 +422,12 @@ export const DESTINATIONS: readonly Destination[] = [
         question: "Where do Pakistani students give biometrics for a Canadian study permit?",
         answer: "At a visa application centre in Islamabad, Karachi or Lahore. The biometrics fee is CAD 85.",
         source: CA_BIOMETRICS,
+        checked: CHECKED_NEW,
+      },
+      {
+        question: "How much does a Canadian study permit cost?",
+        answer: "The study permit fee is CAD 150, plus CAD 85 for biometrics.",
+        source: CA_FEES,
         checked: CHECKED_NEW,
       },
       {
@@ -503,7 +517,19 @@ export const DESTINATIONS: readonly Destination[] = [
       },
     ],
     fromPakistan: {
-      visa: [{ text: "You apply online for the Student visa, subclass 500, from outside Australia.", source: AU_500, checked: CHECKED_NEW }],
+      visa: [
+        { text: "You apply online for the Student visa, subclass 500, from outside Australia.", source: AU_500, checked: CHECKED_NEW },
+        {
+          text: "You give your biometrics at an Australian Biometrics Collection Centre. No appointment is needed.",
+          source: AU_PAKISTAN,
+          checked: CHECKED_NEW,
+        },
+        {
+          text: "If your application qualifies, you can use the Australian Immi App instead.",
+          source: AU_IMMI_APP,
+          checked: CHECKED_NEW,
+        },
+      ],
       costsPkr: [],
     },
     steps: [
