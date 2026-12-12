@@ -41,7 +41,7 @@ function SocialIcon({ network }: { network: SocialNetwork }) {
   }
 }
 
-/** Compact public footer (approved content, docs/design/README.md): no destinations column. */
+/** Compact public footer (approved content, docs/design/README.md): no destinations column; one link to the hub. */
 export function PublicFooter() {
   return (
     <footer className="bg-brand-strong text-sm text-on-brand-muted">

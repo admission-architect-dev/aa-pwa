@@ -1,8 +1,9 @@
 # Destination pages: final content (student-facing)
 
-Use this file as the content for `src/features/content/constants/destinations.ts` (batch 2, Task 3). It replaces every `[bracketed]` placeholder for the five destination pages. Copy the text exactly; don't add figures that aren't here.
+Use this file as the content for `src/features/destinations/data/destinations.ts` (batch 2, Task 3). It replaces every `[bracketed]` placeholder for the five destination pages. Copy the text exactly; don't add figures that aren't here.
 
 Rules for the page:
+- No brackets in student-facing copy (owner, 2026-12-13).
 - No sources, links to government pages or "checked on" dates on the student page. Those live in `destinations-sources.md` (staff only).
 - One small line under the "Good to know" list on every page: "Visa rules and fees change. We check the latest rules with you before you apply."
 - No admission or visa guarantees.
@@ -46,7 +47,7 @@ Good to know
 Steps (keep the mockup)
 1. Shortlist courses — Use the university finder to compare courses in the UK.
 2. English test & documents — IELTS practice and your document vault.
-3. Apply (direct or UCAS) — Personal statement review with a mentor.
+3. Apply direct or through UCAS — Personal statement review with a mentor.
 4. CAS, funds and visa — Cost calculator and visa checklist.
 
 ---
@@ -65,9 +66,9 @@ Key facts
 |---|---|---|
 | Bachelor's length | 4 years | Choose your major as you go |
 | Master's length | 1 to 2 years | Most take 2 years |
-| Main intakes | Aug · Jan | Fall (August) is the main intake |
+| Main intakes | Aug · Jan | Fall, in August, is the main intake |
 | Typical tuition | About $45,000 | Average per year at private universities. Public universities often cost less. |
-| Work after study | 12 months | Optional Practical Training (OPT). Up to 24 more months for STEM degrees. |
+| Work after study | 12 months | Optional Practical Training, or OPT. Up to 24 more months for STEM degrees. |
 
 Good to know
 1. Your I-20 — Once you accept an offer, your university sends an I-20 form. It shows the cost of your first year and the money you need to prove you can pay it.
@@ -78,7 +79,7 @@ Good to know
 Steps
 1. Shortlist universities — Use the university finder to compare courses in the USA.
 2. Tests & documents — English test practice and your document vault. Some courses also ask for the SAT or GRE.
-3. Apply (Common App or direct) — Essays and personal statement reviewed with a mentor.
+3. Apply through the Common App or direct — Essays and personal statement reviewed with a mentor.
 4. I-20 and F-1 visa — Funds checklist and visa interview preparation.
 
 ---
@@ -102,7 +103,7 @@ Key facts
 | Work after study | Up to 3 years | Post-graduation work permit, based on your course length |
 
 Good to know
-1. Money to show — On top of your first year's tuition and travel, you show CAD 23,448 for a year of living costs (for applications from 1 September 2026).
+1. Money to show — On top of your first year's tuition and travel, you show CAD 23,448 for a year of living costs, for applications from 1 September 2026.
 2. Provincial attestation letter — Most students also need a letter from the province where they'll study. Your college or university helps you get it after you accept your offer.
 3. Working while you study — You can work off campus up to 24 hours a week during classes and full time in scheduled breaks.
 4. After you graduate — Any master's degree of at least 8 months can lead to a 3-year work permit. University graduates need an English level of CLB 7 to apply.
@@ -134,7 +135,7 @@ Key facts
 | Work after study | 2 to 3 years | Temporary Graduate visa, based on your degree. You must be 35 or under. |
 
 Good to know
-1. Visa cost — The Student visa (subclass 500) costs AUD 2,500.
+1. Visa cost — The Student visa, subclass 500, costs AUD 2,500.
 2. Money to show — You show at least AUD 29,710 for a year of living costs, plus your tuition and travel.
 3. Working while you study — You can work up to 48 hours a fortnight while your course is running and unlimited hours in breaks.
 4. Health cover — You need Overseas Student Health Cover for your whole stay. Your university can arrange it for you.

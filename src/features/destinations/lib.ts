@@ -1,0 +1,134 @@
+import "server-only";
+
+import { DESTINATIONS } from "./data/destinations";
+import { TAG_DEFINITIONS } from "./data/tags";
+import type { Destination, DestinationFact, DestinationTag, FactKey, TagDefinition } from "./data/types";
+
+/** A filter chip or "best for" page needs at least this many destinations, so no page is thin. */
+export const MIN_DESTINATIONS_PER_TAG = 2;
+
+export const HUB_PATH = "/study-in";
+
+export type Faq = { question: string; answer: string };
+
+export function allDestinations(): readonly Destination[] {
+  return DESTINATIONS;
+}
+
+export function getDestination(slug: string): Destination | null {
+  return DESTINATIONS.find((destination) => destination.slug === slug) ?? null;
+}
+
+export function destinationHref(slug: string): string {
+  return `${HUB_PATH}/${slug}`;
+}
+
+export function bestForHref(tag: DestinationTag): string {
+  return `${HUB_PATH}/best-for/${tag}`;
+}
+
+export function destinationsWithTag(tag: DestinationTag, from: readonly Destination[] = DESTINATIONS): Destination[] {
+  return from.filter((destination) => destination.tags.includes(tag));
+}
+
+/** Tags carried by enough destinations to earn a filter chip and a "best for" page, in definition order. */
+export function eligibleTags(from: readonly Destination[] = DESTINATIONS, definitions: readonly TagDefinition[] = TAG_DEFINITIONS): TagDefinition[] {
+  return definitions.filter((definition) => destinationsWithTag(definition.tag, from).length >= MIN_DESTINATIONS_PER_TAG);
+}
+
+export function getEligibleTag(tag: string): TagDefinition | null {
+  return eligibleTags().find((definition) => definition.tag === tag) ?? null;
+}
+
+export function fact(destination: Destination, key: FactKey): DestinationFact | undefined {
+  return destination.facts.find((item) => item.key === key);
+}
+
+/** Country pages that sit under a regional overview, e.g. Germany under Europe. */
+export function childDestinations(parentSlug: string): Destination[] {
+  return DESTINATIONS.filter((destination) => destination.partOf === parentSlug);
+}
+
+/** Pluralised count label, always given a count calculated from the data. */
+export function countLabel(count: number): string {
+  return `${count} ${count === 1 ? "destination" : "destinations"}`;
+}
+
+/** "the UK, Canada and Australia". */
+export function listNames(destinations: readonly Destination[]): string {
+  const names = destinations.map((destination) => destination.name);
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const sentence = (text: string) => text.replace(/\.?$/, ".");
+
+/** Hub FAQ. Answers that name countries are built from the data, so they never go stale. */
+export function hubFaq(from: readonly Destination[] = DESTINATIONS): Faq[] {
+  const faq: Faq[] = [];
+  const withWork = destinationsWithTag("post-study-work", from);
+  if (withWork.length) {
+    faq.push({
+      question: "Which study destinations let me work after I graduate?",
+      answer: withWork
+        .flatMap((destination) => {
+          const work = fact(destination, "postStudyWork");
+          return work ? [`${capitalise(destination.name)}: ${work.value}. ${sentence(work.note)}`] : [];
+        })
+        .join(" "),
+    });
+  }
+  const shorter = destinationsWithTag("short-degree", from);
+  if (shorter.length) {
+    faq.push({
+      question: "Where can I finish my degree sooner?",
+      answer: `${capitalise(listNames(shorter))} offer 3-year bachelor's degrees or 1-year master's degrees for many courses. Each destination page shows how long each degree usually takes.`,
+    });
+  }
+  faq.push(
+    {
+      question: "Do I need IELTS to study abroad?",
+      answer: "Most universities ask for an English test such as IELTS, and some visas do too. Each destination page explains what that country asks for, and you can practise with our free IELTS reading test.",
+    },
+    {
+      question: "Which documents do Pakistani students need to attest?",
+      answer: "HEC attests university degrees through its online Degree Attestation System. IBCC attests Matric and Intermediate certificates, and O and A levels once IBCC has made them equivalent.",
+    },
+    {
+      question: "Can The Admission Architect help me choose a destination?",
+      answer: "Yes. Book a free call and we'll help you compare destinations for your course, budget and plans after graduating.",
+    },
+  );
+  return faq;
+}
+
+/** "Best for" page FAQ: one generated question per destination, then the tag's static questions. */
+export function bestForFaq(definition: TagDefinition, destinations: readonly Destination[]): Faq[] {
+  const generated = destinations.flatMap((destination): Faq[] => {
+    switch (definition.tag) {
+      case "post-study-work": {
+        const work = fact(destination, "postStudyWork");
+        return work ? [{ question: `How long can I work in ${destination.name} after graduating?`, answer: `${work.value}. ${sentence(work.note)}` }] : [];
+      }
+      case "short-degree": {
+        const bachelor = fact(destination, "bachelorLength");
+        const master = fact(destination, "masterLength");
+        if (!bachelor || !master) return [];
+        return [
+          {
+            question: `How long are degrees in ${destination.name}?`,
+            answer: `Bachelor's degree: ${bachelor.value}. ${sentence(bachelor.note)} Master's degree: ${master.value}. ${sentence(master.note)}`,
+          },
+        ];
+      }
+      case "low-tuition": {
+        const tuition = fact(destination, "tuition");
+        return tuition ? [{ question: `How much is tuition in ${destination.name}?`, answer: `${tuition.value}. ${sentence(tuition.note)}` }] : [];
+      }
+      case "close-to-home":
+        return [];
+    }
+  });
+  return [...generated, ...definition.faq];
+}

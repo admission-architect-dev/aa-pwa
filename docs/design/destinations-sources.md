@@ -1,6 +1,8 @@
 # Destination pages: sources (STAFF ONLY, never on student pages)
 
-Checked 6 December 2026. Re-check every 3 months and whenever a government announces changes.
+Checked 6 December 2026; Pakistan, English and visa-route facts added 13 December 2026. Re-check every 3 months and whenever a government announces changes.
+
+Since 13 Dec 2026 every fact in `src/features/destinations/data/destinations.ts` also carries its own `source` and `checked` date (staff only, never rendered; tests enforce it). Facts marked `NEEDS_SOURCE` there are approved, already-live copy whose official source hasn't been recorded yet.
 
 ## UK
 - Graduate Route 2 years if applying by 31 Dec 2026, 18 months from 1 Jan 2027, 3 years PhD: https://www.gov.uk/graduate-visa
@@ -37,3 +39,16 @@ Checked 6 December 2026. Re-check every 3 months and whenever a government annou
 - Job-search residence permit "up to 18 months" after graduating: Make it in Germany, Stay in Germany After Graduation page: https://www.make-it-in-germany.com/en/staying-in-germany-after-studies
 - Ireland Stamp 1G: 12 months after level 8; 12 + 12 months after level 9+: https://www.irishimmigration.ie/third-level-graduate-programme/
 - Ireland work 20 hrs term / 40 hrs holidays: https://home-affairs.ec.europa.eu/policies/migration-and-asylum/eu-immigration-portal/student-ireland_en
+
+## Added 13 Dec 2026 (From Pakistan, English, visa route)
+- UK English: degree level CEFR B2; the university can assess it itself: https://www.gov.uk/student-visa/knowledge-of-english
+- UK identity: ID Check app or biometrics at a visa application centre, told which on applying: https://www.gov.uk/student-visa/apply-online
+- UK TB test if lived in Pakistan 6+ months: https://www.gov.uk/government/publications/tuberculosis-test-for-a-uk-visa-clinics-in-pakistan
+- USA: application fee $185; SEVIS I-901 fee; interview at embassy or consulate: https://travel.state.gov/content/travel/en/us-visas/study/student-visa.html
+- USA in Pakistan: consular services at the Embassy in Islamabad and the Consulate General in Karachi: https://pk.usembassy.gov/visas/
+- Canada: study permit applications must be made online; biometrics fee CAD 85: https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada/study-permit/apply.html
+- Canada: visa application centres in Islamabad, Karachi and Lahore: https://www.canada.ca/en/immigration-refugees-citizenship/services/biometrics/where-to-give.html
+- Australia: apply online from outside Australia; English test score with the application unless exempt: https://immi.homeaffairs.gov.au/visas/getting-a-visa/visa-listing/student-500
+- Germany from Pakistan: student visa via the Federal Foreign Office Consular Services Portal: https://pakistan.diplo.de/pk-en/service/2-study-visa-seite-1676104
+- HEC: fully online, paperless Degree Attestation System: https://www.hec.gov.pk/english/services/students/DAS/Pages/Degree-Attestation.aspx
+- IBCC: attests SSC and HSSC certificates from Pakistani boards, and foreign qualifications once equated: https://ibcc.edu.pk/attestation/

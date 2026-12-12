@@ -64,6 +64,13 @@ const securityHeaders = [
   ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" }]),
 ];
 
+export const REDIRECTS = [
+  { source: "/destinations", destination: "/study-in", statusCode: 301 as const },
+  { source: "/destinations/:slug", destination: "/study-in/:slug", statusCode: 301 as const },
+  { source: "/info/terms", destination: "/terms", statusCode: 301 as const },
+  { source: "/info/privacy", destination: "/privacy", statusCode: 301 as const },
+];
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
@@ -79,6 +86,13 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  /**
+   * One-hop 301s to the canonical pages (no chains). The hub lives at /study-in; /destinations
+   * was never a page. /info/terms and /info/privacy are old addresses of the legal pages.
+   */
+  async redirects() {
+    return REDIRECTS;
   },
   async headers() {
     return [
