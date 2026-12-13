@@ -42,7 +42,12 @@ const content = {
   seoTitle: "",
   seoDescription: "",
   reviewDate: "2027-01-01",
-  authorName: "Admission Architect team",
+  authorId: "haider",
+  reviewedBy: "",
+  faq: [],
+  relatedTool: "",
+  relatedDestination: "",
+  stage: "",
   useInAssistant: true,
 };
 

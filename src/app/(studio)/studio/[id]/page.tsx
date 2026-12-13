@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { ArticleEditor } from "@/features/content/components/article-editor";
 import { requireContentEditor } from "@/features/content/components/require-editor";
 import { getStudioArticle } from "@/features/content/server/article-admin";
+import { destinationOptions } from "@/features/destinations/lib";
 
 export const metadata: Metadata = {
   title: "Edit article",
@@ -22,7 +23,7 @@ async function Editor({ params }: { params: PageProps<"/studio/[id]">["params"] 
   return (
     <>
       <PageHeader title={detail.article.draft.title} />
-      <ArticleEditor initial={detail} />
+      <ArticleEditor initial={detail} destinations={destinationOptions()} />
     </>
   );
 }

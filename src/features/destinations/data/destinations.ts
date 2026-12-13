@@ -1,6 +1,9 @@
 import "server-only";
 
+import { MORE_DESTINATIONS } from "./more-destinations";
 import type { Destination, SourcedText } from "./types";
+
+export { NEEDS_VERIFICATION } from "./more-destinations";
 
 /**
  * Every study destination, in display order. Student-facing copy follows
@@ -83,9 +86,10 @@ export const PAKISTAN_ATTESTATION: readonly SourcedText[] = [
   },
 ];
 
-export const DESTINATIONS: readonly Destination[] = [
+const FIRST_DESTINATIONS: readonly Destination[] = [
   {
     slug: "uk",
+    published: true,
     name: "the UK",
     shortName: "UK",
     region: "Europe",
@@ -214,6 +218,7 @@ export const DESTINATIONS: readonly Destination[] = [
   },
   {
     slug: "usa",
+    published: true,
     name: "the USA",
     shortName: "USA",
     region: "North America",
@@ -333,6 +338,7 @@ export const DESTINATIONS: readonly Destination[] = [
   },
   {
     slug: "canada",
+    published: true,
     name: "Canada",
     shortName: "Canada",
     region: "North America",
@@ -456,6 +462,7 @@ export const DESTINATIONS: readonly Destination[] = [
   },
   {
     slug: "australia",
+    published: true,
     name: "Australia",
     shortName: "Australia",
     region: "Oceania",
@@ -574,6 +581,7 @@ export const DESTINATIONS: readonly Destination[] = [
   },
   {
     slug: "europe",
+    published: true,
     name: "Europe",
     shortName: "Europe",
     region: "Europe",
@@ -685,3 +693,6 @@ export const DESTINATIONS: readonly Destination[] = [
     dateModified: CHECKED_NEW,
   },
 ];
+
+/** Every destination, published or draft. lib.ts shows only the published ones. */
+export const DESTINATIONS: readonly Destination[] = [...FIRST_DESTINATIONS, ...MORE_DESTINATIONS];

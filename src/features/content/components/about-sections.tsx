@@ -9,12 +9,14 @@ import { SectionHeader } from "@/components/ui/section-header";
 import { TAGLINE } from "@/config/contact";
 import { getJoinLink } from "@/features/auth/server/join-link";
 
+import { FOUNDER } from "../constants/founder";
 import { joinLabel } from "./home-hero";
 
 /**
  * About us (docs/design/screens/Public-About.dc.html). Copy as approved on 2026-12-03:
  * mentors are described by admissions experience, and "Next" doesn't announce live sessions.
- * Don't add names, numbers or claims that aren't in the mockup.
+ * Don't add names, numbers or claims that aren't in the mockup. The founder section's words
+ * come only from constants/founder.ts (approved by the owner, Dec 2026).
  */
 
 const WHAT_WE_DO = [
@@ -107,6 +109,42 @@ function AboutWhyWeExist() {
           We started because we saw this from the inside, after years of guiding students into universities around the world.
           We knew the knowledge existed. It just wasn&apos;t reaching the students who needed it most.
         </p>
+      </div>
+    </section>
+  );
+}
+
+/** A2: the founder's profile, highlights and message. Author links on guides point to #founder. */
+export function AboutFounder() {
+  const { message } = FOUNDER;
+  return (
+    <section id="founder" aria-labelledby="about-founder-title" className="scroll-mt-24 border-t border-line">
+      <div className={clsx(SECTION, "grid gap-12 py-16 md:py-22 lg:grid-cols-[5fr_7fr] lg:gap-16")}>
+        <div className="flex flex-col gap-6">
+          <h2 id="about-founder-title" className="text-[clamp(28px,3.4vw,40px)] leading-[1.1] font-extrabold tracking-[-0.02em] text-brand">
+            {FOUNDER.nameAndTitle}
+          </h2>
+          <p className="text-[1.0625rem] leading-[1.7] text-ink-muted">{FOUNDER.profile}</p>
+          <ul aria-label={`${FOUNDER.name} in brief`} className="grid grid-cols-2 gap-x-6 gap-y-5">
+            {FOUNDER.highlights.map((highlight) => (
+              <li key={highlight} className="border-l-[3px] border-accent pl-3.5 text-[0.9375rem] leading-snug font-bold text-brand">
+                {highlight}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <figure className="flex flex-col gap-5 rounded-[28px] border border-line border-t-[6px] border-t-accent bg-canvas p-7 sm:p-10">
+          <h3 className="text-[1.375rem] font-extrabold text-brand">{message.heading}</h3>
+          <blockquote className="flex flex-col gap-4 text-[1.0625rem] leading-[1.75] text-neutral">
+            {message.paragraphs.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+          </blockquote>
+          <figcaption className="flex flex-col gap-1 border-t border-line pt-5">
+            <span className="text-lg font-extrabold text-brand">{message.signOff}</span>
+            <span className="text-[0.9375rem] text-ink-muted">{message.signature}</span>
+          </figcaption>
+        </figure>
       </div>
     </section>
   );
@@ -220,6 +258,7 @@ export function AboutPage() {
       <AboutHero />
       <AboutVisionMission />
       <AboutWhyWeExist />
+      <AboutFounder />
       <AboutWhatWeDo />
       <AboutValues />
       <AboutWhoWeAre />

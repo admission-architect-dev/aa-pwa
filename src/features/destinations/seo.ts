@@ -3,7 +3,7 @@ import "server-only";
 import { absoluteUrl, breadcrumbJsonLd, faqPageJsonLd, webPageJsonLd } from "@/lib/seo/json-ld";
 
 import type { Destination } from "./data/types";
-import { destinationHref, type Faq, HUB_PATH } from "./lib";
+import { destinationHref, destinationTrail, type Faq } from "./lib";
 
 export { absoluteUrl, breadcrumbJsonLd, faqPageJsonLd, serializeJsonLd } from "@/lib/seo/json-ld";
 
@@ -33,11 +33,7 @@ export function destinationJsonLd(destination: Destination) {
     "@context": "https://schema.org",
     "@graph": [
       webPageJsonLd({ name: destination.title, description: destination.seo.description, path, dateModified: destination.dateModified }),
-      breadcrumbJsonLd([
-        { name: "Home", path: "/" },
-        { name: "Destinations", path: HUB_PATH },
-        { name: destination.title, path },
-      ]),
+      breadcrumbJsonLd(destinationTrail(destination)),
       faqPageJsonLd(destination.faq),
     ],
   };

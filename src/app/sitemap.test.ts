@@ -14,16 +14,23 @@ import { eligibleTags } from "@/features/destinations/lib";
 import sitemap from "./sitemap";
 
 describe("sitemap", () => {
-  it("lists the hub and every destination page from the data, even when the database is down", async () => {
+  it("lists the hub and every published destination page from the data, even when the database is down", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const entries = await sitemap();
     const urls = entries.map((entry) => new URL(entry.url).pathname);
     expect(urls).toContain("/study-in");
     for (const destination of DESTINATIONS) {
-      expect(urls).toContain(`/study-in/${destination.slug}`);
-      expect(entries.find((entry) => new URL(entry.url).pathname === `/study-in/${destination.slug}`)?.lastModified).toBe(destination.dateModified);
+      expect(urls.includes(`/study-in/${destination.slug}`)).toBe(destination.published);
+      if (destination.published) expect(entries.find((entry) => new URL(entry.url).pathname === `/study-in/${destination.slug}`)?.lastModified).toBe(destination.dateModified);
     }
     expect(urls).toContain("/about");
+  });
+
+  it("lists the public services page and the virtual internships explainer, never the signed-in /services", async () => {
+    const urls = (await sitemap()).map((entry) => new URL(entry.url).pathname);
+    expect(urls).toEqual(expect.arrayContaining(["/study-abroad-services", "/virtual-internships-for-students"]));
+    expect(urls).not.toContain("/services");
+    expect(urls).not.toContain("/mentorship");
   });
 
   it("lists only the \"best for\" pages with enough destinations, and never filtered hub views", async () => {
