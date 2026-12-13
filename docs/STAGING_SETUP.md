@@ -1,4 +1,50 @@
-# Staging setup (free Netlify, deployed by GitHub Actions)
+# Staging setup
+
+## Staging on Vercel (from 14 Dec 2026)
+
+Staging moved from Netlify to Vercel on 14 Dec 2026 (owner's decision). It is a **preview copy** in the same Vercel project as production, at **https://staging.theadmissionarchitect.com**, built by GitHub Actions (`.github/workflows/deploy-staging.yml`). It uses Vercel's separate **Preview** settings, never the Production ones, and sits behind the shared staging password instead of Vercel's own login (owner's decision, 14 Dec).
+
+Rules: test data only; keys and database links go only into Vercel, Atlas or Cloudflare, never into chat, code or GitHub; staging uses its own database (`aa_staging`) and its own secrets.
+
+### One-time setup
+
+1. **Address.** Vercel → project → **Settings → Domains → Add** `staging.theadmissionarchitect.com`. Don't assign it to a branch or to production. Vercel shows a DNS record; add it in Namecheap → **Advanced DNS**: type **CNAME**, host `staging`, value as Vercel shows (usually `cname.vercel-dns.com`). Leave every other record alone (including Google's TXT record).
+2. **Vercel's login off for previews.** Vercel → project → **Settings → Deployment Protection → Vercel Authentication**: turn it off (or set it to production only). The app's staging password protects staging instead.
+3. **Preview settings.** Vercel → project → **Settings → Environment Variables**. Add each one with **only "Preview"** ticked (never Production). Copy values from the old Netlify site, or make new ones:
+
+   | Name | Value |
+   |---|---|
+   | `APP_ENV` | `staging` |
+   | `APP_URL` | `https://staging.theadmissionarchitect.com` |
+   | `TRUST_PROXY_HOPS` | `1` |
+   | `MONGODB_URI` | the `aa_staging` link (staging cluster) |
+   | `MONGODB_DB` | `aa_staging` |
+   | `STAGING_PASSWORD` | the shared staging password (12+ characters) |
+   | `AUTH_SECRET`, `JOB_SECRET` | staging's own values, never production's |
+   | `GROQ_API_KEY`, `RESEND_API_KEY`, `EMAIL_FROM` | staging values (as on Netlify) |
+   | `TURNSTILE_SECRET_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | a Turnstile widget that lists `staging.theadmissionarchitect.com` |
+   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional; add `https://staging.theadmissionarchitect.com/api/auth/callback/google` to that client |
+   | `STUDENT_SIGN_UP` | as on Netlify |
+   | `DAILY_API_KEY`, `DAILY_DOMAIN` | the Daily key and `admissionarchitect.daily.co` (video calls) |
+
+   The deploy refuses to build unless `APP_ENV=staging`, `MONGODB_DB=aa_staging`, `APP_URL` is the staging address and `STAGING_PASSWORD` is set.
+4. **Atlas.** Staging cluster → **Network Access** must allow `0.0.0.0/0` (Vercel has no fixed addresses); the password protects it.
+5. **Timed jobs.** Cloudflare → **aa-staging-scheduler** → settings: change `APP_URL` to `https://staging.theadmissionarchitect.com`.
+
+### Deploy
+
+```powershell
+gh workflow run deploy-staging.yml --ref main --repo admission-architect-dev/aa-pwa
+```
+
+To try a pull request before merging it, add its branch: `-f branch=feat/my-change`. It deploys only if CI passed on that branch's latest commit. Staging then runs that branch until the next deploy, so redeploy `main` afterwards (R137). After any deploy that changes the database, run sync-indexes against staging with the staging `JOB_SECRET` (`docs/DEPLOY_CHECKLIST.md`).
+
+---
+
+## Old: staging on Netlify (retired 14 Dec 2026)
+
+Kept for reference until the Netlify site, `netlify.toml` and the `NETLIFY_AUTH_TOKEN` / `NETLIFY_SITE_ID` secrets are removed.
+
 
 Staging is the private test copy of the whole app, for about a week of testing before the 12 December launch. It runs on Netlify's free plan (owner's decision, 2026-11-27, risk R91). Netlify's free plan can't pull code from a private organisation repository, so **GitHub builds the site and uploads it to Netlify** (`.github/workflows/deploy-staging.yml`). The repository stays private. Netlify's free plan allows commercial use, but the launch host is still an open decision (R69).
 
