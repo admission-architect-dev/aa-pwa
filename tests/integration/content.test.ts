@@ -10,7 +10,7 @@ import {
   unpublishArticleDefinition,
 } from "@/features/content/server/article-admin";
 import { ArticleModel, ArticleRevisionModel } from "@/features/content/server/article.model";
-import { findLiveArticle, findLiveArticles, findSitemapArticles } from "@/features/content/server/content-reads";
+import { findLiveArticle, findLiveArticles, findLiveGuidesForCountries, findSitemapArticles } from "@/features/content/server/content-reads";
 import { AuditEntryModel } from "@/lib/audit/audit-entry.model";
 import type { Role } from "@/lib/permissions/roles";
 import type { ServerDeps } from "@/lib/server-deps";
@@ -44,7 +44,12 @@ const content = {
   seoTitle: "",
   seoDescription: "",
   reviewDate: "2027-01-01",
-  authorName: "Admission Architect team",
+  authorId: "haider",
+  reviewedBy: "",
+  faq: [] as { question: string; answer: string }[],
+  relatedTool: "",
+  relatedDestination: "",
+  stage: "",
 };
 
 describe("CMS", () => {
@@ -256,6 +261,37 @@ describe("CMS", () => {
   });
 
   describe("public reads", () => {
+    it("A1: publishes the author, reviewer, FAQ and related pickers to the public copy", async () => {
+      const { id, revision } = await create();
+      const faq = [{ question: "Do I need IELTS?", answer: "Most universities ask for an English test." }];
+      await published(id, await saved(id, revision, { reviewedBy: "A Reviewer", faq, relatedTool: "cost-calculator", relatedDestination: "uk", stage: "early-planning" }));
+      expect(await findLiveArticle("guide", "fake-article")).toMatchObject({ authorId: "haider", reviewedBy: "A Reviewer", faq, relatedTool: "cost-calculator", relatedDestination: "uk", stage: "early-planning" });
+      expect(await findLiveArticles("guide")).toMatchObject([{ stage: "early-planning" }]);
+    });
+
+    it("A1: reads an article saved before these fields existed with safe defaults", async () => {
+      const { id, revision } = await create();
+      await published(id, await saved(id, revision));
+      const legacy = { title: "Old article", summary: "Old summary", body: "Old body", countryTags: [], seoTitle: "", seoDescription: "", reviewDate: "2027-01-01", authorName: "Admission Architect team", useInAssistant: false };
+      await ArticleModel.collection.updateOne({ _id: id as never }, { $set: { live: legacy, draft: legacy } });
+      expect(await findLiveArticle("guide", "fake-article")).toMatchObject({ authorId: "haider", reviewedBy: "", faq: [], relatedTool: "", relatedDestination: "", stage: "" });
+      expect((await getStudioArticle(id))?.article.draft).toMatchObject({ authorId: "haider", faq: [], stage: "" });
+    });
+
+    it("A6: lists live guides tagged with a destination's countries, never drafts or insights", async () => {
+      const gb = await create("uk-guide");
+      await published(gb.id, await saved(gb.id, gb.revision, { slug: "uk-guide", countryTags: ["GB"] }));
+      const ca = await create("canada-guide");
+      await published(ca.id, await saved(ca.id, ca.revision, { slug: "canada-guide", countryTags: ["CA"] }));
+      const insight = await create("uk-insight", "insight");
+      await published(insight.id, await saved(insight.id, insight.revision, { slug: "uk-insight", countryTags: ["GB"] }));
+      const draft = await create("uk-draft");
+      await saved(draft.id, draft.revision, { slug: "uk-draft", countryTags: ["GB"] });
+      expect((await findLiveGuidesForCountries(["GB"], 6)).map((guide) => guide.slug)).toEqual(["uk-guide"]);
+      expect((await findLiveGuidesForCountries(["GB", "CA"], 6)).map((guide) => guide.slug).sort()).toEqual(["canada-guide", "uk-guide"]);
+      expect(await findLiveGuidesForCountries([], 6)).toEqual([]);
+    });
+
     it("never exposes a draft or an unpublished article", async () => {
       const { id, revision } = await create();
       await saved(id, revision, { body: "Secret draft" });

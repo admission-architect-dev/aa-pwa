@@ -29,6 +29,12 @@ export type SourcedText = Sourced & { text: string };
 export type Destination = {
   /** URL segment: /study-in/<slug>. */
   slug: string;
+  /**
+   * Only published destinations get a page, a hub row, a sitemap entry and an llms.txt link.
+   * Publish a country only once its key facts (intakes, tuition, work rights, post-study work,
+   * visa basics) are all confirmed from official sources.
+   */
+  published: boolean;
   /** "the UK": used in running text. */
   name: string;
   /** "UK": short label for tables and chips. */

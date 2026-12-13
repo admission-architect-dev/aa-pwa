@@ -22,7 +22,12 @@ vi.mock("@/features/content/server/content-queries", () => ({
     countryTags: [],
     seoTitle: "",
     seoDescription: "",
-    authorName: "The Admission Architect",
+    authorId: "haider",
+    reviewedBy: "",
+    faq: [],
+    relatedTool: "",
+    relatedDestination: "",
+    stage: "",
     useInAssistant: false,
   }),
 }));
@@ -55,6 +60,7 @@ describe("site-wide organisation JSON-LD", () => {
       name: "The Admission Architect",
       url: "https://theadmissionarchitect.com",
       logo: "https://theadmissionarchitect.com/icons/icon-512.png",
+      image: "https://theadmissionarchitect.com/opengraph-image",
       email: "info@theadmissionarchitect.com",
       telephone: "+92 339 7114725",
       areaServed: [
@@ -105,6 +111,17 @@ describe("WebPage and BreadcrumbList", () => {
       ["Home", absoluteUrl("/")],
       ["About us", absoluteUrl("/about")],
     ]);
+  });
+
+  it("has the founder as a Person on the about page, matching the visible profile", () => {
+    const person = jsonLdNodes(render(<AboutPage />)).find((node) => node["@type"] === "Person");
+    expect(person).toMatchObject({
+      name: "Haider",
+      jobTitle: "Co-founder & CEO",
+      url: absoluteUrl("/about#founder"),
+      worksFor: { "@id": "https://theadmissionarchitect.com/#organization" },
+    });
+    expect(person?.description).toMatch(/^Haider has spent 15 years in international student recruitment/);
   });
 
   it.each([

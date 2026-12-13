@@ -10,10 +10,12 @@ import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
 import { fieldErrors } from "@/features/auth/components/field-errors";
 
+import { AUTHORS, GUIDE_STAGES, RELATED_TOOLS } from "../constants/article-links";
 import { ARTICLE_TYPE_PATHS, type RevisionKind } from "../constants/article.constants";
 import { listArticleRevisions, publishArticle, rollbackArticle, saveArticle, unpublishArticle } from "../server/actions";
 import type { StudioArticle, StudioRevision } from "../server/article-admin";
 import { ArticleBody } from "./article-body";
+import { ArticleFaqEditor, type FaqDraft } from "./article-faq-editor";
 
 const KIND_LABELS: Record<RevisionKind, string> = {
   created: "Created",
@@ -22,6 +24,9 @@ const KIND_LABELS: Record<RevisionKind, string> = {
   unpublished: "Unpublished",
   rolled_back: "Restored",
 };
+
+type SaveInput = Parameters<typeof saveArticle>[0];
+type SaveAuthorId = SaveInput["authorId"];
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" });
 
@@ -34,9 +39,60 @@ type Fields = {
   seoTitle: string;
   seoDescription: string;
   reviewDate: string;
-  authorName: string;
+  authorId: string;
+  reviewedBy: string;
+  faq: FaqDraft[];
+  relatedTool: string;
+  relatedDestination: string;
+  stage: string;
   useInAssistant: boolean;
 };
+
+/** A destination the Studio can link an article to. */
+export type DestinationOption = { slug: string; name: string };
+
+type Choice = { value: string; label: string };
+
+const AUTHOR_CHOICES: Choice[] = Object.values(AUTHORS).map((author) => ({ value: author.id, label: author.nameAndTitle }));
+const TOOL_CHOICES: Choice[] = [{ value: "", label: "None" }, ...Object.entries(RELATED_TOOLS).map(([value, tool]) => ({ value, label: tool.label }))];
+const STAGE_CHOICES: Choice[] = [{ value: "", label: "None" }, ...Object.entries(GUIDE_STAGES).map(([value, stage]) => ({ value, label: stage.title }))];
+
+function ChoiceField({ name, label, hint, value, choices, error, onChange }: { name: string; label: string; hint?: string; value: string; choices: Choice[]; error?: string; onChange: (value: string) => void }) {
+  const id = `field-${name}`;
+  const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(" ") || undefined;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-sm font-semibold text-ink">
+        {label}
+      </label>
+      {hint ? (
+        <p id={`${id}-hint`} className="text-sm text-ink-muted">
+          {hint}
+        </p>
+      ) : null}
+      <select
+        id={id}
+        name={name}
+        value={value}
+        onChange={(event) => onChange(event.currentTarget.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy}
+        className="min-h-11 rounded-control border border-field-line bg-surface px-3 text-base text-ink outline-none hover:border-brand focus-visible:ring-2 focus-visible:ring-link focus-visible:ring-offset-1"
+      >
+        {choices.map((choice) => (
+          <option key={choice.value} value={choice.value}>
+            {choice.label}
+          </option>
+        ))}
+      </select>
+      {error ? (
+        <p id={`${id}-error`} className="text-sm font-medium text-danger">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 function fieldsFrom({ article }: StudioArticle): Fields {
   const { draft } = article;
@@ -49,7 +105,12 @@ function fieldsFrom({ article }: StudioArticle): Fields {
     seoTitle: draft.seoTitle,
     seoDescription: draft.seoDescription,
     reviewDate: draft.reviewDate ?? "",
-    authorName: draft.authorName,
+    authorId: draft.authorId,
+    reviewedBy: draft.reviewedBy,
+    faq: draft.faq.map((item) => ({ ...item })),
+    relatedTool: draft.relatedTool,
+    relatedDestination: draft.relatedDestination,
+    stage: draft.stage,
     useInAssistant: draft.useInAssistant,
   };
 }
@@ -66,7 +127,7 @@ const TOOLBAR = [
 ] as const;
 
 /** CMS-01: write a draft with a live preview, publish it, and restore earlier revisions. */
-export function ArticleEditor({ initial }: { initial: StudioArticle }) {
+export function ArticleEditor({ initial, destinations }: { initial: StudioArticle; destinations: DestinationOption[] }) {
   const router = useRouter();
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const [fields, setFields] = useState(() => fieldsFrom(initial));
@@ -103,6 +164,12 @@ export function ArticleEditor({ initial }: { initial: StudioArticle }) {
     };
   }, [dirty]);
 
+  const choose = (key: "authorId" | "relatedTool" | "relatedDestination" | "stage") => (value: string) => {
+    setFields((current) => ({ ...current, [key]: value }));
+    setConfirming(null);
+  };
+  const destinationChoices: Choice[] = [{ value: "", label: "None" }, ...destinations.map((destination) => ({ value: destination.slug, label: destination.name }))];
+
   const set = (key: keyof Fields) => (event: { currentTarget: { value: string } }) => {
     const { value } = event.currentTarget;
     setFields((current) => ({ ...current, [key]: value }));
@@ -123,6 +190,9 @@ export function ArticleEditor({ initial }: { initial: StudioArticle }) {
   async function saveIfNeeded(): Promise<number | null> {
     if (!dirty) return revision;
     setErrors({});
+    // Drop blank rows on screen too, so an error's row number matches what the editor sees.
+    const filledFaq = fields.faq.filter((item) => item.question.trim() || item.answer.trim());
+    if (filledFaq.length !== fields.faq.length) setFields((current) => ({ ...current, faq: filledFaq }));
     const result = await saveArticle({
       articleId: initial.article.id,
       expectedRevision: revision,
@@ -134,7 +204,12 @@ export function ArticleEditor({ initial }: { initial: StudioArticle }) {
       seoTitle: fields.seoTitle,
       seoDescription: fields.seoDescription,
       reviewDate: fields.reviewDate,
-      authorName: fields.authorName,
+      authorId: fields.authorId as SaveAuthorId,
+      reviewedBy: fields.reviewedBy,
+      faq: filledFaq,
+      relatedTool: fields.relatedTool as SaveInput["relatedTool"],
+      relatedDestination: fields.relatedDestination,
+      stage: fields.stage as SaveInput["stage"],
       useInAssistant: fields.useInAssistant,
     });
     if (!result.ok) {
@@ -142,7 +217,7 @@ export function ArticleEditor({ initial }: { initial: StudioArticle }) {
       return null;
     }
     const stored = result.data.fields;
-    const cleaned: Fields = { ...stored, countryTags: stored.countryTags.join(", "), reviewDate: stored.reviewDate ?? "" };
+    const cleaned: Fields = { ...stored, countryTags: stored.countryTags.join(", "), reviewDate: stored.reviewDate ?? "", faq: stored.faq.map((item) => ({ ...item })) };
     setRevision(result.data.revision);
     setFields(cleaned);
     setSavedFields(cleaned);
@@ -320,11 +395,15 @@ export function ArticleEditor({ initial }: { initial: StudioArticle }) {
       </section>
 
       <div className="grid gap-5 rounded-card border border-line bg-surface p-4 sm:grid-cols-2 sm:p-6">
-        <TextField name="authorName" label="Author" maxLength={100} value={fields.authorName} onChange={set("authorName")} error={errors.authorName} />
+        <ChoiceField name="authorId" label="Author" hint="Linked to their profile on the About page." value={fields.authorId} choices={AUTHOR_CHOICES} onChange={choose("authorId")} error={errors.authorId} />
+        <TextField name="reviewedBy" label="Reviewed by (optional)" hint="Name of the person who checked this article." maxLength={100} value={fields.reviewedBy} onChange={set("reviewedBy")} error={errors.reviewedBy} />
         <DateField name="reviewDate" label="Review date" hint="When to check this is still accurate." value={fields.reviewDate} onChange={(reviewDate) => set("reviewDate")({ currentTarget: { value: reviewDate } })} error={errors.reviewDate} />
         <TextField name="countryTags" label="Countries" hint="2-letter codes, e.g. GB, CA" value={fields.countryTags} onChange={set("countryTags")} error={errors.countryTags} />
         <TextField name="seoTitle" label="Search title (optional)" maxLength={70} value={fields.seoTitle} onChange={set("seoTitle")} error={errors.seoTitle} />
         <TextareaField name="seoDescription" label="Search description (optional)" rows={2} maxLength={160} value={fields.seoDescription} onChange={set("seoDescription")} error={errors.seoDescription} className="sm:col-span-2" />
+        <ChoiceField name="relatedTool" label="Related tool (optional)" hint="Shown as the call-to-action under the article." value={fields.relatedTool} choices={TOOL_CHOICES} onChange={choose("relatedTool")} error={errors.relatedTool} />
+        <ChoiceField name="relatedDestination" label="Related destination (optional)" hint="Linked under the article once that destination page is live." value={fields.relatedDestination} choices={destinationChoices} onChange={choose("relatedDestination")} error={errors.relatedDestination} />
+        <ChoiceField name="stage" label="Student stage (guides)" hint="Groups the guide on the Guides page." value={fields.stage} choices={STAGE_CHOICES} onChange={choose("stage")} error={errors.stage} />
         <label className="flex items-start gap-3 sm:col-span-2">
           <input
             type="checkbox"
@@ -343,6 +422,15 @@ export function ArticleEditor({ initial }: { initial: StudioArticle }) {
           </span>
         </label>
       </div>
+
+      <ArticleFaqEditor
+        items={fields.faq}
+        errors={errors}
+        onChange={(faq) => {
+          setFields((current) => ({ ...current, faq }));
+          setConfirming(null);
+        }}
+      />
 
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="secondary" disabled={pending || !dirty} onClick={onSave}>

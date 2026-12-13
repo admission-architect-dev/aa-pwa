@@ -12,6 +12,7 @@ export type NavItem = {
  */
 export const PUBLIC_NAV: readonly NavItem[] = [
   { href: "/study-in", label: "Destinations" },
+  { href: "/study-abroad-services", label: "Services" },
   { href: "/guides", label: "Guides" },
   { href: "/cost-calculator", label: "Cost calculator" },
   { href: "/ielts-sample", label: "Free IELTS test" },
@@ -29,6 +30,8 @@ export const FOOTER_NAV: readonly NavGroup[] = [
   {
     title: "Services",
     items: [
+      { href: "/study-abroad-services", label: "Our services" },
+      { href: "/virtual-internships-for-students", label: "Virtual internships" },
       { href: "/ielts-sample", label: "Free IELTS reading test" },
       { href: "/assistant", label: "Ask Archie" },
       { href: "/contact", label: "Book a free call" },

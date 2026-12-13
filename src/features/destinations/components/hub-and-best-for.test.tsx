@@ -17,6 +17,9 @@ import { BestForFromParams } from "./best-for-page";
 import { activeFilter, HubComparison } from "./hub-page";
 import { FaqSection, JsonLd } from "./shared";
 
+/** Only published destinations have a page; drafts are tested in data/destinations.test.ts. */
+const LIVE = DESTINATIONS.filter((destination) => destination.published);
+
 const eligible = eligibleTags();
 const ineligible = TAG_DEFINITIONS.filter((definition) => !eligible.includes(definition));
 const rowCount = (html: string) => html.match(/<tbody[\s\S]*<\/tbody>/)![0].match(/<tr\b/g)?.length ?? 0;
@@ -25,13 +28,13 @@ describe("destination hub", () => {
   it("renders every destination as a row of a real table, with a link to its page", () => {
     const html = renderToStaticMarkup(<HubComparison active={null} />);
     expect(html).toContain("<table");
-    expect(rowCount(html)).toBe(DESTINATIONS.length);
-    for (const destination of DESTINATIONS) expect(html).toContain(`href="/study-in/${destination.slug}"`);
+    expect(rowCount(html)).toBe(LIVE.length);
+    for (const destination of LIVE) expect(html).toContain(`href="/study-in/${destination.slug}"`);
     for (const column of ["Main intakes", "Typical yearly tuition", "Work while you study", "Work after you graduate"]) expect(html).toContain(column);
   });
 
   it("shows the number of destinations from the data", () => {
-    expect(visibleText(renderToStaticMarkup(<HubComparison active={null} />))).toContain(`Showing ${DESTINATIONS.length} destinations`);
+    expect(visibleText(renderToStaticMarkup(<HubComparison active={null} />))).toContain(`Showing ${LIVE.length} destinations`);
   });
 
   it("has a chip, as a real link, only for tags with at least two destinations", () => {
@@ -72,14 +75,14 @@ describe("destination hub", () => {
     const faq = hubFaq();
     const html = renderToStaticMarkup(
       <>
-        <JsonLd data={listPageJsonLd("Study destinations", DESTINATIONS, faq)} />
+        <JsonLd data={listPageJsonLd("Study destinations", LIVE, faq)} />
         <FaqSection id="t" faq={faq} />
       </>,
     );
     expect(visibleFaq(html)).toEqual(faq);
     expect(jsonLdFaq(html)).toEqual(visibleFaq(html));
     const list = jsonLdNodes(html).find((node) => node["@type"] === "ItemList") as { numberOfItems: number } | undefined;
-    expect(list?.numberOfItems).toBe(DESTINATIONS.length);
+    expect(list?.numberOfItems).toBe(LIVE.length);
   });
 });
 

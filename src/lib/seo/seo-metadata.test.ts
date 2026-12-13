@@ -14,7 +14,12 @@ const ARTICLE = {
   countryTags: [],
   seoTitle: "",
   seoDescription: "",
-  authorName: "The Admission Architect",
+  authorId: "haider",
+  reviewedBy: "",
+  faq: [],
+  relatedTool: "",
+  relatedDestination: "",
+  stage: "",
   useInAssistant: false,
 };
 let article = ARTICLE;
@@ -29,6 +34,8 @@ import { MAX_TITLE, TITLE_SUFFIX } from "./page-metadata";
 const PAGES: { path: string; load: () => Promise<{ metadata: Metadata }> }[] = [
   { path: "/", load: () => import("@/app/(public)/page") },
   { path: "/about", load: () => import("@/app/(public)/about/page") },
+  { path: "/study-abroad-services", load: () => import("@/app/(public)/study-abroad-services/page") },
+  { path: "/virtual-internships-for-students", load: () => import("@/app/(public)/virtual-internships-for-students/page") },
   { path: "/guides", load: () => import("@/app/(public)/guides/page") },
   { path: "/insights", load: () => import("@/app/(public)/insights/page") },
   { path: "/cost-calculator", load: () => import("@/app/(public)/cost-calculator/page") },

@@ -2,8 +2,9 @@ import "server-only";
 
 import { op } from "@/lib/db/connect";
 
+import { type AuthorId, authorFor, type GuideStage, type RelatedTool } from "../constants/article-links";
 import { ARTICLE_TYPE_PATHS, type ArticleType } from "../constants/article.constants";
-import { type Article, ArticleModel } from "./article.model";
+import { type Article, type ArticleFaqItem, ArticleModel } from "./article.model";
 
 const LIST_LIMIT = 100;
 const SITEMAP_LIMIT = 5000;
@@ -15,6 +16,8 @@ export type PublicArticleSummary = {
   summary: string;
   firstPublishedAt: string;
   publishedAt: string;
+  /** "" when the article has no stage (A5). */
+  stage: GuideStage | "";
 };
 
 export type PublicArticle = PublicArticleSummary & {
@@ -22,7 +25,11 @@ export type PublicArticle = PublicArticleSummary & {
   countryTags: string[];
   seoTitle: string;
   seoDescription: string;
-  authorName: string;
+  authorId: AuthorId;
+  reviewedBy: string;
+  faq: ArticleFaqItem[];
+  relatedTool: RelatedTool | "";
+  relatedDestination: string;
   useInAssistant: boolean;
 };
 
@@ -40,6 +47,7 @@ function toSummary(article: LiveArticle): PublicArticleSummary {
     summary: article.live.summary,
     firstPublishedAt: article.firstPublishedAt.toISOString(),
     publishedAt: article.publishedAt.toISOString(),
+    stage: article.live.stage ?? "",
   };
 }
 
@@ -60,9 +68,23 @@ export async function findLiveArticle(type: ArticleType, slug: string): Promise<
     countryTags: [...article.live.countryTags],
     seoTitle: article.live.seoTitle,
     seoDescription: article.live.seoDescription,
-    authorName: article.live.authorName,
+    authorId: authorFor(article.live.authorId).id,
+    reviewedBy: article.live.reviewedBy ?? "",
+    faq: (article.live.faq ?? []).map((item) => ({ question: item.question, answer: item.answer })),
+    relatedTool: article.live.relatedTool ?? "",
+    relatedDestination: article.live.relatedDestination ?? "",
     useInAssistant: article.live.useInAssistant === true,
   };
+}
+
+/** A6: live guides tagged with any of these countries (validated ISO codes), newest first. */
+export async function findLiveGuidesForCountries(countryCodes: string[], limit: number): Promise<PublicArticleSummary[]> {
+  if (countryCodes.length === 0) return [];
+  const rows = await ArticleModel.find({ type: "guide", "live.countryTags": op({ $in: countryCodes }), live: op({ $ne: null }) }, PUBLIC_FIELDS)
+    .sort({ publishedAt: -1 })
+    .limit(limit)
+    .lean<Article[]>();
+  return rows.filter(isLive).map(toSummary);
 }
 
 export async function findSitemapArticles(): Promise<{ path: string; lastModified: string }[]> {

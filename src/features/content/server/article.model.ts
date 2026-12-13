@@ -3,7 +3,10 @@ import { Schema } from "mongoose";
 import { BASE_SCHEMA_OPTIONS, ID_FIELD } from "@/lib/db/base-schema";
 import { defineModel } from "@/lib/db/connect";
 
+import { type AuthorId, DEFAULT_AUTHOR_ID, type GuideStage, type RelatedTool } from "../constants/article-links";
 import { ARTICLE_TYPES, type ArticleType, REVISION_KINDS, type RevisionKind } from "../constants/article.constants";
+
+export type ArticleFaqItem = { question: string; answer: string };
 
 export type ArticleContent = {
   title: string;
@@ -16,7 +19,18 @@ export type ArticleContent = {
   seoDescription: string;
   /** YYYY-MM-DD: when this content should next be checked for accuracy. */
   reviewDate: string | null;
-  authorName: string;
+  /** An id from AUTHORS; articles saved before authors existed have none and read as the default author. */
+  authorId: AuthorId;
+  /** Optional name of the person who checked the article. */
+  reviewedBy: string;
+  /** Shown on the page and as FAQPage JSON-LD, from the same items. */
+  faq: ArticleFaqItem[];
+  /** "" or one free tool shown as the call-to-action. */
+  relatedTool: RelatedTool | "";
+  /** "" or a destination slug, linked when that destination is published. */
+  relatedDestination: string;
+  /** "" or the student stage /guides groups the article under. */
+  stage: GuideStage | "";
   /** CMS-02: the editor confirmed the AI assistant may use the published version. */
   useInAssistant: boolean;
 };
@@ -51,7 +65,12 @@ const contentSchema = new Schema<ArticleContent>(
     seoTitle: { type: String, default: "" },
     seoDescription: { type: String, default: "" },
     reviewDate: { type: String, default: null },
-    authorName: { type: String, required: true },
+    authorId: { type: String, default: DEFAULT_AUTHOR_ID },
+    reviewedBy: { type: String, default: "" },
+    faq: { type: [new Schema<ArticleFaqItem>({ question: { type: String, required: true }, answer: { type: String, required: true } }, { _id: false })], default: [] },
+    relatedTool: { type: String, default: "" },
+    relatedDestination: { type: String, default: "" },
+    stage: { type: String, default: "" },
     useInAssistant: { type: Boolean, default: false },
   },
   { _id: false },

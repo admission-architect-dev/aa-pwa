@@ -4,6 +4,7 @@ import clsx from "clsx";
 
 import type { Destination, TagDefinition } from "../data/types";
 import { bestForHref, destinationHref, type Faq, fact, HUB_PATH } from "../lib";
+import { prefetchFor } from "@/lib/auth/prefetch";
 
 export const SECTION = "mx-auto max-w-content px-4 sm:px-6";
 export const H2 = "text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em] text-brand sm:text-[2.125rem]";
@@ -208,7 +209,7 @@ export function ToolsSection() {
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {TOOLS.map((tool) => (
             <li key={tool.href}>
-              <Link href={tool.href} className="flex h-full flex-col gap-2 rounded-[18px] border border-line bg-surface p-5 no-underline hover:border-brand">
+              <Link href={tool.href} prefetch={prefetchFor(tool.href)} className="flex h-full flex-col gap-2 rounded-[18px] border border-line bg-surface p-5 no-underline hover:border-brand">
                 <span className="text-lg font-bold text-brand">{tool.title}</span>
                 <span className="text-[0.9375rem] leading-relaxed text-ink-muted">{tool.text}</span>
               </Link>

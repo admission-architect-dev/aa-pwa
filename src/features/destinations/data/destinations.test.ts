@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { DESTINATIONS, NEEDS_SOURCE, PAKISTAN_ATTESTATION } from "./destinations";
+import { DESTINATIONS, NEEDS_SOURCE, NEEDS_VERIFICATION, PAKISTAN_ATTESTATION } from "./destinations";
 import { TAG_DEFINITIONS } from "./tags";
 import type { FactKey } from "./types";
 
@@ -58,6 +58,7 @@ function sourcedItems(value: unknown): { source: string; checked: string }[] {
 }
 
 const each = DESTINATIONS.map((destination) => [destination.slug, destination] as const);
+const published = each.filter(([, destination]) => destination.published);
 
 describe("destination data", () => {
   it("has unique, URL-safe slugs", () => {
@@ -84,7 +85,7 @@ describe("destination data", () => {
     if (destination.partOf) expect(DESTINATIONS.map((other) => other.slug)).toContain(destination.partOf);
   });
 
-  it.each(each)("%s has a title of at most 60 characters and a 145 to 160 character description", (_slug, destination) => {
+  it.each(published)("%s has a title of at most 60 characters and a 145 to 160 character description", (_slug, destination) => {
     expect(destination.seo.title.length).toBeLessThanOrEqual(60);
     expect(destination.seo.description.length).toBeGreaterThanOrEqual(145);
     expect(destination.seo.description.length).toBeLessThanOrEqual(160);
@@ -104,7 +105,7 @@ describe("destination data", () => {
     const items = sourcedItems([DESTINATIONS, PAKISTAN_ATTESTATION]);
     expect(items.length).toBeGreaterThan(50);
     for (const item of items) {
-      if (item.source === NEEDS_SOURCE) expect(item.checked).toBe("");
+      if (item.source === NEEDS_SOURCE || item.source === NEEDS_VERIFICATION) expect(item.checked).toBe("");
       else {
         expect(item.source).toMatch(/^https:\/\//);
         expect(item.checked).toMatch(ISO_DATE);
@@ -119,6 +120,34 @@ describe("destination data", () => {
     expect(destination.facts.map(({ label, value, note }) => ({ label, value, note }))).toEqual(expected.facts);
     expect(destination.goodToKnow.map(({ title, text }) => ({ title, text }))).toEqual(expected.goodToKnow);
     expect(destination.steps).toEqual(expected.steps);
+  });
+
+  it("A4: adds the twelve new countries, publishing only those whose key facts are all confirmed", () => {
+    const added = ["france", "finland", "germany", "ireland", "spain", "italy", "hungary", "sweden", "new-zealand", "malaysia", "uae", "turkey"];
+    const slugs = DESTINATIONS.map((destination) => destination.slug);
+    expect(slugs).toEqual(expect.arrayContaining(added));
+    expect(DESTINATIONS.filter((destination) => destination.published).map((destination) => destination.slug)).toEqual([
+      "uk",
+      "usa",
+      "canada",
+      "australia",
+      "europe",
+      "france",
+      "finland",
+    ]);
+    for (const slug of added) expect(DESTINATIONS.find((destination) => destination.slug === slug)?.finderCountry).toMatch(/^[A-Z]{2}$/);
+    const european = ["france", "finland", "germany", "ireland", "spain", "italy", "hungary", "sweden"];
+    for (const slug of european) expect(DESTINATIONS.find((destination) => destination.slug === slug)?.partOf).toBe("europe");
+  });
+
+  it.each(published.filter(([slug]) => ["france", "finland"].includes(slug)))("%s has every key fact confirmed from an official source", (_slug, destination) => {
+    const keyFacts = destination.facts.filter((item) => ["intakes", "tuition", "postStudyWork"].includes(item.key));
+    const confirmed = [...keyFacts, destination.workRights, ...destination.fromPakistan.visa];
+    for (const item of confirmed) {
+      expect(item.source).toMatch(/^https:\/\//);
+      expect(item.checked).toMatch(ISO_DATE);
+    }
+    expect(sourcedItems(destination).filter((item) => item.source === NEEDS_VERIFICATION).length).toBeLessThanOrEqual(3);
   });
 
   it("uses no unofficial sources", () => {

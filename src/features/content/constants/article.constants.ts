@@ -9,5 +9,3 @@ export type RevisionKind = (typeof REVISION_KINDS)[number];
 
 /** Refreshed whenever the public copy of an article changes. */
 export const ARTICLES_CACHE_TAG = "articles";
-
-export const DEFAULT_AUTHOR_NAME = "Admission Architect team";

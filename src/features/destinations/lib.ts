@@ -11,12 +11,30 @@ export const HUB_PATH = "/study-in";
 
 export type Faq = { question: string; answer: string };
 
+/** Destinations with a live page. Unpublished ones are drafts: never shown, linked or listed. */
+const PUBLISHED: readonly Destination[] = DESTINATIONS.filter((destination) => destination.published);
+
 export function allDestinations(): readonly Destination[] {
-  return DESTINATIONS;
+  return PUBLISHED;
 }
 
+/** A published destination, or null. */
 export function getDestination(slug: string): Destination | null {
-  return DESTINATIONS.find((destination) => destination.slug === slug) ?? null;
+  return PUBLISHED.find((destination) => destination.slug === slug) ?? null;
+}
+
+/** Every destination, published or not, for the Studio's "related destination" picker. */
+export function destinationOptions(): { slug: string; name: string }[] {
+  return DESTINATIONS.map((destination) => ({ slug: destination.slug, name: destination.published ? destination.shortName : `${destination.shortName}, not live yet` }));
+}
+
+/**
+ * A6: ISO codes of the guides a destination page lists: the country's own code,
+ * or for a regional overview such as Europe, the codes of its published countries.
+ */
+export function guideCountryCodes(destination: Destination): string[] {
+  if (destination.finderCountry) return [destination.finderCountry];
+  return childDestinations(destination.slug).flatMap((child) => (child.finderCountry ? [child.finderCountry] : []));
 }
 
 export function destinationHref(slug: string): string {
@@ -27,12 +45,12 @@ export function bestForHref(tag: DestinationTag): string {
   return `${HUB_PATH}/best-for/${tag}`;
 }
 
-export function destinationsWithTag(tag: DestinationTag, from: readonly Destination[] = DESTINATIONS): Destination[] {
+export function destinationsWithTag(tag: DestinationTag, from: readonly Destination[] = PUBLISHED): Destination[] {
   return from.filter((destination) => destination.tags.includes(tag));
 }
 
 /** Tags carried by enough destinations to earn a filter chip and a "best for" page, in definition order. */
-export function eligibleTags(from: readonly Destination[] = DESTINATIONS, definitions: readonly TagDefinition[] = TAG_DEFINITIONS): TagDefinition[] {
+export function eligibleTags(from: readonly Destination[] = PUBLISHED, definitions: readonly TagDefinition[] = TAG_DEFINITIONS): TagDefinition[] {
   return definitions.filter((definition) => destinationsWithTag(definition.tag, from).length >= MIN_DESTINATIONS_PER_TAG);
 }
 
@@ -46,7 +64,23 @@ export function fact(destination: Destination, key: FactKey): DestinationFact | 
 
 /** Country pages that sit under a regional overview, e.g. Germany under Europe. */
 export function childDestinations(parentSlug: string): Destination[] {
-  return DESTINATIONS.filter((destination) => destination.partOf === parentSlug);
+  return PUBLISHED.filter((destination) => destination.partOf === parentSlug);
+}
+
+/** The published regional overview a country page belongs to, e.g. Europe for France. */
+export function parentDestination(destination: Destination): Destination | null {
+  return destination.partOf ? getDestination(destination.partOf) : null;
+}
+
+/** Breadcrumb trail for a destination page: Home, Destinations, its region if any, the page. */
+export function destinationTrail(destination: Destination): { name: string; path: string }[] {
+  const parent = parentDestination(destination);
+  return [
+    { name: "Home", path: "/" },
+    { name: "Destinations", path: HUB_PATH },
+    ...(parent ? [{ name: parent.title, path: destinationHref(parent.slug) }] : []),
+    { name: destination.title, path: destinationHref(destination.slug) },
+  ];
 }
 
 /** Pluralised count label, always given a count calculated from the data. */
@@ -70,14 +104,15 @@ export function listShortNames(destinations: readonly Destination[] = allDestina
 
 /** One line on what we do, built from the destination data (llms.txt, share image). */
 export function serviceSummary(): string {
-  return `Study-abroad guidance, tools and mentors for students applying to the ${listShortNames()}`;
+  // Countries inside a regional overview, e.g. France in Europe, are covered by the region's name.
+  return `Study-abroad guidance, tools and mentors for students applying to the ${listShortNames(PUBLISHED.filter((destination) => !destination.partOf))}`;
 }
 
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const sentence = (text: string) => text.replace(/\.?$/, ".");
 
 /** Hub FAQ. Answers that name countries are built from the data, so they never go stale. */
-export function hubFaq(from: readonly Destination[] = DESTINATIONS): Faq[] {
+export function hubFaq(from: readonly Destination[] = PUBLISHED): Faq[] {
   const faq: Faq[] = [];
   const withWork = destinationsWithTag("post-study-work", from);
   if (withWork.length) {

@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { JoinLink } from "@/features/auth/server/join-link";
 
+import { visibleText } from "@/lib/seo/test-helpers";
+
+import { FOUNDER } from "../constants/founder";
 import { AboutPage } from "./about-sections";
 
 const OPEN: JoinLink = { href: "/register", label: "Get started", signUpOpen: true };
@@ -52,5 +55,40 @@ describe("About us (Public-About)", () => {
     join = CLOSED;
     expect(html()).toMatch(/<a [^>]*href="\/#waitlist"[^>]*>Join the waitlist<\/a>/);
     expect(html()).not.toContain("/register");
+  });
+});
+
+/** The owner's approved wording (Dec 2026), pinned word for word. */
+const APPROVED = {
+  nameAndTitle: "Haider, Co-founder & CEO",
+  profile:
+    "Haider has spent 15 years in international student recruitment and admissions across Saudi Arabia, the UAE and Pakistan. He has guided 2,000+ students into universities in the UK, USA, Ireland, Europe, Australia and Malaysia, many of them with scholarships. He has worked directly with universities and language centres around the world, and co-founded The Admission Architect to give Pakistani students honest, independent advice.",
+  highlights: ["15+ years in international admissions", "2,000+ students guided", "10+ countries", "Lahore-based, students worldwide"],
+  heading: "A message from our co-founder",
+  message: [
+    "When I started in this field, I saw too many talented students make expensive decisions with poor advice: the wrong course, the wrong country, or a university chosen because someone earned a commission on it.",
+    "After 15 years and more than 2,000 students guided from Saudi Arabia, the UAE and Pakistan into universities around the world, I came home to Lahore with one aim: to give Pakistani families the kind of honest guidance I would want for my own brother or sister.",
+    "At The Admission Architect, we don't push you towards any university. We look at your grades, your budget and your goals, and we build a plan that fits you. Some of that plan you can start today with our free tools; the rest we work on together, one step at a time.",
+    "No one can promise you an offer or a visa. What we can promise is clarity, honesty and someone in your corner from your first question to the day you fly.",
+    "Building futures, together.",
+    "Haider, Co-founder & CEO",
+  ],
+};
+
+describe("A2 founder section", () => {
+  it("uses the approved wording exactly", () => {
+    expect(FOUNDER.nameAndTitle).toBe(APPROVED.nameAndTitle);
+    expect(FOUNDER.profile).toBe(APPROVED.profile);
+    expect(FOUNDER.highlights).toEqual(APPROVED.highlights);
+    expect(FOUNDER.message.heading).toBe(APPROVED.heading);
+    expect([...FOUNDER.message.paragraphs, FOUNDER.message.signOff, FOUNDER.message.signature]).toEqual(APPROVED.message);
+  });
+
+  it("shows the profile, the highlights strip and the whole message on /about, under #founder", () => {
+    const page = visibleText(html());
+    expect(html()).toContain('id="founder"');
+    expect(html()).toMatch(/<h2[^>]*>Haider, Co-founder &amp; CEO<\/h2>/);
+    expect(html()).toMatch(/<h3[^>]*>A message from our co-founder<\/h3>/);
+    for (const line of [APPROVED.profile, ...APPROVED.highlights, ...APPROVED.message]) expect(page).toContain(line);
   });
 });

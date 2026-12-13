@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { JsonLd } from "@/components/seo/json-ld";
-import { ArticleList, ArticleListFallback } from "@/features/content/components/article-list";
+import { GuidesByStage } from "@/features/content/components/article-list";
 import { webPageWithBreadcrumbs } from "@/lib/seo/json-ld";
 import { pageMetadata } from "@/lib/seo/page-metadata";
 
@@ -23,10 +22,8 @@ export default function GuidesPage() {
           { name: "Guides", path: "/guides" },
         ])}
       />
-      <PageHeader title="Guides" description="Step-by-step guides to studying abroad: choosing a destination, costs, tests and visas." />
-      <Suspense fallback={<ArticleListFallback />}>
-        <ArticleList type="guide" />
-      </Suspense>
+      <PageHeader title="Guides" description="Step-by-step guides to studying abroad, grouped by where you are: early planning, shortlisting and tests, then applications and funding." />
+      <GuidesByStage />
     </div>
   );
 }

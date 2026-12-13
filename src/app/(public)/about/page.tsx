@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 
 import { JsonLd } from "@/components/seo/json-ld";
 import { AboutPage as AboutSections } from "@/features/content/components/about-sections";
-import { webPageWithBreadcrumbs } from "@/lib/seo/json-ld";
+import { FOUNDER } from "@/features/content/constants/founder";
+import { personJsonLd, webPageWithBreadcrumbs } from "@/lib/seo/json-ld";
 import { pageMetadata } from "@/lib/seo/page-metadata";
 
 export const metadata: Metadata = pageMetadata({
@@ -22,6 +23,7 @@ export default function AboutPage() {
           { name: "About us", path: "/about" },
         ])}
       />
+      <JsonLd data={{ "@context": "https://schema.org", ...personJsonLd({ name: FOUNDER.name, jobTitle: FOUNDER.jobTitle, description: FOUNDER.profile, profilePath: FOUNDER.profilePath }) }} />
       <AboutSections />
     </>
   );

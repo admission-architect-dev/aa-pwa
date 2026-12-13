@@ -14,6 +14,9 @@ import { HomeServices } from "./home-services";
 import { HomeTools } from "./home-tools";
 import { DESTINATIONS } from "@/features/destinations/data/destinations";
 
+/** Only published destinations have a page; drafts are tested in data/destinations.test.ts. */
+const LIVE = DESTINATIONS.filter((destination) => destination.published);
+
 const OPEN: JoinLink = { href: "/register", label: "Get started", signUpOpen: true };
 const CLOSED: JoinLink = { href: "/#waitlist", label: "Join the waitlist", signUpOpen: false };
 let join: JoinLink = OPEN;
@@ -107,11 +110,11 @@ describe("home page sections (A-Home)", () => {
 
   it("links one postcard per destination to its page, plus the comparison hub", () => {
     const html = render(<HomeDestinations />);
-    for (const destination of DESTINATIONS) {
+    for (const destination of LIVE) {
       expect(html).toMatch(new RegExp(`<a [^>]*href="/study-in/${destination.slug}"[^>]*>.*?${destination.title}.*?</a>`));
     }
     expect(html).toMatch(/<a [^>]*href="\/study-in"[^>]*>Compare destinations side by side<\/a>/);
-    expect(html.match(/<a /g)).toHaveLength(DESTINATIONS.length + 1);
+    expect(html.match(/<a /g)).toHaveLength(LIVE.length + 1);
     expect(html).not.toContain('href="#"');
   });
 

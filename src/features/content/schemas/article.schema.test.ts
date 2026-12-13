@@ -13,12 +13,30 @@ const valid = {
   seoTitle: "",
   seoDescription: "",
   reviewDate: "2027-01-01",
-  authorName: "Admission Architect team",
+  authorId: "haider",
+  reviewedBy: "",
+  faq: [],
+  relatedTool: "",
+  relatedDestination: "",
+  stage: "",
 };
 
 describe("CMS-01 article rules", () => {
   it("trims and normalises", () => {
     expect(saveArticleSchema.parse(valid)).toMatchObject({ title: "Fake title", countryTags: ["GB"] });
+  });
+
+  it("accepts the related pickers, a reviewer and FAQ items, stripping HTML from them", () => {
+    const parsed = saveArticleSchema.parse({
+      ...valid,
+      reviewedBy: " A Reviewer ",
+      faq: [{ question: "<b>Do I need IELTS?</b>", answer: "Most universities ask for an English test." }],
+      relatedTool: "cost-calculator",
+      relatedDestination: "uk",
+      stage: "early-planning",
+    });
+    expect(parsed).toMatchObject({ reviewedBy: "A Reviewer", relatedTool: "cost-calculator", relatedDestination: "uk", stage: "early-planning" });
+    expect(parsed.faq).toEqual([{ question: "Do I need IELTS?", answer: "Most universities ask for an English test." }]);
   });
 
   it.each(["UPPER", "a b", "../secret", "a/b", "-a", "a-", "a--b", "a.b", "", "x".repeat(101)])("refuses the slug %j", (slug) => {
@@ -33,6 +51,15 @@ describe("CMS-01 article rules", () => {
     ["seoDescription", "x".repeat(161)],
     ["reviewDate", "soon"],
     ["countryTags", ["Pakistan"]],
+    ["authorId", "someone-else"],
+    ["reviewedBy", "x".repeat(101)],
+    ["faq", Array.from({ length: 11 }, () => ({ question: "Q?", answer: "A." }))],
+    ["faq", [{ question: "", answer: "An answer" }]],
+    ["faq", [{ question: "x".repeat(201), answer: "An answer" }]],
+    ["faq", [{ question: "A question?", answer: "x".repeat(1001) }]],
+    ["relatedTool", "a-tool-we-don't-have"],
+    ["relatedDestination", "atlantis"],
+    ["stage", "someday"],
   ])("refuses %s over its limit", (field, value) => {
     expect(saveArticleSchema.safeParse({ ...valid, [field]: value }).success).toBe(false);
   });

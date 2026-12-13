@@ -8,6 +8,8 @@ import { listSitemapArticles } from "@/features/content/server/content-queries";
 const PUBLIC_PATHS = [
   "/",
   "/about",
+  "/study-abroad-services",
+  "/virtual-internships-for-students",
   "/guides",
   "/insights",
   "/cost-calculator",

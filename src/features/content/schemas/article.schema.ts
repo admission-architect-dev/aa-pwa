@@ -3,6 +3,9 @@ import { z } from "zod";
 import { toPlainText } from "@/lib/text/plain-text";
 import { countryCodeSchema } from "@/lib/validation/common";
 
+import { DESTINATIONS } from "@/features/destinations/data/destinations";
+
+import { AUTHOR_IDS, GUIDE_STAGE_IDS, MAX_ARTICLE_FAQ, RELATED_TOOL_IDS } from "../constants/article-links";
 import { ARTICLE_TYPES } from "../constants/article.constants";
 
 const DANGEROUS_BLOCK = /<(script|style|iframe|object|embed|noscript|svg|math|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
@@ -48,6 +51,17 @@ export const createArticleSchema = z.object({
   title: titleSchema,
 });
 
+/** "" means none chosen. */
+const optionalChoice = <T extends string>(values: readonly [T, ...T[]], message: string) => z.union([z.literal(""), z.enum(values, { error: message })]);
+
+const DESTINATION_SLUGS = DESTINATIONS.map((destination) => destination.slug) as [string, ...string[]];
+
+/** One visible question and answer; the FAQPage JSON-LD is built from the same item. */
+export const faqItemSchema = z.object({
+  question: plainText(200, "Use 200 characters or fewer").pipe(z.string().min(1, "Enter a question")),
+  answer: plainText(1000, "Use 1,000 characters or fewer").pipe(z.string().min(1, "Enter an answer")),
+});
+
 /** A draft may be incomplete; publishing checks the required fields. */
 export const saveArticleSchema = z.object({
   articleId: z.uuid(),
@@ -67,7 +81,12 @@ export const saveArticleSchema = z.object({
   seoTitle: plainText(70, "Use 70 characters or fewer"),
   seoDescription: plainText(160, "Use 160 characters or fewer"),
   reviewDate: z.union([z.literal(""), z.iso.date("Enter a valid date")]),
-  authorName: plainText(100, "Use 100 characters or fewer").pipe(z.string().min(1, "Enter an author")),
+  authorId: z.enum(AUTHOR_IDS, { error: "Choose an author" }),
+  reviewedBy: plainText(100, "Use 100 characters or fewer"),
+  faq: z.array(faqItemSchema).max(MAX_ARTICLE_FAQ, `Use ${MAX_ARTICLE_FAQ} questions or fewer`),
+  relatedTool: optionalChoice(RELATED_TOOL_IDS, "Choose a tool from the list"),
+  relatedDestination: optionalChoice(DESTINATION_SLUGS, "Choose a destination from the list"),
+  stage: optionalChoice(GUIDE_STAGE_IDS, "Choose a stage from the list"),
   useInAssistant: z.boolean().default(false),
 });
 export type SaveArticleInput = z.output<typeof saveArticleSchema>;

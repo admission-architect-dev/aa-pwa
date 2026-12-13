@@ -2,6 +2,7 @@ import { Info } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import clsx from "clsx";
 
 import { ArchImage } from "@/components/ui/arch-image";
@@ -10,11 +11,13 @@ import { Card } from "@/components/ui/card";
 
 import { BackgroundVideo } from "@/features/content/components/background-video";
 import { finderHrefFor } from "@/features/university-finder/finder-link";
+import { prefetchFor } from "@/lib/auth/prefetch";
 
 import { PAKISTAN_ATTESTATION } from "../data/destinations";
 import type { Destination } from "../data/types";
-import { allDestinations, childDestinations, destinationHref, eligibleTags, getDestination, HUB_PATH } from "../lib";
+import { allDestinations, childDestinations, destinationHref, destinationTrail, eligibleTags, getDestination, HUB_PATH, parentDestination } from "../lib";
 import { destinationJsonLd } from "../seo";
+import { DestinationGuides } from "./destination-guides";
 import { BestForLinks, Breadcrumbs, FaqSection, H2, JsonLd, SECTION } from "./shared";
 
 /** Shown under the essentials on every destination page. */
@@ -23,7 +26,7 @@ export const RULES_CHANGE_NOTE = "Visa rules and fees change. We check the lates
 function DestinationHero({ destination }: { destination: Destination }) {
   return (
     <section aria-labelledby="destination-title" className={clsx(SECTION, "pt-6 pb-16 sm:pt-8 md:pb-20")}>
-      <Breadcrumbs items={[{ name: "Home", href: "/" }, { name: "Destinations", href: HUB_PATH }, { name: destination.title }]} />
+      <Breadcrumbs items={destinationTrail(destination).map((item, index, trail) => ({ name: item.name, href: index < trail.length - 1 ? item.path : undefined }))} />
       <div className="grid items-center gap-14 lg:grid-cols-2">
         <div className="flex flex-col gap-6">
           <p className="text-[0.8125rem] font-bold tracking-[0.14em] text-gold-ink uppercase">Destination guide</p>
@@ -32,7 +35,7 @@ function DestinationHero({ destination }: { destination: Destination }) {
           </h1>
           <p className="max-w-[520px] text-[1.0625rem] leading-relaxed text-ink-muted sm:text-lg">{destination.intro}</p>
           <div className="flex flex-wrap gap-3">
-            <Link href={finderHrefFor(destination.finderCountry)} className={buttonClassName({ size: "lg" })}>
+            <Link href={finderHrefFor(destination.finderCountry)} prefetch={prefetchFor("/university-finder")} className={buttonClassName({ size: "lg" })}>
               {destination.labels.findUniversities}
             </Link>
             <Link href="/contact" className={buttonClassName({ variant: "secondary", size: "lg" })}>
@@ -198,7 +201,7 @@ function DestinationRoute({ destination }: { destination: Destination }) {
           {destination.labels.route}
         </h2>
         <p className="leading-relaxed text-ink-muted">The same path every student follows, with the tools you&apos;ll use at each step.</p>
-        <Link href={finderHrefFor(destination.finderCountry)} className="inline-flex min-h-11 items-center self-start font-bold text-link underline-offset-2 hover:underline">
+        <Link href={finderHrefFor(destination.finderCountry)} prefetch={prefetchFor("/university-finder")} className="inline-flex min-h-11 items-center self-start font-bold text-link underline-offset-2 hover:underline">
           {destination.labels.findUniversities}
         </Link>
         <Link href="/guides" className="inline-flex min-h-11 items-center self-start font-bold text-link underline-offset-2 hover:underline">
@@ -251,24 +254,38 @@ function DestinationCostBand({ destination }: { destination: Destination }) {
   );
 }
 
-/** Regional overviews, e.g. Europe, list their country pages once those are added. */
+/**
+ * Regional overviews, e.g. Europe, list their published country pages; a country page in a region
+ * links back to the overview and to the other countries in it.
+ */
 function CountriesInRegion({ destination }: { destination: Destination }) {
-  const children = childDestinations(destination.slug);
-  if (!children.length) return null;
+  const parent = parentDestination(destination);
+  const region = parent ?? destination;
+  const countries = childDestinations(region.slug).filter((child) => child.slug !== destination.slug);
+  if (!parent && !countries.length) return null;
   return (
     <section aria-labelledby="destination-countries-title" className={clsx(SECTION, "flex flex-col gap-6 pb-16 md:pb-20")}>
-      <h2 id="destination-countries-title" className={H2}>
-        Countries in {destination.name}
-      </h2>
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {children.map((child) => (
-          <li key={child.slug}>
-            <Link href={destinationHref(child.slug)} className="flex min-h-11 items-center rounded-[18px] border border-line px-5 py-4 font-bold text-brand no-underline hover:border-brand">
-              {child.title}
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <h2 id="destination-countries-title" className={H2}>
+          {parent ? `More countries in ${parent.name}` : `Countries in ${destination.name}`}
+        </h2>
+        {parent ? (
+          <Link href={destinationHref(parent.slug)} className="inline-flex min-h-11 items-center font-bold text-link underline-offset-2 hover:underline">
+            Our guide to studying in {parent.name}
+          </Link>
+        ) : null}
+      </div>
+      {countries.length ? (
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {countries.map((child) => (
+            <li key={child.slug}>
+              <Link href={destinationHref(child.slug)} className="flex min-h-11 items-center rounded-[18px] border border-line px-5 py-4 font-bold text-brand no-underline hover:border-brand">
+                {child.title}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </section>
   );
 }
@@ -319,6 +336,9 @@ export function DestinationPage({ destination }: { destination: Destination }) {
       <DestinationRoute destination={destination} />
       <DestinationCostBand destination={destination} />
       <CountriesInRegion destination={destination} />
+      <Suspense fallback={null}>
+        <DestinationGuides destination={destination} />
+      </Suspense>
       <FaqSection id="destination-faq-title" title={`Studying in ${destination.name}: questions students ask`} faq={destination.faq} />
       <CompareWithOthers current={destination} />
     </>

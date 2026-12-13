@@ -9,7 +9,8 @@ import type { SessionUser } from "@/lib/auth/session";
 import { op, withTransaction } from "@/lib/db/connect";
 import { AppError, type ErrorDetail } from "@/lib/errors/app-error";
 
-import { ARTICLES_CACHE_TAG, type ArticleType, DEFAULT_AUTHOR_NAME, type RevisionKind } from "../constants/article.constants";
+import { authorFor, DEFAULT_AUTHOR_ID } from "../constants/article-links";
+import { ARTICLES_CACHE_TAG, type ArticleType, type RevisionKind } from "../constants/article.constants";
 import { articleActionSchema, createArticleSchema, listRevisionsSchema, rollbackArticleSchema, saveArticleSchema, type SaveArticleInput } from "../schemas/article.schema";
 import { type AssistantStatus, assistantStatus } from "@/features/knowledge-base/assistant-status";
 import { syncArticleChunks } from "@/features/knowledge-base/server/kb-index";
@@ -44,7 +45,13 @@ function plainContent(content: ArticleContent): ArticleContent {
     seoTitle: content.seoTitle,
     seoDescription: content.seoDescription,
     reviewDate: content.reviewDate ?? null,
-    authorName: content.authorName,
+    // Articles saved before these fields existed don't have them.
+    authorId: authorFor(content.authorId).id,
+    reviewedBy: content.reviewedBy ?? "",
+    faq: (content.faq ?? []).map((item) => ({ question: item.question, answer: item.answer })),
+    relatedTool: content.relatedTool ?? "",
+    relatedDestination: content.relatedDestination ?? "",
+    stage: content.stage ?? "",
     useInAssistant: content.useInAssistant === true,
   };
 }
@@ -94,7 +101,7 @@ export const createArticleDefinition = {
   handler: async (input, ctx) => {
     const user = requireUser(ctx.user);
     const now = ctx.deps.clock.now();
-    const draft: ArticleContent = { title: input.title, summary: "", body: "", countryTags: [], seoTitle: "", seoDescription: "", reviewDate: null, authorName: DEFAULT_AUTHOR_NAME, useInAssistant: false };
+    const draft: ArticleContent = { title: input.title, summary: "", body: "", countryTags: [], seoTitle: "", seoDescription: "", reviewDate: null, authorId: DEFAULT_AUTHOR_ID, reviewedBy: "", faq: [], relatedTool: "", relatedDestination: "", stage: "", useInAssistant: false };
     try {
       const id = await withTransaction(async (session) => {
         const [article] = await ArticleModel.create([{ type: input.type, slug: input.slug, draft, revision: 1, createdBy: user.id, updatedBy: user.id }], { session });
@@ -120,7 +127,12 @@ function contentFrom(input: SaveArticleInput): ArticleContent {
     seoTitle: input.seoTitle,
     seoDescription: input.seoDescription,
     reviewDate: input.reviewDate || null,
-    authorName: input.authorName,
+    authorId: input.authorId,
+    reviewedBy: input.reviewedBy,
+    faq: input.faq,
+    relatedTool: input.relatedTool,
+    relatedDestination: input.relatedDestination,
+    stage: input.stage,
     useInAssistant: input.useInAssistant,
   };
 }

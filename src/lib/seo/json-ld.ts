@@ -27,6 +27,8 @@ export const ORGANIZATION_JSON_LD = {
   name: SITE_CONFIG.name,
   url: SITE_CONFIG.url,
   logo: `${SITE_CONFIG.url}/icons/icon-512.png`,
+  // The share image every page uses (SHARE_IMAGE in page-metadata.ts).
+  image: `${SITE_CONFIG.url}/opengraph-image`,
   email: CONTACT.email,
   telephone: CONTACT.phone,
   areaServed: [
@@ -36,6 +38,21 @@ export const ORGANIZATION_JSON_LD = {
   // The same profiles the footer links to.
   sameAs: SOCIAL_LINKS.map((link) => link.href),
 } as const;
+
+export type PersonInput = { name: string; jobTitle: string; description: string; profilePath: string };
+
+/** A real person the page names, e.g. an article's author. `profilePath` is their profile on this site. */
+export function personJsonLd({ name, jobTitle, description, profilePath }: PersonInput) {
+  return {
+    "@type": "Person",
+    "@id": `${SITE_CONFIG.url}${profilePath}`,
+    name,
+    jobTitle,
+    description,
+    url: absoluteUrl(profilePath),
+    worksFor: { "@type": "Organization", "@id": ORGANIZATION_ID, name: SITE_CONFIG.name },
+  };
+}
 
 export type FaqItem = { readonly question: string; readonly answer: string };
 
