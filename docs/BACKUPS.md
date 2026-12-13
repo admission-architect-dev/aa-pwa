@@ -6,6 +6,8 @@ Each copy is locked with a passphrase that only the owner holds. **Without the p
 
 ## Set up (once)
 
+Done on 14 Dec 2026: user `aa-backup` in project `aa-pwa-production`, both secrets set, first run and a practice restore succeeded. Check the project name at the top of Atlas before adding the user: a user made in `aa-staging` can't sign in to production ("bad auth").
+
 1. **A read-only database user.** In Atlas → project `aa-pwa-production` → **Database Access → Add New Database User**:
    - username `aa-backup`, password **Autogenerate** (save it in the password manager);
    - **Built-in Role / Specific Privileges: `read` on `aa_production`** (read only, so the backup job can never change data);
@@ -57,6 +59,7 @@ Practise this once a month on a test database, so it's routine before it's neede
 
 ## Limits
 
+- A restore only re-creates collections that hold documents. Empty collections come back when the sync-indexes job runs, so compare the **document** total with the backup log, not the collection count.
 - A copy is a snapshot read over a minute or two, not a single instant. Changes made during that minute may be half in.
 - Indexes aren't in the copy: the sync-indexes job rebuilds them.
 - The restore script holds the whole copy in memory. That's fine for hundreds of megabytes; move to Atlas Flex backups well before that.
