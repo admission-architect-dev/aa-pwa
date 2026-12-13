@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@better-auth/mongo-adapter": "1.7.16",
+    "@daily-co/daily-js": "0.95.0",
     "@node-rs/argon2": "2.2.2",
     "better-auth": "1.7.16",
     "clsx": "^2.1.1",
