@@ -118,7 +118,8 @@ describe("BOOK-05 Daily video calls", () => {
       enable_prejoin_ui: true,
       enable_knocking: false,
       enable_screenshare: true,
-      enable_chat: true,
+      // No in-call chat: Daily's chat has a "Download chat" button we can't hide (not recorded, under-18s).
+      enable_chat: false,
       start_video_off: false,
       max_participants: 2,
     });

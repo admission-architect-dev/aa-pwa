@@ -59,7 +59,9 @@ export function roomPropertiesFor(booking: Timed): DailyRoomProperties {
     enable_prejoin_ui: true,
     enable_knocking: false,
     enable_screenshare: true,
-    enable_chat: true,
+    // Off: Daily Prebuilt's chat offers everyone a "Download chat" button, and no setting hides only
+    // that. We promise "Private · not recorded" and some students are under 18 (QA, 15 Dec 2026).
+    enable_chat: false,
     start_video_off: false,
     max_participants: MAX_PARTICIPANTS,
   };
