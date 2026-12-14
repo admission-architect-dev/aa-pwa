@@ -34,6 +34,7 @@ import {
   COURSES_SHEET,
   IMPORT_PART_BYTES,
   MAX_IMPORT_BYTES,
+  NEEDS_REVIEW_SHEET,
   UNIVERSITIES_SHEET,
   UNIVERSITY_COLUMNS,
   UNIVERSITY_EXAMPLE,
@@ -50,6 +51,7 @@ import {
   type ImportPartRecord,
 } from "./catalogue-import.model";
 import { CourseModel, UniversityModel, type UniversityRecord } from "./university.model";
+import { copiesOf, syncCourseCopies } from "./universities";
 
 /**
  * Admin → Universities → Import catalogue. Upload in parts of at most 3 MB → preview built a
@@ -265,7 +267,7 @@ function stableIds(record: CatalogueImportRecord): () => string {
 async function buildPlan(record: CatalogueImportRecord, bytes: Uint8Array): Promise<BuiltPlan> {
   let workbook: ReturnType<typeof readXlsx>;
   try {
-    workbook = readXlsx(bytes, [UNIVERSITIES_SHEET, COURSES_SHEET]);
+    workbook = readXlsx(bytes, [UNIVERSITIES_SHEET, COURSES_SHEET, NEEDS_REVIEW_SHEET]);
   } catch (error) {
     if (error instanceof XlsxError) {
       await CatalogueImportModel.updateOne({ _id: record._id }, { $set: { status: "failed", stepLockAt: null } });
@@ -442,12 +444,12 @@ async function claimChunk(importId: string, now: Date): Promise<ImportChunkRecor
   return (await claim("courses")) ?? null;
 }
 
-type Place = { id: string; name: string; country: string; city: string };
+type Place = { id: string; copies: ReturnType<typeof copiesOf> };
 
 async function placesByKey(countries: readonly string[]): Promise<Map<string, Place>> {
-  const universities = await UniversityModel.find({ country: op({ $in: [...countries] }) }, { name: 1, country: 1, city: 1 }).lean<Pick<UniversityRecord, "_id" | "name" | "country" | "city">[]>();
+  const universities = await UniversityModel.find({ country: op({ $in: [...countries] }) }, { name: 1, country: 1, city: 1, active: 1, rankings: 1 }).lean<UniversityRecord[]>();
   // Oldest first, so a key shared by two records resolves the same way every time.
-  return new Map(universities.reverse().map((university) => [universityKey(university.name, university.country), { id: university._id, name: university.name, country: university.country, city: university.city ?? "" }]));
+  return new Map(universities.reverse().map((university) => [universityKey(university.name, university.country), { id: university._id, copies: copiesOf(university) }]));
 }
 
 async function bulk(model: typeof CourseModel | typeof UniversityModel, operations: Parameters<typeof CourseModel.bulkWrite>[0]): Promise<number> {
@@ -467,25 +469,22 @@ async function applyUniversities(items: UniversityOp[], userId: string, now: Dat
   // A university added by hand since the preview is updated rather than duplicated.
   const places = await placesByKey([...new Set(items.map((item) => item.key.split("|")[0] ?? ""))]);
   const operations: Parameters<typeof CourseModel.bulkWrite>[0] = [];
-  const renamed: string[] = [];
+  const touched: string[] = [];
   for (const item of items) {
     if (item.kind === "insert") {
       const existing = places.get(item.key);
       if (existing) {
         operations.push({ updateOne: { filter: { _id: existing.id }, update: { $set: { ...item.doc, updatedAt: now, updatedBy: userId } } } });
-        renamed.push(existing.id);
+        touched.push(existing.id);
       } else operations.push({ updateOne: { filter: { _id: item.id }, update: { $setOnInsert: { ...item.doc, createdAt: now, updatedAt: now, updatedBy: userId } }, upsert: true } });
     } else {
       operations.push({ updateOne: { filter: { _id: item.id }, update: { $set: { ...item.set, updatedAt: now, updatedBy: userId } } } });
-      if (item.placeChanged) renamed.push(item.id);
+      touched.push(item.id);
     }
   }
   const failed = await bulk(UniversityModel, operations);
-  // Courses carry a copy of the name and place so search needs one query (as in saveUniversity).
-  if (renamed.length > 0) {
-    const universities = await UniversityModel.find({ _id: op({ $in: renamed }) }, { name: 1, country: 1, city: 1 }).lean<Pick<UniversityRecord, "_id" | "name" | "country" | "city">[]>();
-    for (const university of universities) await CourseModel.updateMany({ universityId: university._id }, { $set: { universityName: university.name, country: university.country, city: university.city } });
-  }
+  // Courses carry copies of the name, place, active flag and best rank so search needs one query (as in saveUniversity).
+  await syncCourseCopies(touched);
   return failed;
 }
 
@@ -499,7 +498,7 @@ async function applyCourses(items: CourseOp[], userId: string, now: Date): Promi
       failed += 1;
       continue;
     }
-    const where = { universityId: place.id, universityName: place.name, country: place.country, city: place.city };
+    const where = { universityId: place.id, ...place.copies };
     if (item.kind === "update") {
       operations.push({ updateOne: { filter: { _id: item.id }, update: { $set: { ...item.set, ...where, updatedAt: now, updatedBy: userId } } } });
     } else if (item.doc.externalKey) {

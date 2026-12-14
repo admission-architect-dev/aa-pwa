@@ -3,8 +3,11 @@ import { z } from "zod";
 import type { CellValue, SheetRow, Workbook } from "@/lib/files/xlsx";
 
 import {
+  COLLECTOR_COLUMNS,
   COURSE_COLUMNS,
   COURSES_SHEET,
+  NEEDS_REVIEW_COLUMNS,
+  NEEDS_REVIEW_SHEET,
   type CourseHeader,
   type ImportColumn,
   MAX_IMPORT_COURSES,
@@ -24,7 +27,7 @@ import { academicYear, httpsUrl, ielts, isoDate, isUniversitySource, MAX_TUITION
  * existing records, stores the plan and applies it in chunks.
  */
 
-export type ImportSheet = typeof UNIVERSITIES_SHEET | typeof COURSES_SHEET | "File";
+export type ImportSheet = typeof UNIVERSITIES_SHEET | typeof COURSES_SHEET | typeof NEEDS_REVIEW_SHEET | "File";
 export type ImportIssue = { sheet: ImportSheet; row: number | null; label: string; column: string | null; message: string };
 
 // ─── Cell coercion ─────────────────────────────────────────────────────────
@@ -285,6 +288,8 @@ export type ParsedCourse = {
   features: string[];
   externalIds: { ukprn: string | null; courseId: string | null; ucasCode: string | null };
   externalKey: string | null;
+  /** Staff only: why the file's fee (if any) is held back from students; null = nothing held back. */
+  feeReviewNote: string | null;
 };
 
 export type ParsedCatalogue = {
@@ -354,6 +359,67 @@ function findSheet(workbook: Workbook, name: string): SheetRow[] | undefined {
   return undefined;
 }
 
+// ─── Fees the collector isn't sure of never reach students ─────────────────
+
+const FEE_COLUMNS = ["Tuition per year (international)", "Currency", "Academic year", "Fee source URL", "Fee checked on"] as const;
+
+/** Rows the collector listed in NeedsReview, by course ID and by course name + page, each with its issues. */
+function needsReviewIndex(workbook: Workbook): { index: Map<string, Set<string>>; issues: ImportIssue[] } {
+  const index = new Map<string, Set<string>>();
+  const sheet = findSheet(workbook, NEEDS_REVIEW_SHEET);
+  if (!sheet) return { index, issues: [] };
+  const header = mapHeaders(NEEDS_REVIEW_SHEET, sheet[0], NEEDS_REVIEW_COLUMNS);
+  // A NeedsReview sheet we can't read must not let flagged fees through: stop the import.
+  if (header.issues.length > 0) return { index, issues: header.issues };
+  for (const row of sheet.slice(1)) {
+    const values = rowValues(row, header.columns);
+    const university = asText(values["University name"]);
+    const issue = asText(values.Issue);
+    if (!university || !issue) continue;
+    for (const key of reviewKeys(university, asText(values["Course name"]), asText(values["Course URL"]), asText(values.x_course_id))) {
+      const found = index.get(key) ?? new Set<string>();
+      found.add(issue);
+      index.set(key, found);
+    }
+  }
+  return { index, issues: [] };
+}
+
+function reviewKeys(university: string, course: string, url: string, courseId: string): string[] {
+  const uni = normaliseName(university);
+  const keys: string[] = [];
+  if (courseId) keys.push(`id:${uni}|${courseId}`);
+  if (course) keys.push(`name:${uni}|${normaliseName(course)}|${url.trim()}`);
+  return keys;
+}
+
+/**
+ * Why this row's fee may not reach students, from the collector's own flags: a status other than
+ * "ok" (needs review, a fee for an earlier year, fee year not stated…), a fee not marked verified,
+ * or a listing in the NeedsReview sheet. Empty = the fee can be shown.
+ */
+function feeFlags(values: Record<string, CellValue>, collector: Map<string, number>, row: SheetRow, review: Map<string, Set<string>>): string[] {
+  const flags: string[] = [];
+  const status = collector.has("x_status") ? asText(row.cells[collector.get("x_status")!] ?? null) : "";
+  if (status && status.toLowerCase() !== "ok") flags.push(`collector status "${status}"`);
+  const hasFee = asText(values["Tuition per year (international)"] ?? null) !== "";
+  if (hasFee && collector.has("x_fee_verified") && asText(row.cells[collector.get("x_fee_verified")!] ?? null).toLowerCase() !== "yes") flags.push("fee not marked verified for the current year");
+  const listed = new Set<string>();
+  for (const key of reviewKeys(asText(values["University name"] ?? null), asText(values["Course name"] ?? null), asText(values["Course URL"] ?? null), asText(values.x_course_id ?? null))) {
+    for (const issue of review.get(key) ?? []) listed.add(issue);
+  }
+  if (listed.size > 0) flags.push(`listed in NeedsReview (${[...listed].sort().join("; ")})`);
+  return flags;
+}
+
+function heldFeeNote(values: Record<string, CellValue>, flags: readonly string[]): string {
+  const amount = asText(values["Tuition per year (international)"] ?? null);
+  const year = asText(values["Academic year"] ?? null);
+  const source = asText(values["Fee source URL"] ?? null);
+  const held = amount ? ` The file had ${amount} ${asText(values.Currency ?? null)} for ${year || "a year not stated"}${source ? ` (${source})` : ""}.` : "";
+  return `Fee not shown to students: ${flags.join("; ")}.${held}`.replace(/\s+/g, " ").slice(0, 1_000);
+}
+
 /** Workbook → validated rows. `today` (YYYY-MM-DD) stops fee dates in the future. */
 export function parseCatalogue(workbook: Workbook, today: string): ParsedCatalogue {
   const issues: ImportIssue[] = [];
@@ -402,14 +468,25 @@ export function parseCatalogue(workbook: Workbook, today: string): ParsedCatalog
     }
   }
 
+  let feesHeld = 0;
   if (courseSheet) {
     const header = mapHeaders(COURSES_SHEET, courseSheet[0], COURSE_COLUMNS);
+    const collector = mapHeaders(COURSES_SHEET, courseSheet[0], COLLECTOR_COLUMNS).columns;
+    const review = needsReviewIndex(workbook);
+    issues.push(...review.issues);
     issues.push(...header.issues);
     if (header.ignored.length > 0) notices.push(`Courses: ignored column${header.ignored.length === 1 ? "" : "s"} ${header.ignored.map((name) => `"${name}"`).join(", ")}.`);
-    if (header.issues.length === 0) {
+    if (header.issues.length === 0 && review.issues.length === 0) {
       const schema = courseRow(today);
       for (const row of courseRows) {
-        const values = rowValues(row, header.columns);
+        let values = rowValues(row, header.columns);
+        // A fee the collector flagged is dropped before validation: the course imports with no fee.
+        const flags = feeFlags(values, collector, row, review.index);
+        const feeReviewNote = flags.length > 0 ? heldFeeNote(values, flags) : null;
+        if (feeReviewNote) {
+          if (asText(values["Tuition per year (international)"] ?? null)) feesHeld += 1;
+          values = { ...values, ...Object.fromEntries(FEE_COLUMNS.map((column) => [column, null])) };
+        }
         const label = [asText(values["University name"]), asText(values["Course name"])].filter(Boolean).join(": ") || `Row ${row.row}`;
         const parsed = schema.safeParse(values);
         if (!parsed.success) {
@@ -446,6 +523,7 @@ export function parseCatalogue(workbook: Workbook, today: string): ParsedCatalog
           features: data["Course features"],
           externalIds,
           externalKey: externalKeyOf(key, externalIds),
+          feeReviewNote,
         });
       }
     }
@@ -455,6 +533,7 @@ export function parseCatalogue(workbook: Workbook, today: string): ParsedCatalog
   if (noSubject > 0) notices.push(`${noSubject.toLocaleString("en-GB", { maximumFractionDigits: 0 })} course${noSubject === 1 ? " has" : "s have"} no subject: they only show when a student doesn't pick a subject.`);
   const noFee = courses.filter((course) => course.tuition === null).length;
   if (noFee > 0) notices.push(`${noFee.toLocaleString("en-GB", { maximumFractionDigits: 0 })} course${noFee === 1 ? " has" : "s have"} no tuition fee: students see "check current fee".`);
+  if (feesHeld > 0) notices.push(`${feesHeld.toLocaleString("en-GB", { maximumFractionDigits: 0 })} fee${feesHeld === 1 ? " is" : "s are"} held back from students because the collector flagged ${feesHeld === 1 ? "it" : "them"} (needs review, a fee for an earlier year, or fee year not stated). Those courses import with no fee; the reason is in the staff-only fee review note.`);
   const inactive = courses.filter((course) => !course.active).length;
   if (inactive > 0) notices.push(`${inactive.toLocaleString("en-GB", { maximumFractionDigits: 0 })} course${inactive === 1 ? " is" : "s are"} marked Active = FALSE and stay hidden from students.`);
   return { universities, courses, issues, notices, rowCounts: { universities: universityRows.length, courses: courseRows.length } };
@@ -494,6 +573,7 @@ export type ExistingCourse = {
   features?: string[];
   externalIds?: { ukprn: string | null; courseId: string | null; ucasCode: string | null };
   externalKey?: string | null;
+  feeReviewNote?: string | null;
 };
 
 export type UniversityFields = Omit<ExistingUniversity, "_id">;
@@ -517,6 +597,7 @@ export type CourseFields = {
   features: string[];
   externalIds?: { ukprn: string | null; courseId: string | null; ucasCode: string | null };
   externalKey?: string | null;
+  feeReviewNote: string | null;
 };
 
 export type UniversityOp =
@@ -577,6 +658,7 @@ function comparableCourse(course: ExistingCourse): Record<string, unknown> {
     features: course.features ?? [],
     externalIds: { ukprn: course.externalIds?.ukprn ?? null, courseId: course.externalIds?.courseId ?? null, ucasCode: course.externalIds?.ucasCode ?? null },
     externalKey: course.externalKey ?? null,
+    feeReviewNote: course.feeReviewNote ?? null,
   };
 }
 
@@ -622,6 +704,7 @@ const FIELD_LABELS: Record<string, string> = {
   features: "features",
   externalIds: "external IDs",
   externalKey: "external IDs",
+  feeReviewNote: "fee review note",
   universityId: "university",
 };
 
@@ -645,7 +728,7 @@ export function planImport(
   const addIssue = (issue: ImportIssue) => issues.push(issue);
 
   for (const issue of parsed.issues) {
-    if (issue.row === null || issue.sheet === "File" || issue.label === "Header row") continue;
+    if (issue.row === null || issue.sheet === "File" || issue.sheet === NEEDS_REVIEW_SHEET || issue.label === "Header row") continue;
     if (rows.some((row) => row.sheet === issue.sheet && row.row === issue.row)) continue;
     rows.push({ sheet: issue.sheet, row: issue.row, label: issue.label, status: "error", changes: [] });
     counts[issue.sheet === UNIVERSITIES_SHEET ? "universities" : "courses"].error += 1;

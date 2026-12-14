@@ -31,12 +31,13 @@ import {
   type Level,
   MAX_FAVOURITES,
   MAX_RESULTS,
+  MAX_SEARCH_PAGE,
   MAX_SHORTLIST,
   MONTHS,
 } from "../constants/university.constants";
 import { isGrounded } from "../grounding";
 import { academicYear, countryCode, httpsUrl, isoDate, isUniversitySource, MAX_TUITION_MINOR, siteHost, webUrl } from "../schemas/catalogue.schema";
-import { type Fit, type MatchCourse, matchCourses, type Rates, SUBJECT_KEYS, type SubjectKey, subjectsFor, toPercent } from "../matching";
+import { type Fit, type MatchCourse, matchCourses, type Rates, SUBJECT_KEYS, type SubjectKey, subjectsFor, toPercent, toPkr, type Weights } from "../matching";
 import { CourseModel, type CourseRecord, FavouriteModel, ShortlistModel, type ShortlistRecord, UniversityModel, type UniversityRecord } from "./university.model";
 
 type UniDeps = Pick<ServerDeps, "env" | "clock" | "email"> & { ai?: ServerDeps["ai"] };
@@ -87,6 +88,8 @@ export type StaffCourse = Omit<StudentCourse, "tuition"> & {
   active: boolean;
   internalNotes: string;
   externalIds: CourseRecord["externalIds"];
+  /** Why an imported fee is held back from students (staff only). */
+  feeReviewNote: string | null;
   universityId: string;
   universityInternal: UniversityRecord["internal"];
   updatedAt: string;
@@ -102,6 +105,21 @@ function bestRanking(university: Pick<UniversityRecord, "rankings"> | undefined)
   const sorted = [...(university?.rankings ?? [])].sort((a, b) => a.rank - b.rank || b.year - a.year);
   const best = sorted[0];
   return best ? { source: best.source, year: best.year, rank: best.rank } : null;
+}
+
+/** The fields a course copies from its university (search reads courses alone). */
+export function copiesOf(university: Pick<UniversityRecord, "name" | "country" | "city" | "active" | "rankings">): Pick<CourseRecord, "universityName" | "country" | "city" | "universityActive" | "bestRank"> {
+  return { universityName: university.name, country: university.country, city: university.city ?? "", universityActive: university.active, bestRank: bestRanking(university)?.rank ?? null };
+}
+
+/** Brings the copies on these universities' courses up to date (after a save, an import or a bulk switch). */
+export async function syncCourseCopies(universityIds: readonly string[]): Promise<void> {
+  const unique = [...new Set(universityIds)];
+  for (let index = 0; index < unique.length; index += 500) {
+    const universities = await UniversityModel.find({ _id: op({ $in: unique.slice(index, index + 500) }) }, { name: 1, country: 1, city: 1, active: 1, rankings: 1 }).lean<UniversityRecord[]>();
+    if (universities.length === 0) continue;
+    await CourseModel.bulkWrite(universities.map((university) => ({ updateMany: { filter: { universityId: university._id }, update: { $set: copiesOf(university) } } })), { ordered: false });
+  }
 }
 
 export function toStudentCourse(course: CourseRecord, university: UniversityRecord | undefined, now: Date): StudentCourse {
@@ -145,6 +163,7 @@ export function toStaffCourse(course: CourseRecord, university: UniversityRecord
     active: course.active,
     internalNotes: course.internalNotes,
     externalIds: { ukprn: course.externalIds?.ukprn ?? null, courseId: course.externalIds?.courseId ?? null, ucasCode: course.externalIds?.ucasCode ?? null },
+    feeReviewNote: course.feeReviewNote ?? null,
     universityId: course.universityId,
     universityInternal: {
       notes: university?.internal?.notes ?? "",
@@ -209,8 +228,8 @@ export const saveUniversityDefinition = {
     if (id) {
       const before = await UniversityModel.findOneAndUpdate({ _id: id }, { $set: { ...fields, updatedAt: now, updatedBy: user.id } }).lean<UniversityRecord>();
       if (!before) throw new AppError("NOT_FOUND", "University not found.");
-      // Courses carry a copy of the name and place so search needs one query.
-      await CourseModel.updateMany({ universityId: id }, { $set: { universityName: fields.name, country: fields.country, city: fields.city } });
+      // Courses carry copies of the name, place, active flag and best rank so search needs one query.
+      await syncCourseCopies([id]);
       await recordAudit({ actor: actorOf(user), action: "universities.updated", targetType: "university", targetId: id, meta: ctx.meta, before: { name: before.name, internal: before.internal }, after: fields });
     } else {
       const [created] = await UniversityModel.create([{ ...fields, createdAt: now, updatedAt: now, updatedBy: user.id }]);
@@ -280,9 +299,9 @@ export const saveCourseDefinition = {
       ...rest,
       intakes: [...rest.intakes].sort((a, b) => a - b),
       tuition,
-      universityName: university.name,
-      country: university.country,
-      city: university.city,
+      // A fee entered by a person replaces the import's held-back note.
+      ...(tuition ? { feeReviewNote: null } : {}),
+      ...copiesOf(university),
       updatedAt: now,
       updatedBy: user.id,
     };
@@ -392,6 +411,8 @@ export const searchInput = z.object({
     .max(ENTRY_ROUTES.length)
     .default([])
     .transform((routes) => [...new Set(routes)]),
+  /** Results come 50 to a page, ranked across every match. */
+  page: z.number().int().min(1).max(MAX_SEARCH_PAGE).default(1),
 });
 export type SearchInput = z.output<typeof searchInput>;
 
@@ -463,7 +484,7 @@ async function criteriaFor(input: SearchInput, userId: string): Promise<AppliedC
   return { countries, level, subjects, percent, budget, ielts, intakeMonth, entryRoutes: input.entryRoutes, fromProfile };
 }
 
-async function ratesAndWeights(): Promise<{ rates: Rates; weights: { academic: number; budget: number; ranking: number; intake: number } }> {
+export async function ratesAndWeights(): Promise<{ rates: Rates; weights: { academic: number; budget: number; ranking: number; intake: number } }> {
   const settings = await getSettings();
   return {
     rates: {
@@ -486,16 +507,68 @@ async function ratesAndWeights(): Promise<{ rates: Rates; weights: { academic: n
   };
 }
 
-export async function runSearch(criteria: AppliedCriteria, now: Date): Promise<SearchResult[]> {
-  const filter: Record<string, unknown> = { active: true, level: criteria.level };
-  if (criteria.countries.length > 0) filter.country = op({ $in: criteria.countries });
-  if (criteria.subjects.length > 0) filter.subject = op({ $in: criteria.subjects });
-  if (criteria.entryRoutes.length > 0) filter.entryRoute = op({ $in: criteria.entryRoutes });
-  const courses = await CourseModel.find(filter).limit(5000).lean<CourseRecord[]>();
-  const universities = await universitiesById(courses.map((course) => course.universityId));
-  const live = courses.filter((course) => universities.get(course.universityId)?.active);
-  const byId = new Map(live.map((course) => [course._id, course]));
-  const candidates: MatchCourse[] = live.map((course) => ({
+/** A page of results, ranked over every matching course (nothing is read up to a cap and cut). */
+export type SearchPage = { results: SearchResult[]; total: number; page: number; pageSize: number };
+
+/**
+ * Courses saved before the university copies existed (universityActive / bestRank) are filled
+ * in on the next search. Uses the search index, so it costs one quick lookup when nothing is missing.
+ */
+async function healCourseCopies(): Promise<void> {
+  const missing: string[] = await CourseModel.distinct("universityId", { active: true, universityActive: op({ $exists: false }) });
+  if (missing.length > 0) await syncCourseCopies(missing);
+}
+
+const clamp = (value: unknown) => ({ $max: [0, { $min: [1, value] }] });
+
+/**
+ * The aggregation behind runSearch: the hard filters (UNI-01) as an indexed $match, then the
+ * same weighted score as matchCourses (matching.ts), computed in MongoDB so every match is ranked.
+ * Kept in step with matchCourses by a test that compares the two over thousands of courses.
+ */
+export function searchPipeline(criteria: Pick<AppliedCriteria, "countries" | "level" | "subjects" | "percent" | "budget" | "ielts" | "intakeMonth" | "entryRoutes">, rates: Rates, weights: Weights, page: number, pageSize: number): object[] {
+  const match: Record<string, unknown> = { active: true, universityActive: true, level: criteria.level };
+  if (criteria.countries.length > 0) match.country = { $in: criteria.countries };
+  if (criteria.subjects.length > 0) match.subject = { $in: criteria.subjects };
+  if (criteria.entryRoutes.length > 0) match.entryRoute = { $in: criteria.entryRoutes };
+  // An IELTS requirement above the student's score rules the course out; no stated requirement doesn't.
+  if (criteria.ielts !== null) match.$or = [{ "english.ielts": null }, { "english.ielts": { $lte: criteria.ielts } }];
+
+  const budgetMax = criteria.budget ? toPkr(criteria.budget.maxMinor, criteria.budget.currency, rates) : null;
+  const total = weights.academic + weights.budget + weights.ranking + weights.intake || 1;
+  const feePkr = {
+    $cond: [
+      { $isNumber: "$tuition.amountMinor" },
+      { $multiply: ["$tuition.amountMinor", { $switch: { branches: FEE_CURRENCIES.map((currency) => ({ case: { $eq: ["$tuition.currency", currency] }, then: rates[currency] })), default: null } }] },
+      null,
+    ],
+  };
+  const academic =
+    criteria.percent === null ? 0.5 : { $cond: [{ $isNumber: "$academic.minPercent" }, clamp({ $add: [0.5, { $divide: [{ $subtract: [criteria.percent, "$academic.minPercent"] }, 40] }] }), 0.5] };
+  const budget = budgetMax ? { $cond: [{ $ne: ["$feePkr", null] }, clamp({ $add: [{ $subtract: [1, { $divide: ["$feePkr", budgetMax] }] }, 0.5] }), 0.5] } : 0.5;
+  const ranking = { $cond: [{ $and: [{ $isNumber: "$bestRank" }, { $gt: ["$bestRank", 0] }] }, { $max: [0, { $subtract: [1, { $divide: [{ $log10: "$bestRank" }, 3] }] }] }, 0.3] };
+  const intake = criteria.intakeMonth === null ? 0.5 : { $cond: [{ $in: [criteria.intakeMonth, { $ifNull: ["$intakes", []] }] }, 1, 0] };
+  const raw = { $divide: [{ $add: [{ $multiply: [academic, weights.academic] }, { $multiply: [budget, weights.budget] }, { $multiply: [ranking, weights.ranking] }, { $multiply: [intake, weights.intake] }] }, total] };
+
+  return [
+    { $match: match },
+    ...(budgetMax !== null ? [{ $addFields: { feePkr } }, { $match: { $or: [{ feePkr: null }, { feePkr: { $lte: budgetMax } }] } }] : []),
+    // Same rounding as matchCourses: Math.round(score * 10_000) / 10_000.
+    { $project: { score: { $divide: [{ $floor: { $add: [{ $multiply: [raw, 10_000] }, 0.5] } }, 10_000] } } },
+    { $facet: { total: [{ $count: "n" }], page: [{ $sort: { score: -1, _id: 1 } }, { $skip: (page - 1) * pageSize }, { $limit: pageSize }] } },
+  ];
+}
+
+export async function runSearch(criteria: AppliedCriteria, now: Date, page = 1): Promise<SearchPage> {
+  await healCourseCopies();
+  const { rates, weights } = await ratesAndWeights();
+  const [facet] = await CourseModel.aggregate<{ total: { n: number }[]; page: { _id: string; score: number }[] }>(searchPipeline(criteria, rates, weights, page, MAX_RESULTS) as never);
+  const ranked = facet?.page ?? [];
+  const total = facet?.total[0]?.n ?? 0;
+  const courses = await coursesById(ranked.map((item) => item._id));
+  const universities = await universitiesById([...courses.values()].map((course) => course.universityId));
+  // Reasons and fit for the page come from matchCourses itself, on the same records.
+  const candidates: MatchCourse[] = [...courses.values()].map((course) => ({
     id: course._id,
     universityName: course.universityName,
     country: course.country,
@@ -506,16 +579,19 @@ export async function runSearch(criteria: AppliedCriteria, now: Date): Promise<S
     intakes: course.intakes,
     minIelts: course.english?.ielts ?? null,
     minPercent: course.academic?.minPercent ?? null,
-    bestRank: bestRanking(universities.get(course.universityId))?.rank ?? null,
+    bestRank: course.bestRank ?? null,
   }));
-  const { rates, weights } = await ratesAndWeights();
-  const matches = matchCourses(candidates, criteria, weights, rates, MAX_RESULTS);
-  return matches.flatMap((match) => {
-    const course = byId.get(match.id);
-    if (!course) return [];
-    const result: SearchResult = { ...toStudentCourse(course, universities.get(course.universityId), now), fit: match.fit, reasons: match.reasons, score: match.score };
+  const explained = new Map(matchCourses(candidates, criteria, weights, rates, candidates.length).map((match) => [match.id, match]));
+  const results = ranked.flatMap((item) => {
+    const course = courses.get(item._id);
+    const university = course ? universities.get(course.universityId) : undefined;
+    const match = explained.get(item._id);
+    // Belt and braces: a copy that hasn't caught up with an inactive course or university never shows.
+    if (!course || !match || !visibleToStudents(course, university)) return [];
+    const result: SearchResult = { ...toStudentCourse(course, university, now), fit: match.fit, reasons: match.reasons, score: item.score };
     return [result];
   });
+  return { results, total, page, pageSize: MAX_RESULTS };
 }
 
 export const searchDefinition = {
@@ -526,9 +602,9 @@ export const searchDefinition = {
   handler: async (input, ctx) => {
     const user = signedIn(ctx.user);
     const criteria = await criteriaFor(input, user.id);
-    return { criteria, results: await runSearch(criteria, ctx.deps.clock.now()) };
+    return { criteria, ...(await runSearch(criteria, ctx.deps.clock.now(), input.page)) };
   },
-} satisfies GuardDefinition<typeof searchInput, { criteria: AppliedCriteria; results: SearchResult[] }>;
+} satisfies GuardDefinition<typeof searchInput, SearchPage & { criteria: AppliedCriteria }>;
 
 // ─── AI explanation (UNI-05) ───────────────────────────────────────────────
 
@@ -580,7 +656,7 @@ export const explainDefinition = {
   handler: async (input, ctx) => {
     const user = signedIn(ctx.user);
     const criteria = await criteriaFor(input, user.id);
-    const results = await runSearch(criteria, ctx.deps.clock.now());
+    const { results } = await runSearch(criteria, ctx.deps.clock.now(), input.page);
     if (results.length === 0) return { summary: "No courses matched these choices, so there's nothing to explain yet. Try widening the budget or adding countries.", grounded: true };
     const allowed = [...new Set(results.slice(0, 20).map((result) => result.universityName))];
     const ai = aiGatewayFor(ctx.deps);

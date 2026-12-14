@@ -16,6 +16,8 @@ const ALLOWED = [
   { file: "features/auth/server/session-flows.ts", text: "expiresAt: { $gt: now }" },
   { file: "features/dashboards/server/dashboards.ts", text: 'collection<{ userId: string; updatedAt: Date }>("sessions")' },
   { file: "features/notifications/server/push.ts", text: "partialFilterExpression" },
+  // searchPipeline builds its $match stage object line by line (aggregation pipelines aren't sanitised).
+  { file: "features/university-finder/server/universities.ts", text: '{ "english.ielts": { $lte: criteria.ielts } }' },
   { file: "lib/auth/revoked-sessions.ts", text: "await sessions().deleteMany" },
 ];
 const UNWRAPPED = /:\s*\{\s*\$(ne|in|nin|gt|gte|lt|lte|exists|regex|elemMatch|all|size|not)\b/;

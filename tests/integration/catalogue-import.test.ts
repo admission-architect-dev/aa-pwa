@@ -171,7 +171,9 @@ describe("Catalogue import (Admin → Universities → Import catalogue)", () =>
     expect(await UniversityModel.countDocuments()).toBe(1);
     expect(await CourseModel.countDocuments()).toBe(1_203);
     const stored = await CourseModel.findOne({ externalKey: "ukprn:10000000|C-7" }).lean();
-    expect(stored).toMatchObject({ universityName: "Example University", country: "GB", city: "Leeds", level: "bachelors", entryRoute: "includes_foundation", campus: "City Campus", qualificationType: "BSc", externalIds: { ukprn: "10000000", courseId: "C-7", ucasCode: "G401" }, tuition: { amountMinor: 1_850_000, currency: "GBP" } });
+    expect(stored).toMatchObject({ universityName: "Example University", country: "GB", city: "Leeds", level: "bachelors", entryRoute: "includes_foundation", campus: "City Campus", qualificationType: "BSc", externalIds: { ukprn: "10000000", courseId: "C-7", ucasCode: "G401" }, tuition: { amountMinor: 1_850_000, currency: "GBP" }, feeReviewNote: null });
+    // Search copies: the university's active flag and best rank ride on every course.
+    expect(stored).toMatchObject({ universityActive: true, bestRank: 250 });
 
     const audits = await AuditEntryModel.find({ targetId: result.importId }).sort({ createdAt: 1 }).lean();
     expect(audits.map((entry) => entry.action)).toEqual(["universities.catalogue_import_started", "universities.catalogue_imported"]);

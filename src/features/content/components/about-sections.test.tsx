@@ -92,3 +92,11 @@ describe("A2 founder section", () => {
     for (const line of [APPROVED.profile, ...APPROVED.highlights, ...APPROVED.message]) expect(page).toContain(line);
   });
 });
+
+describe("Data sources (HESA CC BY 4.0 credit)", () => {
+  it("credits HESA Discover Uni with the exact wording and links the licence", () => {
+    expect(text().replace(/\s+/g, " ")).toContain("Course information contains data from HESA (Discover Uni), licensed under CC BY 4.0. We have selected, reformatted and added to this data.");
+    expect(html()).toMatch(/<section id="data-sources"[^>]*>/);
+    expect(html()).toContain('href="https://creativecommons.org/licenses/by/4.0/"');
+  });
+});

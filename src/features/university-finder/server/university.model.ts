@@ -86,6 +86,17 @@ export type CourseRecord = {
   externalIds: { ukprn: string | null; courseId: string | null; ucasCode: string | null };
   /** Unique match key built from externalIds (see catalogue-import), null without a course ID. */
   externalKey: string | null;
+  /**
+   * Staff only: why a fee from an import isn't shown to students (e.g. the collector flagged it
+   * "needs review: fee for an earlier year"); the course then has no fee. null = nothing held back.
+   */
+  feeReviewNote: string | null;
+  /**
+   * Copies from the university, kept in step by syncCourseCopies, so search filters and ranks in
+   * one indexed query: whether the university is active, and its best (lowest) published rank.
+   */
+  universityActive: boolean;
+  bestRank: number | null;
   createdAt: Date;
   updatedAt: Date;
   updatedBy: string;
@@ -125,13 +136,21 @@ const courseSchema = new Schema<CourseRecord>(
       default: () => ({ ukprn: null, courseId: null, ucasCode: null }),
     },
     externalKey: { type: String, default: null },
+    feeReviewNote: { type: String, default: null },
+    // No default: a course saved before these copies existed is found and filled in (syncCourseCopies).
+    universityActive: { type: Boolean },
+    bestRank: { type: Number, default: null },
     createdAt: { type: Date, required: true },
     updatedAt: { type: Date, required: true },
     updatedBy: { type: String, required: true },
   },
   { collection: "courses", versionKey: false, strict: true },
 );
-courseSchema.index({ active: 1, level: 1, country: 1, subject: 1 });
+// University Finder search (UNI-01 at scale): equality on active / universityActive / level, then the
+// optional country, subject and entry route filters; ranking and paging happen in the same query.
+courseSchema.index({ active: 1, universityActive: 1, level: 1, country: 1, subject: 1, entryRoute: 1 });
+// Bulk "show to students": courses of a country (and level) by visibility, walked in _id order.
+courseSchema.index({ country: 1, level: 1, active: 1 });
 courseSchema.index({ universityId: 1 });
 courseSchema.index({ "tuition.verifiedOn": 1 });
 // Catalogue import: one course per external ID, so re-imports update instead of duplicating.

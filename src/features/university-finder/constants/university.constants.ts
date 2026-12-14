@@ -34,7 +34,10 @@ export type FeeCurrency = (typeof FEE_CURRENCIES)[number];
 export const MAX_FAVOURITES = 50;
 export const MAX_SHORTLIST = 50;
 /** UNI-01 */
+/** Results per page in the University Finder. */
 export const MAX_RESULTS = 50;
+/** Furthest page a search can ask for (100,000 courses at 50 a page). */
+export const MAX_SEARCH_PAGE = 2_000;
 /** UNI-02: a fee not checked for this long shows "check current fee". */
 export const FEE_STALE_MONTHS = 12;
 
@@ -74,3 +77,10 @@ export const COUNTRY_NAMES: Record<string, string> = {
 export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
 export const FIT_LABELS = { reach: "Reach", target: "Target", safe: "Safe", unknown: "Fit unknown" } as const;
+
+/**
+ * Discover Uni data is HESA's, licensed under CC BY 4.0: credited under the finder results and in
+ * the About page's data sources, never on individual course cards or shortlists.
+ */
+export const HESA_CREDIT = "Course information contains data from HESA (Discover Uni), licensed under CC BY 4.0. We have selected, reformatted and added to this data.";
+export const HESA_LICENCE_URL = "https://creativecommons.org/licenses/by/4.0/";

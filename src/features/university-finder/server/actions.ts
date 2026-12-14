@@ -14,6 +14,7 @@ import {
 } from "./universities";
 
 import { applyCatalogueImportDefinition, prepareCataloguePreviewDefinition, startCatalogueUploadDefinition } from "./catalogue-import";
+import { previewVisibilityDefinition, startVisibilityDefinition, stepVisibilityDefinition } from "./catalogue-visibility";
 
 /** Catalogue import (Admin and Super Admin only, R140): announce the file, then its parts go to the parts route. */
 export const startCatalogueUpload = defineAction(startCatalogueUploadDefinition);
@@ -21,6 +22,11 @@ export const startCatalogueUpload = defineAction(startCatalogueUploadDefinition)
 export const prepareCataloguePreview = defineAction(prepareCataloguePreviewDefinition);
 /** Applies a confirmed preview, a few chunks per call. */
 export const applyCatalogueImport = defineAction(applyCatalogueImportDefinition);
+
+/** Bulk "show to students" (Admin and Super Admin only): count first, then start and step until done. */
+export const previewCatalogueVisibility = defineAction(previewVisibilityDefinition);
+export const startCatalogueVisibility = defineAction(startVisibilityDefinition);
+export const stepCatalogueVisibility = defineAction(stepVisibilityDefinition);
 
 /** UNI-01 to UNI-05. Every action goes through the shared access check (RBAC-01). */
 export const searchUniversities = defineAction(searchDefinition);
