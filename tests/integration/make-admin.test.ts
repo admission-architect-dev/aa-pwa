@@ -33,8 +33,9 @@ describe("make-admin dev command", () => {
   });
 
   it("parses the email (trimmed, lower-case) and defaults to admin", () => {
-    expect(parseArgs(["  Sara@Example.COM "])).toEqual({ email: "sara@example.com", role: "admin", resetTwoStep: false });
-    expect(parseArgs(["a@b.co", "--role", "super_admin", "--reset-two-step"])).toEqual({ email: "a@b.co", role: "super_admin", resetTwoStep: true });
+    expect(parseArgs(["  Sara@Example.COM "])).toEqual({ email: "sara@example.com", role: "admin", resetTwoStep: false, allowStaging: false });
+    expect(parseArgs(["a@b.co", "--role", "super_admin", "--reset-two-step"])).toEqual({ email: "a@b.co", role: "super_admin", resetTwoStep: true, allowStaging: false });
+    expect(parseArgs(["a@b.co", "--role", "mentor", "--allow-staging"])).toEqual({ email: "a@b.co", role: "mentor", resetTwoStep: false, allowStaging: true });
   });
 
   it("rejects a bad email, an unknown role and unknown options", () => {
@@ -48,9 +49,22 @@ describe("make-admin dev command", () => {
     expect(() => checkDevTarget("aa_dev", {})).not.toThrow();
     expect(() => checkDevTarget("aa_dev", { APP_ENV: "development" })).not.toThrow();
     expect(() => checkDevTarget("test", {})).toThrow(/aa_dev/);
-    expect(() => checkDevTarget("aa_prod", {})).toThrow(/aa_dev/);
-    expect(() => checkDevTarget("aa_dev", { APP_ENV: "production" })).toThrow(/production|staging/);
-    expect(() => checkDevTarget("aa_dev", { APP_ENV: "staging" })).toThrow(/production|staging/);
+    expect(() => checkDevTarget("aa_prod", {})).toThrow(/production/);
+    expect(() => checkDevTarget("aa_dev", { APP_ENV: "production" })).toThrow(/production/);
+    expect(() => checkDevTarget("aa_dev", { APP_ENV: "staging" })).toThrow(/staging/);
+    expect(() => checkDevTarget("aa_staging", { APP_ENV: "staging" })).toThrow(/--allow-staging/);
+    expect(() => checkDevTarget("aa_staging", {})).toThrow(/aa_dev/);
+  });
+
+  it("with --allow-staging also runs on aa_staging, and still never on production", () => {
+    expect(() => checkDevTarget("aa_staging", { APP_ENV: "staging" }, true)).not.toThrow();
+    expect(() => checkDevTarget("aa_staging", {}, true)).not.toThrow();
+    expect(() => checkDevTarget("aa_dev", {}, true)).not.toThrow();
+    expect(() => checkDevTarget("aa_production", {}, true)).toThrow(/production/);
+    expect(() => checkDevTarget("aa_production", { APP_ENV: "staging" }, true)).toThrow(/production/);
+    expect(() => checkDevTarget("AA_Production", {}, true)).toThrow(/production/);
+    expect(() => checkDevTarget("aa_staging", { APP_ENV: "production" }, true)).toThrow(/production/);
+    expect(() => checkDevTarget("test", {}, true)).toThrow(/aa_staging/);
   });
 
   it("changes the role, signs that user out everywhere and records it in the audit log", async () => {

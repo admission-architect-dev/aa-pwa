@@ -8,15 +8,22 @@
  * accepted, safeguarding code left for the partner), one submission waiting for review, and an
  * open programme with two made-up applicants (one under 18, offered; one adult, applied).
  * Every record is marked "seed-dev-portal", so running it again replaces the earlier test data
- * instead of adding more. Refuses any database but aa_dev.
+ * instead of adding more. Refuses any database but aa_dev, unless --allow-staging is given, which
+ * also allows aa_staging (staging test accounts). Production is always refused: the aa_production
+ * database, any database whose name has "prod" in it, or APP_ENV production, whatever the options.
+ * --booking-in <minutes> starts the test booking that many minutes from now (5 to 180), e.g. to
+ * try the video call; without it the booking starts about an hour from now. The booking gets a
+ * Daily room name like a real confirmed one (the room itself is made when someone joins).
  *
- *   node --env-file=.env.local scripts/seed-dev-portal.mts --student someone@example.com [--mentor mentor@example.com] [--partner partner@example.com]
+ *   node --env-file=.env.local scripts/seed-dev-portal.mts --student someone@example.com [--mentor mentor@example.com] [--partner partner@example.com] [--allow-staging] [--booking-in 15]
  */
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { pathToFileURL } from "node:url";
 
 import mongoose from "mongoose";
 
 const DEV_DATABASE = "aa_dev";
+const STAGING_DATABASE = "aa_staging";
 const MARK = "seed-dev-portal";
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -54,7 +61,43 @@ const PLATFORM_AGREEMENT_VERSION = "2026-11";
 
 const ymd = (date: Date) => date.toISOString().slice(0, 10);
 
+/**
+ * Refuses anything but aa_dev, or aa_staging when `allowStaging` is set.
+ * Production is refused first and unconditionally (database name or APP_ENV).
+ */
+export function checkSeedTarget(databaseName: string, env: Record<string, string | undefined>, allowStaging: boolean): void {
+  const appEnv = (env.APP_ENV ?? "").trim().toLowerCase();
+  if (appEnv === "production" || /prod/i.test(databaseName)) {
+    throw new Error(`Refusing to run on production (database "${databaseName}"${appEnv ? `, APP_ENV ${appEnv}` : ""}). This script only writes test data.`);
+  }
+  if (appEnv === "staging" && !allowStaging) throw new Error("Refusing to run: APP_ENV is staging. Add --allow-staging to seed staging test data.");
+  const allowed = allowStaging ? [DEV_DATABASE, STAGING_DATABASE] : [DEV_DATABASE];
+  if (!allowed.includes(databaseName)) throw new Error(`Refusing to run on "${databaseName}". This script only writes to ${allowed.join(" or ")}.`);
+}
+
+/** Minutes from now for the test booking (--booking-in), or null for the default (about an hour). */
+export function bookingInArg(args: readonly string[]): number | null {
+  const index = args.indexOf("--booking-in");
+  if (index === -1) return null;
+  const minutes = Number(args[index + 1]);
+  if (!Number.isInteger(minutes) || minutes < 5 || minutes > 180) throw new Error("--booking-in needs whole minutes from 5 to 180, for example: --booking-in 15");
+  return minutes;
+}
+
+/** The test booking's start: `minutes` from now (to the minute), or the next quarter hour about an hour away, kept within today in Pakistan. */
+export function bookingStartAt(now: Date, minutes: number | null): Date {
+  if (minutes !== null) return new Date(Math.ceil((now.getTime() + minutes * 60 * 1000) / 60_000) * 60_000);
+  const QUARTER = 15 * 60 * 1000;
+  const karachiMidnight = Date.parse(`${now.toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" })}T00:00:00+05:00`);
+  let startAt = new Date(Math.ceil((now.getTime() + 60 * 60 * 1000) / QUARTER) * QUARTER);
+  if (startAt.getTime() + 60 * 60 * 1000 > karachiMidnight + DAY) startAt = new Date(Math.floor((now.getTime() - 2 * 60 * 60 * 1000) / QUARTER) * QUARTER);
+  return startAt;
+}
+
 async function main() {
+  const args = process.argv.slice(2);
+  const allowStaging = args.includes("--allow-staging");
+  const bookingIn = bookingInArg(args);
   const email = studentEmail();
   const mentorAddress = mentorEmail();
   const partnerAddress = partnerEmail();
@@ -65,18 +108,18 @@ async function main() {
   try {
     const db = mongoose.connection.db;
     if (!db) throw new Error("No database connection.");
-    if (db.databaseName !== DEV_DATABASE) throw new Error(`Refusing to run on "${db.databaseName}". This script only writes to ${DEV_DATABASE}.`);
+    checkSeedTarget(db.databaseName, process.env, allowStaging);
     // The app's ids are UUID strings, not ObjectIds.
     const col = (name: string) => db.collection<{ _id: string } & Record<string, unknown>>(name);
 
     const student = await db.collection<{ _id: string; email: string; role: string }>("users").findOne({ email });
-    if (!student) throw new Error(`No user with that email in ${DEV_DATABASE}.`);
+    if (!student) throw new Error(`No user with that email in ${db.databaseName}.`);
     if (student.role !== "student") throw new Error(`That account is a ${student.role}, not a student.`);
     const mentor = mentorAddress ? await db.collection<{ _id: string; email: string; role: string }>("users").findOne({ email: mentorAddress }) : null;
-    if (mentorAddress && !mentor) throw new Error(`No user with the mentor's email in ${DEV_DATABASE}.`);
+    if (mentorAddress && !mentor) throw new Error(`No user with the mentor's email in ${db.databaseName}.`);
     if (mentor && mentor.role !== "mentor") throw new Error(`That account is a ${mentor.role}, not a mentor.`);
     const partner = partnerAddress ? await db.collection<{ _id: string; email: string; role: string }>("users").findOne({ email: partnerAddress }) : null;
-    if (partnerAddress && !partner) throw new Error(`No user with the partner's email in ${DEV_DATABASE}.`);
+    if (partnerAddress && !partner) throw new Error(`No user with the partner's email in ${db.databaseName}.`);
     if (partner && partner.role !== "partner") throw new Error(`That account is a ${partner.role}, not a partner. Run: pnpm make-admin ${partnerAddress} --role partner`);
     if (partner) {
       const otherOrg = await db.collection("partnerOrgs").findOne({ memberIds: partner._id, registrationNumber: { $ne: MARK } });
@@ -265,7 +308,7 @@ async function main() {
       updatedAt: now,
     });
 
-    console.log(`Seeded ${DEV_DATABASE}: 2 universities, ${courses.length} courses, 3 applications, 1 internship enrolment (/internships/enrolments/${enrolmentId}).`);
+    console.log(`Seeded ${db.databaseName}: 2 universities, ${courses.length} courses, 3 applications, 1 internship enrolment (/internships/enrolments/${enrolmentId}).`);
 
     if (partner) {
       // Work waiting for review: the test intern's week 3 link.
@@ -361,11 +404,8 @@ async function main() {
     }
 
     if (mentor) {
-      // A confirmed booking today (Pakistan time) links the student to the mentor.
-      const QUARTER = 15 * 60 * 1000;
-      const karachiMidnight = Date.parse(`${now.toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" })}T00:00:00+05:00`);
-      let startAt = new Date(Math.ceil((now.getTime() + 60 * 60 * 1000) / QUARTER) * QUARTER);
-      if (startAt.getTime() + 60 * 60 * 1000 > karachiMidnight + DAY) startAt = new Date(Math.floor((now.getTime() - 2 * 60 * 60 * 1000) / QUARTER) * QUARTER);
+      // A confirmed booking (today in Pakistan, or --booking-in minutes from now) links the student to the mentor.
+      const startAt = bookingStartAt(now, bookingIn);
       const endAt = new Date(startAt.getTime() + 45 * 60 * 1000);
       const sessionType = await db.collection<{ _id: string; name: string }>("sessionTypes").findOne({ active: true });
       const bookingId = randomUUID();
@@ -386,6 +426,8 @@ async function main() {
         entitlementId: null,
         holdExpiresAt: null,
         meetingUrl: null,
+        // Same shape as a real confirmed booking's room (BOOK-05); ignored by code without Daily.
+        dailyRoomName: `aa-${bookingId.slice(0, 8)}-${randomBytes(12).toString("hex")}`,
         reschedules: 0,
         idempotencyKey: `${MARK}:${randomUUID()}`,
         cancelledBy: null,
@@ -449,14 +491,17 @@ async function main() {
           createdAt: now,
         });
       }
-      console.log(`Linked to the mentor: 1 booking today (/mentor/bookings/${bookingId}), 1 new enquiry, ${typeKey ? "1 document to review" : "no document (all test slots used)"}.`);
+      console.log(`Linked to the mentor: 1 booking at ${startAt.toLocaleString("en-GB", { timeZone: "Asia/Karachi", dateStyle: "medium", timeStyle: "short" })} Pakistan time (/mentor/bookings/${bookingId}, student: /mentorship/${bookingId}), 1 new enquiry, ${typeKey ? "1 document to review" : "no document (all test slots used)"}.`);
     }
   } finally {
     await mongoose.disconnect();
   }
 }
 
-main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error: unknown) => {
+    // Show the message only: driver errors can carry connection details.
+    console.error(error instanceof Error ? error.message.replace(/mongodb(\+srv)?:\/\/\S+/g, "<link hidden>") : "Failed.");
+    process.exit(1);
+  });
+}
