@@ -7,9 +7,14 @@
  *   pnpm make-admin you@example.com --role super_admin
  *   pnpm make-admin you@example.com --role student        (undo)
  *   pnpm make-admin you@example.com --reset-two-step      (set up two-step again)
+ *   pnpm make-admin you@example.com --role mentor --allow-staging   (staging test accounts)
  *
  * It refuses to run unless the database is `aa_dev` and APP_ENV isn't staging
- * or production. Real role changes need the Super Admin screen (RBAC, later).
+ * or production. With --allow-staging it may also run on `aa_staging` (APP_ENV
+ * staging), to set up test accounts there. It always refuses production: the
+ * `aa_production` database, any database whose name has "prod" in it, or
+ * APP_ENV production, whatever the options. Real role changes need the Super
+ * Admin screen (RBAC, later).
  * It never prints the database link.
  *
  * Self-contained on purpose (plain Node runs it, without the app's "@/" paths).
@@ -23,9 +28,10 @@ import mongoose, { type mongo } from "mongoose";
 export const ASSIGNABLE_ROLES = ["student", "parent", "mentor", "partner", "content_editor", "admin", "super_admin"] as const;
 type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
 
-export type MakeAdminInput = { email: string; role: AssignableRole; resetTwoStep: boolean };
+export type MakeAdminInput = { email: string; role: AssignableRole; resetTwoStep: boolean; allowStaging: boolean };
 
 const DEV_DATABASE = "aa_dev";
+const STAGING_DATABASE = "aa_staging";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Reads the command-line words after the script name. Throws a readable Error on bad input. */
@@ -33,24 +39,35 @@ export function parseArgs(args: readonly string[]): MakeAdminInput {
   let email: string | undefined;
   let role: string = "admin";
   let resetTwoStep = false;
+  let allowStaging = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!.trim();
     if (arg === "--role") role = (args[++i] ?? "").trim();
     else if (arg === "--reset-two-step") resetTwoStep = true;
-    else if (arg.startsWith("--")) throw new Error(`Unknown option ${arg}. Use --role <role> or --reset-two-step.`);
+    else if (arg === "--allow-staging") allowStaging = true;
+    else if (arg.startsWith("--")) throw new Error(`Unknown option ${arg}. Use --role <role>, --reset-two-step or --allow-staging.`);
     else if (email === undefined) email = arg.toLowerCase();
     else throw new Error("Give one email only.");
   }
   if (!email || !EMAIL.test(email) || email.length > 254) throw new Error("Give the account's email, for example: pnpm make-admin you@example.com");
   if (!(ASSIGNABLE_ROLES as readonly string[]).includes(role)) throw new Error(`Unknown role "${role}". Use one of: ${ASSIGNABLE_ROLES.join(", ")}.`);
-  return { email, role: role as AssignableRole, resetTwoStep };
+  return { email, role: role as AssignableRole, resetTwoStep, allowStaging };
 }
 
-/** Refuses anything but the development database. */
-export function checkDevTarget(databaseName: string, env: Record<string, string | undefined>): void {
+/**
+ * Refuses anything but the development database, or `aa_staging` when `allowStaging` is set.
+ * Production is refused first and unconditionally (database name or APP_ENV).
+ */
+export function checkDevTarget(databaseName: string, env: Record<string, string | undefined>, allowStaging = false): void {
   const appEnv = (env.APP_ENV ?? "").trim().toLowerCase();
-  if (appEnv === "production" || appEnv === "staging") throw new Error(`Refusing to run: APP_ENV is ${appEnv}. This command is for development (production/staging roles change in the app).`);
-  if (databaseName !== DEV_DATABASE) throw new Error(`Refusing to run: the database is "${databaseName}", not "${DEV_DATABASE}". Put /${DEV_DATABASE} in MONGODB_URI in .env.local.`);
+  if (appEnv === "production" || /prod/i.test(databaseName)) {
+    throw new Error(`Refusing to run: this is production (database "${databaseName}"${appEnv ? `, APP_ENV ${appEnv}` : ""}). Production roles change in the app only.`);
+  }
+  if (appEnv === "staging" && !allowStaging) throw new Error("Refusing to run: APP_ENV is staging. Add --allow-staging to set up staging test accounts.");
+  const allowed = allowStaging ? [DEV_DATABASE, STAGING_DATABASE] : [DEV_DATABASE];
+  if (!allowed.includes(databaseName)) {
+    throw new Error(`Refusing to run: the database is "${databaseName}", not ${allowed.map((name) => `"${name}"`).join(" or ")}. Put /${DEV_DATABASE} in MONGODB_URI in .env.local${allowStaging ? "" : " (or add --allow-staging for aa_staging)"}.`);
+  }
 }
 
 export type MakeAdminResult = { userId: string; before: string; after: AssignableRole; sessionsEnded: number; twoStepReset: boolean };
@@ -60,7 +77,7 @@ export type MakeAdminResult = { userId: string; before: string; after: Assignabl
  * role, including the two-step set-up for admins) and writes an audit entry.
  * The email is a plain string compared for equality, never an operator.
  */
-export async function setRole(db: mongo.Db, input: MakeAdminInput, now: Date): Promise<MakeAdminResult> {
+export async function setRole(db: mongo.Db, input: Pick<MakeAdminInput, "email" | "role" | "resetTwoStep">, now: Date): Promise<MakeAdminResult> {
   const users = db.collection<{ _id: string; email: string; role: string }>("users");
   const user = await users.findOne({ email: String(input.email) }, { projection: { _id: 1, role: 1 } });
   if (!user) throw new Error("No account has that email. Sign up in the app first, then run this again.");
@@ -96,7 +113,7 @@ async function main(): Promise<void> {
   try {
     const db = connection.db;
     if (!db) throw new Error("Couldn't open the database.");
-    checkDevTarget(db.databaseName, process.env);
+    checkDevTarget(db.databaseName, process.env, input.allowStaging);
     const result = await setRole(db, input, new Date());
     console.log(`Done: ${input.email} is now ${result.after} (was ${result.before}).`);
     console.log(`Signed out of ${result.sessionsEnded} device(s). Log in again to use the new role.`);
