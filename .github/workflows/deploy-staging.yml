@@ -1,27 +1,32 @@
-# Deploys staging to Netlify, by hand only (docs/STAGING_SETUP.md, risks R91, R92).
+# Deploys staging to Vercel as a preview copy, by hand only (docs/STAGING_SETUP.md,
+# risks R91, R137). Moved from Netlify on 2026-12-14 (owner's decision).
 #
-# Run it from GitHub → Actions → Deploy staging → Run workflow (branch main),
-# or `gh workflow run deploy-staging.yml --ref main`. It refuses unless CI has
-# passed for that commit. Manual because each Netlify production deploy costs
-# about 15 of the free plan's 300 monthly credits (R92 item 4), and
-# docs-only merges don't need a deploy.
+# Run it from GitHub → Actions → Deploy staging → Run workflow, keeping "Use
+# workflow from" on main, or:
+#   gh workflow run deploy-staging.yml --ref main                       (main)
+#   gh workflow run deploy-staging.yml --ref main -f branch=feat/x      (a PR branch)
+# This file always runs from main, so a branch can't change these checks. It
+# deploys only after CI passed on that exact commit, then points
+# https://staging.theadmissionarchitect.com at the new copy. Staging keeps
+# running a branch until the next deploy: redeploy main when the test is done.
 #
-# Netlify's free plan can't pull from a private organisation repository, so
-# GitHub builds the site and uploads it with the Netlify CLI and a deploy token.
-# The app's own settings (database link, keys) live in Netlify, never here:
-# the CLI fetches them from Netlify for the build only.
+# Uses the production Vercel project, but Vercel's separate "Preview"
+# settings (staging database, staging secrets), never the Production ones.
+# The build refuses unless those settings say APP_ENV=staging and use the
+# aa_staging database. Production deploys stay in deploy-production.yml.
 #
-# Repository secrets (Settings → Secrets and variables → Actions):
-#   NETLIFY_AUTH_TOKEN  a Netlify personal access token, with an expiry date
-#   NETLIFY_SITE_ID     the staging site's Project ID
-#
-# netlify-cli 27.20.1 passed the SkillSpector gate on 2026-11-27 ("use with
-# caution"). Keep the exact version, install it without install scripts, keep
-# telemetry off and never pass --upload-source-zip. Re-scan before changing it.
+# Repository secret: VERCEL_TOKEN (the same one production uses).
+# vercel CLI 65.16.0 passed the SkillSpector gate on 2026-11-29 (R108).
 name: Deploy staging
 
 on:
   workflow_dispatch:
+    inputs:
+      branch:
+        description: "Branch to deploy (main, or a pull request's branch whose CI passed)"
+        required: true
+        default: main
+        type: string
 
 permissions:
   contents: read
@@ -31,33 +36,61 @@ concurrency:
   group: deploy-staging
   cancel-in-progress: false
 
+env:
+  STAGING_HOST: staging.theadmissionarchitect.com
+
 jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
-      NETLIFY_TELEMETRY_DISABLED: "1"
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: team_oIAJVPVXRqviOERnH5A6OtHB
+      VERCEL_PROJECT_ID: prj_nt32cLLn9Jh3SYzOYsNUpWOHQ1Ln
+      VERCEL_TELEMETRY_DISABLED: "1"
       DO_NOT_TRACK: "1"
       NEXT_TELEMETRY_DISABLED: "1"
-      DEPLOY_SHA: ${{ github.sha }}
+      DEPLOY_BRANCH: ${{ inputs.branch }}
     steps:
-      - name: Check the deploy secrets are set
+      - name: Check the deploy secret is set
         run: |
-          if [ -z "$NETLIFY_AUTH_TOKEN" ] || [ -z "$NETLIFY_SITE_ID" ]; then
-            echo "::error::Add NETLIFY_AUTH_TOKEN and NETLIFY_SITE_ID as repository secrets (docs/STAGING_SETUP.md)."
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::Add VERCEL_TOKEN as a repository secret (docs/PRODUCTION_SETUP.md)."
             exit 1
           fi
+
+      - name: Pick the commit to deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="${DEPLOY_BRANCH:-main}"
+          # Branch names only: no spaces, quotes, "..", or leading dash.
+          if ! [[ "$branch" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$ ]] || [[ "$branch" == *..* ]]; then
+            echo "::error::That isn't a valid branch name."
+            exit 1
+          fi
+          if [ "$branch" = "main" ]; then
+            sha="$GITHUB_SHA"
+            event="push"
+          else
+            sha=$(gh api "repos/${GITHUB_REPOSITORY}/branches/${branch}" --jq '.commit.sha') || { echo "::error::Branch $branch not found in this repository."; exit 1; }
+            event="pull_request"
+          fi
+          {
+            echo "DEPLOY_SHA=$sha"
+            echo "CI_EVENT=$event"
+            echo "DEPLOY_LABEL=$branch"
+          } >> "$GITHUB_ENV"
+          echo "Deploying $branch at $sha"
 
       - name: Check CI passed for this commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          result=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${DEPLOY_SHA}&event=push&per_page=20" --jq '[.workflow_runs[] | select(.name == "CI")][0].conclusion')
+          result=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${DEPLOY_SHA}&event=${CI_EVENT}&per_page=20" --jq '[.workflow_runs[] | select(.name == "CI")][0].conclusion')
           if [ "$result" != "success" ]; then
-            echo "::error::CI hasn't passed for ${DEPLOY_SHA} on main yet (result: ${result:-none}). Wait for it, then run this again."
+            echo "::error::CI hasn't passed for ${DEPLOY_SHA} (${DEPLOY_LABEL}) yet (result: ${result:-none}). Wait for it, then run this again."
             exit 1
           fi
 
@@ -74,13 +107,31 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - name: Install
-        run: pnpm install --frozen-lockfile
+      - name: Install the Vercel CLI (pinned, no install scripts)
+        run: npm install --global --ignore-scripts --no-audit --no-fund vercel@65.16.0
 
-      - name: Install the Netlify CLI (pinned, no install scripts)
-        run: npm install --global --ignore-scripts --no-audit --no-fund netlify-cli@27.20.1
+      - name: Fetch staging (Preview) settings
+        run: vercel pull --yes --environment=preview --token "$VERCEL_TOKEN"
 
-      - name: Build and deploy to Netlify
-        # --build runs `pnpm build` (netlify.toml) with the staging settings
-        # fetched from Netlify, adds Netlify's Next.js adapter, then uploads.
-        run: netlify deploy --build --prod --context production --message "main ${DEPLOY_SHA}"
+      - name: Refuse anything but staging settings
+        # Reads two non-secret names only; prints no values.
+        run: |
+          file=.vercel/.env.preview.local
+          value() { grep -E "^$1=" "$file" | head -n1 | cut -d= -f2- | tr -d '"'; }
+          if [ "$(value APP_ENV)" != "staging" ] || [ "$(value MONGODB_DB)" != "aa_staging" ] || [ "$(value APP_URL)" != "https://${STAGING_HOST}" ]; then
+            echo "::error::Vercel's Preview settings must have APP_ENV=staging, MONGODB_DB=aa_staging and APP_URL=https://${STAGING_HOST} (docs/STAGING_SETUP.md)."
+            exit 1
+          fi
+          if [ -z "$(value STAGING_PASSWORD)" ]; then
+            echo "::error::Set STAGING_PASSWORD in Vercel's Preview settings: staging must not be open to the public (decision #9)."
+            exit 1
+          fi
+
+      - name: Build
+        run: vercel build --token "$VERCEL_TOKEN"
+
+      - name: Deploy and point the staging address at it
+        run: |
+          url=$(vercel deploy --prebuilt --archive=tgz --token "$VERCEL_TOKEN" --meta "commit=${DEPLOY_SHA}" --meta "branch=${DEPLOY_LABEL}")
+          vercel alias set "$url" "$STAGING_HOST" --token "$VERCEL_TOKEN"
+          echo "Staging now runs ${DEPLOY_LABEL} (${DEPLOY_SHA}): https://${STAGING_HOST}" >> "$GITHUB_STEP_SUMMARY"
