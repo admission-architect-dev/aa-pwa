@@ -30,7 +30,8 @@ export function createZip(entries: readonly ZipEntry[], date = new Date("2026-01
   let offset = 0;
 
   for (const entry of entries) {
-    if (!/^[\w./-]+$/.test(entry.name) || entry.name.includes("..")) throw new Error(`Unsafe zip entry name: ${entry.name}`);
+    // Brackets allowed for the fixed OOXML part "[Content_Types].xml" (xlsx templates).
+    if (!/^[\w./[\]-]+$/.test(entry.name) || entry.name.includes("..")) throw new Error(`Unsafe zip entry name: ${entry.name}`);
     const name = encoder.encode(entry.name);
     const crc = crc32(entry.data);
     const size = entry.data.length;

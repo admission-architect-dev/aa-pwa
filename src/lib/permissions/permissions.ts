@@ -44,6 +44,8 @@ export const PERMISSIONS = [
   // UNI: edit universities, courses and fees (and see the stale-fee report); build any student's
   // shortlist (an assigned mentor can build their own students' without this).
   "university:manage",
+  // Bulk-import the whole catalogue from Excel (Admin and Super Admin only: one file can change thousands of courses).
+  "catalogue:import",
   "shortlist:manage",
   // APP: see and manage any student's applications (an assigned mentor can for their own students).
   "application:manage",

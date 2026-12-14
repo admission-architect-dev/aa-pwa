@@ -27,6 +27,7 @@ import "@/features/psychometric/server/psy.model";
 import "@/features/profiles/server/profile.model";
 import "@/features/service-requests/server/service.model";
 import "@/features/settings/server/setting.model";
+import "@/features/university-finder/server/catalogue-import.model";
 import "@/features/university-finder/server/university.model";
 import "@/features/speaking-ai/server/speaking.model";
 import "@/features/support/server/support.model";

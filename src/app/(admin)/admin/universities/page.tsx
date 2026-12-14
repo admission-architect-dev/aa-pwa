@@ -8,8 +8,8 @@ import { requirePermission } from "@/lib/auth/require";
 export const metadata: Metadata = { title: "Universities", description: "The university and course list behind the finder." };
 
 async function Content() {
-  await requirePermission("university:manage");
-  return <CatalogueList basePath="/admin/universities" />;
+  const user = await requirePermission("university:manage");
+  return <CatalogueList basePath="/admin/universities" canImport={user.permissions.has("catalogue:import")} />;
 }
 
 export default function UniversitiesPage() {

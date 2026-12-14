@@ -18,8 +18,24 @@ import { createTextPdf, type PdfLine } from "@/lib/files/pdf";
 import type { ServerDeps } from "@/lib/server-deps";
 import { HOUR_MS } from "@/lib/time/clock";
 
-import { COUNTRY_NAMES, FEE_CURRENCIES, FEE_STALE_MONTHS, FIT_LABELS, LEVEL_LABELS, LEVELS, type Level, MAX_FAVOURITES, MAX_RESULTS, MAX_SHORTLIST, MONTHS } from "../constants/university.constants";
+import {
+  COUNTRY_NAMES,
+  ENTRY_ROUTE_LABELS,
+  ENTRY_ROUTES,
+  type EntryRoute,
+  FEE_CURRENCIES,
+  FEE_STALE_MONTHS,
+  FIT_LABELS,
+  LEVEL_LABELS,
+  LEVELS,
+  type Level,
+  MAX_FAVOURITES,
+  MAX_RESULTS,
+  MAX_SHORTLIST,
+  MONTHS,
+} from "../constants/university.constants";
 import { isGrounded } from "../grounding";
+import { academicYear, countryCode, httpsUrl, isoDate, isUniversitySource, MAX_TUITION_MINOR, siteHost, webUrl } from "../schemas/catalogue.schema";
 import { type Fit, type MatchCourse, matchCourses, type Rates, SUBJECT_KEYS, type SubjectKey, subjectsFor, toPercent } from "../matching";
 import { CourseModel, type CourseRecord, FavouriteModel, ShortlistModel, type ShortlistRecord, UniversityModel, type UniversityRecord } from "./university.model";
 
@@ -44,11 +60,12 @@ export type StudentCourse = {
   city: string;
   courseName: string;
   level: Level;
-  subject: SubjectKey;
+  subject: SubjectKey | null;
   durationMonths: number;
   intakes: number[];
-  tuition: { amountMinor: number; currency: (typeof FEE_CURRENCIES)[number]; academicYear: string };
-  /** UNI-02: the fee hasn't been checked for 12 months (a flag only; the date stays with staff). */
+  /** null = the fee isn't known yet; checkCurrentFee is then true. */
+  tuition: { amountMinor: number; currency: (typeof FEE_CURRENCIES)[number]; academicYear: string } | null;
+  /** UNI-02: the fee is missing or hasn't been checked for 12 months (a flag only; the date stays with staff). */
   checkCurrentFee: boolean;
   englishIelts: number | null;
   englishNote: string;
@@ -57,14 +74,19 @@ export type StudentCourse = {
   deadline: string | null;
   courseUrl: string;
   ranking: { source: string; year: number; rank: number } | null;
+  entryRoute: EntryRoute | null;
+  qualificationType: string | null;
+  campus: string;
+  features: string[];
 };
 
 export type SearchResult = StudentCourse & { fit: Fit; reasons: string[]; score: number };
 
 export type StaffCourse = Omit<StudentCourse, "tuition"> & {
-  tuition: StudentCourse["tuition"] & { sourceUrl: string; verifiedOn: string };
+  tuition: (NonNullable<StudentCourse["tuition"]> & { sourceUrl: string; verifiedOn: string }) | null;
   active: boolean;
   internalNotes: string;
+  externalIds: CourseRecord["externalIds"];
   universityId: string;
   universityInternal: UniversityRecord["internal"];
   updatedAt: string;
@@ -93,12 +115,14 @@ export function toStudentCourse(course: CourseRecord, university: UniversityReco
     subject: course.subject,
     durationMonths: course.durationMonths,
     intakes: [...course.intakes],
-    tuition: {
-      amountMinor: course.tuition.amountMinor,
-      currency: course.tuition.currency,
-      academicYear: course.tuition.academicYear,
-    },
-    checkCurrentFee: feeIsStale(course.tuition.verifiedOn, now),
+    tuition: course.tuition
+      ? {
+          amountMinor: course.tuition.amountMinor,
+          currency: course.tuition.currency,
+          academicYear: course.tuition.academicYear,
+        }
+      : null,
+    checkCurrentFee: course.tuition ? feeIsStale(course.tuition.verifiedOn, now) : true,
     englishIelts: course.english?.ielts ?? null,
     englishNote: course.english?.note ?? "",
     academicMinPercent: course.academic?.minPercent ?? null,
@@ -106,6 +130,10 @@ export function toStudentCourse(course: CourseRecord, university: UniversityReco
     deadline: course.deadline,
     courseUrl: course.courseUrl,
     ranking: bestRanking(university),
+    entryRoute: course.entryRoute ?? null,
+    qualificationType: course.qualificationType ?? null,
+    campus: course.campus ?? "",
+    features: [...(course.features ?? [])],
   };
 }
 
@@ -113,9 +141,10 @@ export function toStaffCourse(course: CourseRecord, university: UniversityRecord
   const student = toStudentCourse(course, university, now);
   return {
     ...student,
-    tuition: { ...student.tuition, sourceUrl: course.tuition.sourceUrl, verifiedOn: course.tuition.verifiedOn.toISOString().slice(0, 10) },
+    tuition: student.tuition && course.tuition ? { ...student.tuition, sourceUrl: course.tuition.sourceUrl, verifiedOn: course.tuition.verifiedOn.toISOString().slice(0, 10) } : null,
     active: course.active,
     internalNotes: course.internalNotes,
+    externalIds: { ukprn: course.externalIds?.ukprn ?? null, courseId: course.externalIds?.courseId ?? null, ucasCode: course.externalIds?.ucasCode ?? null },
     universityId: course.universityId,
     universityInternal: {
       notes: university?.internal?.notes ?? "",
@@ -143,21 +172,13 @@ async function coursesById(ids: readonly string[]): Promise<Map<string, CourseRe
 
 // ─── Catalogue (SRD 4.6 step 1, UNI-02) ────────────────────────────────────
 
-const httpsUrl = z
-  .string()
-  .trim()
-  .max(500)
-  .url("Enter a full web address")
-  .refine((value) => value.startsWith("https://"), "Use an https:// address");
-const countryCode = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "Use a two-letter country code");
-const isoDate = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-12-31");
 
 export const universityInput = z.object({
   universityId: z.uuid().optional(),
   name: z.string().trim().min(2).max(200),
   country: countryCode,
   city: z.string().trim().max(100).default(""),
-  website: httpsUrl.nullable().default(null),
+  website: webUrl.nullable().default(null),
   rankings: z.array(z.object({ source: z.string().trim().min(2).max(60), year: z.number().int().min(2000).max(2100), rank: z.number().int().min(1).max(5000) })).max(5).default([]),
   internal: z
     .object({
@@ -212,32 +233,27 @@ export const courseInput = z.object({
     .array(z.number().int().min(1).max(12))
     .max(12)
     .refine((months) => new Set(months).size === months.length, "Each month once"),
-  tuition: z.object({
-    amountMinor: z.number().int().min(0).max(1_000_000_000_00),
-    currency: z.enum(FEE_CURRENCIES),
-    academicYear: z.string().trim().regex(/^\d{4}(\/\d{2}|\/\d{4})?$/, "Use a year like 2026/27"),
-    sourceUrl: httpsUrl,
-    verifiedOn: isoDate,
-  }),
+  /** null = fee not known yet: students see "check current fee". */
+  tuition: z
+    .object({
+      amountMinor: z.number().int().min(0).max(MAX_TUITION_MINOR),
+      currency: z.enum(FEE_CURRENCIES),
+      academicYear,
+      sourceUrl: httpsUrl,
+      verifiedOn: isoDate,
+    })
+    .nullable(),
   english: z.object({ ielts: z.number().min(0).max(9).multipleOf(0.5).nullable().default(null), note: z.string().trim().max(300).default("") }).default({ ielts: null, note: "" }),
   academic: z.object({ minPercent: z.number().min(0).max(100).nullable().default(null), note: z.string().trim().max(300).default("") }).default({ minPercent: null, note: "" }),
   deadline: isoDate.nullable().default(null),
-  courseUrl: httpsUrl,
+  courseUrl: webUrl,
   internalNotes: z.string().trim().max(2000).default(""),
   active: z.boolean().default(true),
+  entryRoute: z.enum(ENTRY_ROUTES).nullable().default(null),
+  qualificationType: z.string().trim().max(60).nullable().default(null),
+  campus: z.string().trim().max(120).default(""),
+  features: z.array(z.string().trim().min(1).max(120)).max(10).default([]),
 });
-
-function hostOf(url: string): string {
-  return new URL(url).hostname.toLowerCase().replace(/^www\./, "");
-}
-
-/** UNI-02: the fee source should be the university's own site, when we know it. */
-export function isUniversitySource(sourceUrl: string, website: string | null): boolean {
-  if (!website) return true;
-  const source = hostOf(sourceUrl);
-  const own = hostOf(website);
-  return source === own || source.endsWith(`.${own}`);
-}
 
 export const saveCourseDefinition = {
   name: "universities.save-course",
@@ -248,18 +264,22 @@ export const saveCourseDefinition = {
     const university = await UniversityModel.findById(input.universityId).lean<UniversityRecord>();
     if (!university) throw new AppError("NOT_FOUND", "University not found.");
     const now = ctx.deps.clock.now();
-    const verifiedOn = new Date(`${input.tuition.verifiedOn}T00:00:00Z`);
-    if (Number.isNaN(verifiedOn.getTime()) || verifiedOn.getTime() > now.getTime()) {
-      throw new AppError("VALIDATION_FAILED", "The verified date can't be in the future.", [{ field: "tuition.verifiedOn", code: "invalid_value", message: "Use the day you checked the fee." }]);
-    }
-    if (!isUniversitySource(input.tuition.sourceUrl, university.website)) {
-      throw new AppError("VALIDATION_FAILED", "The fee source must be the university's own website.", [{ field: "tuition.sourceUrl", code: "invalid_value", message: `Use a page on ${hostOf(university.website ?? "https://example.com")}.` }]);
+    let tuition: CourseRecord["tuition"] = null;
+    if (input.tuition) {
+      const verifiedOn = new Date(`${input.tuition.verifiedOn}T00:00:00Z`);
+      if (Number.isNaN(verifiedOn.getTime()) || verifiedOn.getTime() > now.getTime()) {
+        throw new AppError("VALIDATION_FAILED", "The verified date can't be in the future.", [{ field: "tuition.verifiedOn", code: "invalid_value", message: "Use the day you checked the fee." }]);
+      }
+      if (!isUniversitySource(input.tuition.sourceUrl, university.website)) {
+        throw new AppError("VALIDATION_FAILED", "The fee source must be the university's own website.", [{ field: "tuition.sourceUrl", code: "invalid_value", message: `Use a page on ${siteHost(university.website)}.` }]);
+      }
+      tuition = { ...input.tuition, verifiedOn };
     }
     const { courseId, ...rest } = input;
     const fields = {
       ...rest,
       intakes: [...rest.intakes].sort((a, b) => a - b),
-      tuition: { ...rest.tuition, verifiedOn },
+      tuition,
       universityName: university.name,
       country: university.country,
       city: university.city,
@@ -281,7 +301,7 @@ export const saveCourseDefinition = {
   },
 } satisfies GuardDefinition<typeof courseInput, { courseId: string }>;
 
-export type UniversityListItem = { id: string; name: string; country: string; city: string; active: boolean; courses: number; staleFees: number; partner: boolean };
+export type UniversityListItem = { id: string; name: string; country: string; city: string; active: boolean; courses: number; staleFees: number; missingFees: number; partner: boolean };
 
 export async function listUniversitiesForStaff(now: Date, q = ""): Promise<UniversityListItem[]> {
   const text = q.trim().slice(0, 100);
@@ -289,8 +309,10 @@ export async function listUniversitiesForStaff(now: Date, q = ""): Promise<Unive
   if (text) filter.name = { $regex: text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
   const universities = await UniversityModel.find(filter).sort({ name: 1 }).limit(500).lean<UniversityRecord[]>();
   const courses = await CourseModel.find({ universityId: op({ $in: universities.map((university) => university._id) }) }, { universityId: 1, "tuition.verifiedOn": 1 }).lean<Pick<CourseRecord, "universityId" | "tuition">[]>();
+  const byUniversity = new Map<string, Pick<CourseRecord, "universityId" | "tuition">[]>();
+  for (const course of courses) byUniversity.set(course.universityId, [...(byUniversity.get(course.universityId) ?? []), course]);
   return universities.map((university) => {
-    const own = courses.filter((course) => course.universityId === university._id);
+    const own = byUniversity.get(university._id) ?? [];
     return {
       id: university._id,
       name: university.name,
@@ -298,7 +320,8 @@ export async function listUniversitiesForStaff(now: Date, q = ""): Promise<Unive
       city: university.city,
       active: university.active,
       courses: own.length,
-      staleFees: own.filter((course) => feeIsStale(course.tuition.verifiedOn, now)).length,
+      staleFees: own.filter((course) => course.tuition?.verifiedOn && feeIsStale(course.tuition.verifiedOn, now)).length,
+      missingFees: own.filter((course) => !course.tuition?.verifiedOn).length,
       partner: university.internal?.partner ?? false,
     };
   });
@@ -322,15 +345,21 @@ export async function staleFeeReport(now: Date): Promise<StaleFeeRow[]> {
   const cutoff = new Date(now);
   cutoff.setUTCMonth(cutoff.getUTCMonth() - FEE_STALE_MONTHS);
   const courses = await CourseModel.find({ "tuition.verifiedOn": op({ $lt: cutoff }) }).sort({ "tuition.verifiedOn": 1 }).limit(1000).lean<CourseRecord[]>();
-  return courses.map((course) => ({
-    courseId: course._id,
-    universityId: course.universityId,
-    universityName: course.universityName,
-    courseName: course.name,
-    verifiedOn: course.tuition.verifiedOn.toISOString().slice(0, 10),
-    sourceUrl: course.tuition.sourceUrl,
-    active: course.active,
-  }));
+  return courses.flatMap((course) =>
+    course.tuition
+      ? [
+          {
+            courseId: course._id,
+            universityId: course.universityId,
+            universityName: course.universityName,
+            courseName: course.name,
+            verifiedOn: course.tuition.verifiedOn.toISOString().slice(0, 10),
+            sourceUrl: course.tuition.sourceUrl,
+            active: course.active,
+          },
+        ]
+      : [],
+  );
 }
 
 // ─── Search (UNI-01) ───────────────────────────────────────────────────────
@@ -357,6 +386,12 @@ export const searchInput = z.object({
     .default(null),
   ielts: z.number().min(0).max(9).multipleOf(0.5).nullable().default(null),
   intakeMonth: z.number().int().min(1).max(12).nullable().default(null),
+  /** Only courses with one of these entry routes (empty = any), e.g. foundation routes for students not eligible for direct entry. */
+  entryRoutes: z
+    .array(z.enum(ENTRY_ROUTES))
+    .max(ENTRY_ROUTES.length)
+    .default([])
+    .transform((routes) => [...new Set(routes)]),
 });
 export type SearchInput = z.output<typeof searchInput>;
 
@@ -368,6 +403,7 @@ export type AppliedCriteria = {
   budget: SearchInput["budget"];
   ielts: number | null;
   intakeMonth: number | null;
+  entryRoutes: EntryRoute[];
   fromProfile: string[];
 };
 
@@ -424,13 +460,28 @@ async function criteriaFor(input: SearchInput, userId: string): Promise<AppliedC
   }
   // Profile countries outside the configured list are simply ignored.
   countries = countries.filter((country) => !unknown.includes(country));
-  return { countries, level, subjects, percent, budget, ielts, intakeMonth, fromProfile };
+  return { countries, level, subjects, percent, budget, ielts, intakeMonth, entryRoutes: input.entryRoutes, fromProfile };
 }
 
 async function ratesAndWeights(): Promise<{ rates: Rates; weights: { academic: number; budget: number; ranking: number; intake: number } }> {
   const settings = await getSettings();
   return {
-    rates: { PKR: 1, USD: settings["fx.pkrPerUsd"], GBP: settings["fx.pkrPerGbp"], EUR: settings["fx.pkrPerEur"], CAD: settings["fx.pkrPerCad"], AUD: settings["fx.pkrPerAud"] },
+    rates: {
+      PKR: 1,
+      USD: settings["fx.pkrPerUsd"],
+      GBP: settings["fx.pkrPerGbp"],
+      EUR: settings["fx.pkrPerEur"],
+      CAD: settings["fx.pkrPerCad"],
+      AUD: settings["fx.pkrPerAud"],
+      AED: settings["fx.pkrPerAed"],
+      CHF: settings["fx.pkrPerChf"],
+      SEK: settings["fx.pkrPerSek"],
+      NOK: settings["fx.pkrPerNok"],
+      DKK: settings["fx.pkrPerDkk"],
+      PLN: settings["fx.pkrPerPln"],
+      CZK: settings["fx.pkrPer100Czk"] / 100,
+      HUF: settings["fx.pkrPer100Huf"] / 100,
+    },
     weights: { academic: settings["uni.weightAcademic"], budget: settings["uni.weightBudget"], ranking: settings["uni.weightRanking"], intake: settings["uni.weightIntake"] },
   };
 }
@@ -439,6 +490,7 @@ export async function runSearch(criteria: AppliedCriteria, now: Date): Promise<S
   const filter: Record<string, unknown> = { active: true, level: criteria.level };
   if (criteria.countries.length > 0) filter.country = op({ $in: criteria.countries });
   if (criteria.subjects.length > 0) filter.subject = op({ $in: criteria.subjects });
+  if (criteria.entryRoutes.length > 0) filter.entryRoute = op({ $in: criteria.entryRoutes });
   const courses = await CourseModel.find(filter).limit(5000).lean<CourseRecord[]>();
   const universities = await universitiesById(courses.map((course) => course.universityId));
   const live = courses.filter((course) => universities.get(course.universityId)?.active);
@@ -449,8 +501,8 @@ export async function runSearch(criteria: AppliedCriteria, now: Date): Promise<S
     country: course.country,
     level: course.level,
     subject: course.subject,
-    tuitionMinor: course.tuition.amountMinor,
-    currency: course.tuition.currency,
+    tuitionMinor: course.tuition?.amountMinor ?? null,
+    currency: course.tuition?.currency ?? null,
     intakes: course.intakes,
     minIelts: course.english?.ielts ?? null,
     minPercent: course.academic?.minPercent ?? null,
@@ -509,7 +561,9 @@ export function explanationPayload(results: readonly SearchResult[]): string {
       country: COUNTRY_NAMES[result.country] ?? result.country,
       fit: FIT_LABELS[result.fit],
       reasons: result.reasons,
-      yearlyTuition: `${(result.tuition.amountMinor / 100).toFixed(0)} ${result.tuition.currency}`,
+      yearlyTuition: result.tuition ? `${(result.tuition.amountMinor / 100).toFixed(0)} ${result.tuition.currency}` : "not confirmed yet",
+      level: LEVEL_LABELS[result.level],
+      entryRoute: result.entryRoute ? ENTRY_ROUTE_LABELS[result.entryRoute] : null,
       // QA #36: no fee source or checked date for the model to repeat; only whether to recheck.
       checkCurrentFee: result.checkCurrentFee,
       englishIelts: result.englishIelts,
@@ -594,6 +648,11 @@ export async function favouriteIds(userId: string): Promise<string[]> {
   return (await FavouriteModel.find({ userId }, { courseId: 1 }).sort({ createdAt: -1 }).lean()).map((favourite) => favourite.courseId);
 }
 
+/** Students never see a course that is inactive, or whose university is inactive. */
+function visibleToStudents(course: CourseRecord, university: UniversityRecord | undefined): boolean {
+  return course.active && university?.active === true;
+}
+
 /** A student's favourites; inactive courses are left out. Staff pass toStaffCourse to see fee sources (QA #36). */
 export async function listFavourites<T = StudentCourse>(
   userId: string,
@@ -605,7 +664,8 @@ export async function listFavourites<T = StudentCourse>(
   const universities = await universitiesById([...courses.values()].map((course) => course.universityId));
   return ids.flatMap((id) => {
     const course = courses.get(id);
-    return course?.active ? [shape(course, universities.get(course.universityId), now)] : [];
+    const university = course ? universities.get(course.universityId) : undefined;
+    return course && visibleToStudents(course, university) ? [shape(course, university, now)] : [];
   });
 }
 
@@ -619,25 +679,28 @@ export async function canManageShortlist(user: SessionUser, studentId: string): 
 
 export type ShortlistEntry<T> = { course: T; comment: string; addedAt: string };
 
-async function shortlistEntries<T>(studentId: string, shape: (course: CourseRecord, university: UniversityRecord | undefined) => T): Promise<ShortlistEntry<T>[]> {
+async function shortlistEntries<T>(studentId: string, shape: (course: CourseRecord, university: UniversityRecord | undefined) => T, onlyVisible: boolean): Promise<ShortlistEntry<T>[]> {
   const shortlist = await ShortlistModel.findById(studentId).lean<ShortlistRecord>();
   if (!shortlist) return [];
   const courses = await coursesById(shortlist.items.map((item) => item.courseId));
   const universities = await universitiesById([...courses.values()].map((course) => course.universityId));
   return shortlist.items.flatMap((item) => {
     const course = courses.get(item.courseId);
-    return course ? [{ course: shape(course, universities.get(course.universityId)), comment: item.comment, addedAt: item.addedAt.toISOString() }] : [];
+    if (!course) return [];
+    const university = universities.get(course.universityId);
+    if (onlyVisible && !visibleToStudents(course, university)) return [];
+    return [{ course: shape(course, university), comment: item.comment, addedAt: item.addedAt.toISOString() }];
   });
 }
 
-/** The student's own view (whitelisted fields only). */
+/** The student's own view (whitelisted fields only); inactive courses are left out. */
 export function studentShortlist(studentId: string, now: Date): Promise<ShortlistEntry<StudentCourse>[]> {
-  return shortlistEntries(studentId, (course, university) => toStudentCourse(course, university, now));
+  return shortlistEntries(studentId, (course, university) => toStudentCourse(course, university, now), true);
 }
 
-/** A counsellor's view; the caller must have checked canManageShortlist. */
+/** A counsellor's view (inactive courses included, so they can be removed); the caller must have checked canManageShortlist. */
 export function staffShortlist(studentId: string, now: Date): Promise<ShortlistEntry<StaffCourse>[]> {
-  return shortlistEntries(studentId, (course, university) => toStaffCourse(course, university, now));
+  return shortlistEntries(studentId, (course, university) => toStaffCourse(course, university, now), false);
 }
 
 const shortlistItemInput = z.object({ studentId: z.string().trim().min(1).max(64), courseId: z.uuid(), comment: z.string().trim().max(1000).default("") });
@@ -719,7 +782,7 @@ export const exportShortlistDefinition = {
     // Students, parents and assigned mentors get the student version.
     const staff = user.permissions.has("shortlist:manage");
     const entries: ShortlistEntry<StudentCourse | StaffCourse>[] = staff ? await staffShortlist(studentId, now) : await studentShortlist(studentId, now);
-    const feeSource = (course: StudentCourse | StaffCourse) => ("sourceUrl" in course.tuition ? course.tuition : null);
+    const feeSource = (course: StudentCourse | StaffCourse) => (course.tuition && "sourceUrl" in course.tuition ? course.tuition : null);
     await recordAudit({ actor: actorOf(user), action: "data.exported", targetType: "shortlist", targetId: studentId, meta: ctx.meta, after: { format: input.format, rows: entries.length } });
     const day = now.toISOString().slice(0, 10);
     if (input.format === "csv") {
@@ -731,9 +794,9 @@ export const exportShortlistDefinition = {
           course.courseName,
           COUNTRY_NAMES[course.country] ?? course.country,
           LEVEL_LABELS[course.level],
-          (course.tuition.amountMinor / 100).toFixed(2),
-          course.tuition.currency,
-          course.tuition.academicYear,
+          course.tuition ? (course.tuition.amountMinor / 100).toFixed(2) : "",
+          course.tuition?.currency ?? "",
+          course.tuition?.academicYear ?? "",
           ...(staff ? [source?.sourceUrl ?? "", source?.verifiedOn ?? ""] : []),
           course.checkCurrentFee ? "yes" : "no",
           course.englishIelts ?? "",
@@ -753,7 +816,11 @@ export const exportShortlistDefinition = {
       const source = feeSource(course);
       lines.push({ text: `${course.universityName}: ${course.courseName}`, bold: true, gapBefore: 14 });
       lines.push({ text: `${COUNTRY_NAMES[course.country] ?? course.country} · ${LEVEL_LABELS[course.level]} · ${course.durationMonths} months` });
-      lines.push({ text: `Tuition ${money(course.tuition.amountMinor, course.tuition.currency)} a year (${course.tuition.academicYear})${source ? `, checked ${source.verifiedOn}` : ""}${course.checkCurrentFee ? " · check current fee" : ""}` });
+      lines.push({
+        text: course.tuition
+          ? `Tuition ${money(course.tuition.amountMinor, course.tuition.currency)} a year (${course.tuition.academicYear})${source ? `, checked ${source.verifiedOn}` : ""}${course.checkCurrentFee ? " · check current fee" : ""}`
+          : "Tuition: check current fee on the course page",
+      });
       if (source) lines.push({ text: `Fee source: ${source.sourceUrl}`, size: 9 });
       if (course.englishIelts !== null) lines.push({ text: `IELTS ${course.englishIelts}` });
       if (comment) lines.push({ text: `Counsellor: ${comment}` });

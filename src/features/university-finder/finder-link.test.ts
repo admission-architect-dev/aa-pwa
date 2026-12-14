@@ -11,7 +11,7 @@ describe("QA #35: finder opened pre-filtered from a link", () => {
   });
 
   it("ignores countries the finder doesn't offer and unknown levels", () => {
-    expect(finderLinkFilters({ country: ["XX", "<script>"], level: "diploma" }, OFFERED)).toEqual({ countries: [], level: null });
+    expect(finderLinkFilters({ country: ["XX", "<script>"], level: "postdoc" }, OFFERED)).toEqual({ countries: [], level: null });
     expect(finderLinkFilters({}, OFFERED)).toEqual({ countries: [], level: null });
   });
 

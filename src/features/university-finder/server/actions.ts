@@ -13,6 +13,11 @@ import {
   searchDefinition,
 } from "./universities";
 
+import { applyCatalogueImportDefinition } from "./catalogue-import";
+
+/** Catalogue import: apply a confirmed preview, a few chunks per call (Admin and Super Admin only). */
+export const applyCatalogueImport = defineAction(applyCatalogueImportDefinition);
+
 /** UNI-01 to UNI-05. Every action goes through the shared access check (RBAC-01). */
 export const searchUniversities = defineAction(searchDefinition);
 export const explainUniversityResults = defineAction(explainDefinition);
