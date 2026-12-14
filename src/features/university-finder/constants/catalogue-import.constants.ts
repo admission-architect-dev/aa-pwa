@@ -105,5 +105,10 @@ export const COURSE_EXAMPLE: Record<CourseHeader, string | number | boolean | nu
 
 /** Upload cap: the 27,030-course UK file is about 3.6 MB; 50,000+ courses fit comfortably. */
 export const MAX_IMPORT_BYTES = 30 * 1024 * 1024;
+/**
+ * R140: Vercel refuses request bodies over about 4.5 MB, so the browser sends the file in
+ * parts of at most 3 MB (decimal), reassembled and checked on the server.
+ */
+export const IMPORT_PART_BYTES = 3_000_000;
 export const MAX_IMPORT_UNIVERSITIES = 10_000;
 export const MAX_IMPORT_COURSES = 100_000;

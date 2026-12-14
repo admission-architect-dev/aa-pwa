@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -5,15 +6,20 @@ import mongoose from "mongoose";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { COURSE_COLUMNS, COURSE_EXAMPLE, UNIVERSITY_COLUMNS, UNIVERSITY_EXAMPLE } from "@/features/university-finder/constants/catalogue-import.constants";
+import { IMPORT_PART_BYTES } from "@/features/university-finder/constants/catalogue-import.constants";
 import {
   type ApplyProgress,
   applyCatalogueImportDefinition,
   type CataloguePreview,
   catalogueImportReportDefinition,
+  catalogueImportTuning,
   catalogueTemplateDefinition,
-  previewCatalogueImportDefinition,
+  type PrepareProgress,
+  prepareCataloguePreviewDefinition,
+  startCatalogueUploadDefinition,
+  uploadCataloguePartDefinition,
 } from "@/features/university-finder/server/catalogue-import";
-import { CatalogueImportModel } from "@/features/university-finder/server/catalogue-import.model";
+import { CatalogueImportModel, ImportChunkModel, ImportPartModel } from "@/features/university-finder/server/catalogue-import.model";
 import {
   addFavouriteDefinition,
   exportShortlistDefinition,
@@ -50,8 +56,38 @@ const SECRET_UNI = { "Internal notes": "SECRET-UNI-NOTE", "Pathway provider": "S
 const uni = (extra: Row = {}): Row => ({ ...UNIVERSITY_EXAMPLE, ...SECRET_UNI, ...extra });
 const course = (extra: Row = {}): Row => ({ ...COURSE_EXAMPLE, "Internal notes": "SECRET-COURSE-NOTE", Active: true, ...extra });
 
+const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
+/** What the browser does: announce the file, then send it in parts of at most 3 MB. */
+async function startUpload(bytes: Uint8Array, user: SessionUser = admin): Promise<{ importId: string; partBytes: number; partsTotal: number }> {
+  return expectOk(await runAs(startCatalogueUploadDefinition, { fileName: "catalogue.xlsx", size: bytes.length, sha256: sha256(bytes) }, user, deps));
+}
+
+const partOf = (bytes: Uint8Array, index: number) => bytes.subarray(index * IMPORT_PART_BYTES, (index + 1) * IMPORT_PART_BYTES);
+// The parts route passes the query string through, so the index arrives as text.
+const sendPart = (importId: string, index: number, body: Uint8Array, user: SessionUser = admin) => runAs(uploadCataloguePartDefinition, { importId, index: String(index), body }, user, deps);
+
+async function upload(bytes: Uint8Array, user: SessionUser = admin): Promise<string> {
+  const started = await startUpload(bytes, user);
+  for (let index = 0; index < started.partsTotal; index += 1) expectOk(await sendPart(started.importId, index, partOf(bytes, index), user));
+  return started.importId;
+}
+
+const prepareStep = (importId: string, user: SessionUser = admin) => runAs(prepareCataloguePreviewDefinition, { importId }, user, deps);
+
+/** Calls the preview step until the preview is ready, as the page does; returns it and how many calls it took. */
+async function prepare(importId: string, user: SessionUser = admin): Promise<{ preview: CataloguePreview; steps: PrepareProgress[] }> {
+  const steps: PrepareProgress[] = [];
+  for (let call = 0; call < 10_000; call += 1) {
+    const step = expectOk(await prepareStep(importId, user));
+    steps.push(step);
+    if (step.preview) return { preview: step.preview, steps };
+  }
+  throw new Error("preview never finished");
+}
+
 async function preview(bytes: Uint8Array, user: SessionUser = admin): Promise<CataloguePreview> {
-  return expectOk(await runAs(previewCatalogueImportDefinition, { fileName: "catalogue.xlsx", body: bytes }, user, deps));
+  return (await prepare(await upload(bytes, user), user)).preview;
 }
 
 async function applyAll(importId: string, user: SessionUser = admin): Promise<ApplyProgress> {
@@ -83,19 +119,27 @@ describe("Catalogue import (Admin → Universities → Import catalogue)", () =>
       if (!collection.name.startsWith("system.")) await mongoose.connection.collection(collection.name).deleteMany({});
     }
     admin = await makeUser("admin");
+    catalogueImportTuning.stepBudgetMs = 8_000;
+    catalogueImportTuning.cachePlans = true;
   });
 
   it("only Admin and Super Admin can preview, apply, download the report or the template", async () => {
     const bytes = file([uni()], [course()]);
+    const mine = await startUpload(bytes);
     for (const role of ["student", "parent", "mentor", "partner", "content_editor"] as const) {
       const user = await makeUser(role);
-      expect(await runAs(previewCatalogueImportDefinition, { body: bytes }, user, deps)).toMatchObject({ ok: false, status: 403 });
+      expect(await runAs(startCatalogueUploadDefinition, { size: bytes.length, sha256: sha256(bytes) }, user, deps)).toMatchObject({ ok: false, status: 403 });
+      expect(await sendPart(mine.importId, 0, bytes, user)).toMatchObject({ ok: false, status: 403 });
+      expect(await prepareStep(mine.importId, user)).toMatchObject({ ok: false, status: 403 });
       expect(await runAs(catalogueTemplateDefinition, {}, user, deps)).toMatchObject({ ok: false, status: 403 });
       expect(await runAs(applyCatalogueImportDefinition, { importId: crypto.randomUUID() }, user, deps)).toMatchObject({ ok: false, status: 403 });
       expect(await runAs(catalogueImportReportDefinition, { importId: crypto.randomUUID() }, user, deps)).toMatchObject({ ok: false, status: 403 });
     }
-    expect(await runAs(previewCatalogueImportDefinition, { body: bytes }, null, deps)).toMatchObject({ ok: false, status: 401 });
+    expect(await runAs(startCatalogueUploadDefinition, { size: bytes.length, sha256: sha256(bytes) }, null, deps)).toMatchObject({ ok: false, status: 401 });
     const superAdmin = await makeUser("super_admin");
+    // Someone else's upload can't be added to or continued.
+    expect(await sendPart(mine.importId, 0, bytes, superAdmin)).toMatchObject({ ok: false, status: 404 });
+    expect(await prepareStep(mine.importId, superAdmin)).toMatchObject({ ok: false, status: 404 });
     const fromSuper = await preview(bytes, superAdmin);
     // Someone else's preview can't be applied or read.
     expect(await runAs(applyCatalogueImportDefinition, { importId: fromSuper.importId }, admin, deps)).toMatchObject({ ok: false, status: 404 });
@@ -191,6 +235,150 @@ describe("Catalogue import (Admin → Universities → Import catalogue)", () =>
     const late = await preview(file([uni({ "University name": "Late University" })], []));
     time.set("2026-12-17T10:00:00Z");
     expect(await runAs(applyCatalogueImportDefinition, { importId: late.importId }, admin, deps)).toMatchObject({ ok: false, status: 422 });
+  });
+
+  describe("R140: upload in parts, preview in steps", () => {
+    const noteFor = (index: number) => createHash("sha256").update(`note-${index}`).digest("hex").repeat(25).slice(0, 1_500);
+    const bigCourses = (count: number) => Array.from({ length: count }, (_, index) => course({ "Course name": `BSc Course ${index}`, x_course_id: `BIG-${index}`, "Internal notes": noteFor(index) }));
+
+    it("a file over 4.5 MB goes up in 3 MB parts, is reassembled and imports", async () => {
+      const bytes = file([uni()], bigCourses(2_500));
+      expect(bytes.length).toBeGreaterThan(4_500_000);
+      const started = await startUpload(bytes);
+      expect(started.partBytes).toBeLessThanOrEqual(3_000_000);
+      expect(started.partsTotal).toBe(Math.ceil(bytes.length / IMPORT_PART_BYTES));
+      expect(started.partsTotal).toBeGreaterThan(1);
+      // Parts may arrive in any order, and one sent twice replaces itself.
+      for (let index = started.partsTotal - 1; index >= 0; index -= 1) expectOk(await sendPart(started.importId, index, partOf(bytes, index)));
+      expect(expectOk(await sendPart(started.importId, 0, partOf(bytes, 0)))).toEqual({ received: started.partsTotal, partsTotal: started.partsTotal });
+      expect(await ImportPartModel.countDocuments({ importId: started.importId })).toBe(started.partsTotal);
+
+      const { preview: result } = await prepare(started.importId);
+      expect(result.counts.courses).toEqual({ new: 2_500, updated: 0, unchanged: 0, error: 0 });
+      const record = await CatalogueImportModel.findById(started.importId).lean();
+      expect(record).toMatchObject({ status: "ready", verified: true, fileSize: bytes.length, fileHash: sha256(bytes) });
+      // The chunks and parts expire a week after the upload (TTL).
+      const part = await ImportPartModel.findOne({ importId: started.importId }).lean();
+      expect(part!.expiresAt.toISOString()).toBe("2026-12-21T09:00:00.000Z");
+
+      expect((await applyAll(result.importId)).status).toBe("applied");
+      expect(await CourseModel.countDocuments()).toBe(2_500);
+      expect((await CourseModel.findOne({ externalKey: "ukprn:10000000|BIG-42" }).lean())?.internalNotes).toBe(noteFor(42));
+      const audit = await AuditEntryModel.findOne({ action: "universities.catalogue_imported", targetId: started.importId }).lean();
+      expect(audit?.after).toMatchObject({ fileHash: sha256(bytes) });
+    }, 120_000);
+
+    it("refuses a part of the wrong size, a missing part, and a tampered part", async () => {
+      const bytes = file([uni()], bigCourses(2_500));
+      const started = await startUpload(bytes);
+      const last = started.partsTotal - 1;
+      // Wrong size, or a part that doesn't exist.
+      expect(await sendPart(started.importId, 0, partOf(bytes, 0).subarray(1))).toMatchObject({ ok: false, status: 400 });
+      expect(await sendPart(started.importId, started.partsTotal, partOf(bytes, 0))).toMatchObject({ ok: false, status: 400 });
+      // Missing: everything but the last part.
+      for (let index = 0; index < last; index += 1) expectOk(await sendPart(started.importId, index, partOf(bytes, index)));
+      const missing = await prepareStep(started.importId);
+      expect(missing).toMatchObject({ ok: false, status: 400 });
+      expect(missing.ok ? "" : missing.message).toContain(`Part ${last + 1} of ${started.partsTotal} hasn't arrived`);
+      expect((await CatalogueImportModel.findById(started.importId).lean())?.status).toBe("uploading");
+      // Sending it lets the preview carry on.
+      expectOk(await sendPart(started.importId, last, partOf(bytes, last)));
+      expect((await prepare(started.importId)).preview.counts.courses.new).toBe(2_500);
+
+      // Tampered: the right size, different bytes.
+      const other = await startUpload(bytes);
+      for (let index = 0; index < other.partsTotal; index += 1) {
+        const part = new Uint8Array(partOf(bytes, index));
+        if (index === 1) part[100] = part[100]! ^ 0xff;
+        expectOk(await sendPart(other.importId, index, part));
+      }
+      const tampered = await prepareStep(other.importId);
+      expect(tampered).toMatchObject({ ok: false, status: 400 });
+      expect(tampered.ok ? "" : tampered.message).toContain("didn't arrive intact");
+      expect((await CatalogueImportModel.findById(other.importId).lean())?.status).toBe("failed");
+      expect(await ImportPartModel.countDocuments({ importId: other.importId })).toBe(0);
+      expect(await prepareStep(other.importId)).toMatchObject({ ok: false, status: 422 });
+      expect(await sendPart(other.importId, 0, partOf(bytes, 0))).toMatchObject({ ok: false, status: 409 });
+      expect(await applyAll(other.importId).catch((error: Error) => error.message)).toContain("stopped");
+    }, 120_000);
+
+    it("a preview built over many short steps gives the same result as one long step", async () => {
+      const rows = [
+        ...Array.from({ length: 1_203 }, (_, index) => course({ "Course name": `BSc Course ${index}`, x_course_id: `C-${index}` })),
+        course({ "Course name": "x", x_course_id: "BAD" }),
+        course({ "Course name": "BSc Course 7", x_course_id: "C-7" }),
+      ];
+      const bytes = file([uni(), uni({ "University name": "Second University" })], rows);
+      const { preview: whole, steps: wholeSteps } = await prepare(await upload(bytes));
+      expect(wholeSteps).toHaveLength(1);
+
+      catalogueImportTuning.stepBudgetMs = 0;
+      catalogueImportTuning.cachePlans = false;
+      const steppedId = await upload(bytes);
+      const { preview: stepped, steps } = await prepare(steppedId);
+      // One chunk per step: 1 university chunk, 3 course chunks and 1 report chunk.
+      expect(steps.length).toBe(5);
+      expect(steps.slice(0, -1).map((step) => [step.status, step.done, step.total])).toEqual([
+        ["preparing", 1, 5],
+        ["preparing", 2, 5],
+        ["preparing", 3, 5],
+        ["preparing", 4, 5],
+      ]);
+      // Same preview, apart from the import's own ID and expiry.
+      const comparable = (value: CataloguePreview) => ({ ...value, importId: "…", expiresAt: "…" });
+      expect(comparable(stepped)).toEqual(comparable(whole));
+      expect(stepped.issueCount).toBe(2);
+      // Same planned writes, chunk by chunk (new IDs are derived from each import, so compare the rest).
+      const planned = async (importId: string) =>
+        (await ImportChunkModel.find({ importId }).sort({ kind: 1, seq: 1 }).lean()).map((item) => ({ kind: item.kind, seq: item.seq, items: JSON.parse(JSON.stringify(item.items).replace(/"id":"[^"]+"/g, '"id":"…"')) }));
+      expect(await planned(steppedId)).toEqual(await planned(whole.importId));
+
+      // Applying the stepped preview gives the same catalogue as before R140.
+      expect((await applyAll(steppedId)).status).toBe("applied");
+      expect(await CourseModel.countDocuments()).toBe(1_203);
+      expect(await UniversityModel.countDocuments()).toBe(2);
+    }, 120_000);
+
+    it("the catalogue changing between steps restarts the preview, so it never mixes two plans", async () => {
+      catalogueImportTuning.stepBudgetMs = 0;
+      catalogueImportTuning.cachePlans = false;
+      const rows = Array.from({ length: 1_100 }, (_, index) => course({ "Course name": `BSc Course ${index}`, x_course_id: `R-${index}` }));
+      const importId = await upload(file([uni()], rows));
+      expect(expectOk(await prepareStep(importId))).toMatchObject({ status: "preparing", done: 1 });
+      // Someone imports the university meanwhile: the plan now updates it instead of adding it.
+      await importFile(file([uni({ City: "York" })], []));
+      catalogueImportTuning.stepBudgetMs = 0;
+      catalogueImportTuning.cachePlans = false;
+      const { preview: result } = await prepare(importId);
+      expect(result.counts.universities).toEqual({ new: 0, updated: 1, unchanged: 0, error: 0 });
+      expect(await ImportChunkModel.countDocuments({ importId, kind: "universities" })).toBe(1);
+      await applyAll(importId);
+      expect(await UniversityModel.countDocuments()).toBe(1);
+      expect(await CourseModel.countDocuments({ city: "Leeds" })).toBe(1_100);
+    }, 120_000);
+
+    it("runs one preview step at a time, takes over a stale step lock, and can't be confirmed early", async () => {
+      catalogueImportTuning.stepBudgetMs = 0;
+      catalogueImportTuning.cachePlans = false;
+      const importId = await upload(file([uni()], Array.from({ length: 1_100 }, (_, index) => course({ "Course name": `BSc Course ${index}`, x_course_id: `L-${index}` }))));
+      expectOk(await prepareStep(importId));
+      expect(await runAs(applyCatalogueImportDefinition, { importId }, admin, deps)).toMatchObject({ ok: false, status: 409 });
+      expect(await runAs(catalogueImportReportDefinition, { importId }, admin, deps)).toMatchObject({ ok: false, status: 409 });
+
+      // A step is running (e.g. a double-click): the second call waits instead of working.
+      await CatalogueImportModel.updateOne({ _id: importId }, { $set: { stepLockAt: time.clock.now() } });
+      expect(expectOk(await prepareStep(importId))).toMatchObject({ busy: true, done: 1, preview: null });
+      // The request holding the lock died: after a few minutes the next call takes over.
+      time.advanceMinutes(3);
+      expect(expectOk(await prepareStep(importId))).toMatchObject({ busy: false, done: 2 });
+      expect((await CatalogueImportModel.findById(importId).lean())?.stepLockAt).toBeNull();
+      // Progress is stamped with the app clock.
+      expect((await CatalogueImportModel.findById(importId).lean())?.lastProgressAt?.toISOString()).toBe("2026-12-14T09:03:00.000Z");
+      await prepare(importId);
+      time.advanceMinutes(1);
+      await applyAll(importId);
+      expect((await CatalogueImportModel.findById(importId).lean())?.lastProgressAt?.toISOString()).toBe("2026-12-14T09:04:00.000Z");
+    }, 120_000);
   });
 
   it("students: new levels and the entry-route filter work; inactive and internal data never show; a missing fee says check current fee", async () => {

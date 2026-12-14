@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
+import { v7 as uuidv7 } from "uuid";
 import { z } from "zod";
 
 import { csvCell } from "@/features/admin/server/reports";
@@ -31,6 +32,7 @@ import {
   COURSE_COLUMNS,
   COURSE_EXAMPLE,
   COURSES_SHEET,
+  IMPORT_PART_BYTES,
   MAX_IMPORT_BYTES,
   UNIVERSITIES_SHEET,
   UNIVERSITY_COLUMNS,
@@ -38,12 +40,21 @@ import {
 } from "../constants/catalogue-import.constants";
 import { COUNTRY_NAMES, ENTRY_ROUTE_LABELS, ENTRY_ROUTES, FEE_CURRENCIES, LEVEL_LABELS, LEVELS } from "../constants/university.constants";
 import { SUBJECT_KEYS } from "../matching";
-import { CatalogueImportModel, type CatalogueImportRecord, type ImportChunkRecord, ImportChunkModel, type ImportCounts } from "./catalogue-import.model";
+import {
+  CatalogueImportModel,
+  type CatalogueImportRecord,
+  type ImportChunkRecord,
+  ImportChunkModel,
+  type ImportCounts,
+  ImportPartModel,
+  type ImportPartRecord,
+} from "./catalogue-import.model";
 import { CourseModel, UniversityModel, type UniversityRecord } from "./university.model";
 
 /**
- * Admin → Universities → Import catalogue. Upload → preview (validated, compared, stored in
- * chunks) → confirm (applied a few chunks per request, so 50,000+ courses never time out).
+ * Admin → Universities → Import catalogue. Upload in parts of at most 3 MB → preview built a
+ * step at a time (validated, compared, stored in chunks) → confirm (applied a few chunks per
+ * request). No request carries more than 3 MB or works for much more than 8 seconds (R140).
  * Admin and Super Admin only ("catalogue:import").
  */
 
@@ -52,12 +63,12 @@ const ISSUES_PER_CHUNK = 2_000;
 /** A preview can be confirmed for a day; its chunks are deleted after a week. */
 const PREVIEW_TTL_MS = 24 * HOUR_MS;
 const CHUNK_TTL_MS = 7 * 24 * HOUR_MS;
-/** Work per apply request, so each one finishes well inside a serverless time limit. */
-const APPLY_BUDGET_MS = 8_000;
 /** A chunk claimed this long ago by a request that died is picked up again (writes are idempotent). */
 const STALE_CLAIM_MS = 2 * 60 * 1000;
 /** An import that made no progress for this long no longer blocks others. */
 const STALE_LOCK_MS = 30 * 60 * 1000;
+/** A preview step lock this old belongs to a request that died. */
+const STALE_STEP_MS = 2 * 60 * 1000;
 const PREVIEW_ROWS = 200;
 export const IMPORT_LOCK = "catalogue";
 
@@ -76,18 +87,18 @@ const UNIVERSITY_PROJECTION = { name: 1, country: 1, city: 1, website: 1, rankin
 
 /** The records the plan compares with: universities in the file's countries and their courses. */
 async function loadExisting(plan: { countries: string[]; keys: Set<string>; externalKeys: string[] }): Promise<{ universities: ExistingUniversity[]; courses: ExistingCourse[] }> {
-  const universities = plan.countries.length ? await UniversityModel.find({ country: op({ $in: plan.countries }) }, UNIVERSITY_PROJECTION).lean<ExistingUniversity[]>() : [];
+  const universities = plan.countries.length ? await UniversityModel.find({ country: op({ $in: plan.countries }) }, UNIVERSITY_PROJECTION).sort({ _id: 1 }).lean<ExistingUniversity[]>() : [];
   const matchedIds = universities.filter((university) => plan.keys.has(universityKey(university.name, university.country))).map((university) => university._id);
   const courses: ExistingCourse[] = [];
-  for (const ids of chunk(matchedIds, 1_000)) courses.push(...(await CourseModel.find({ universityId: op({ $in: ids }) }).lean<ExistingCourse[]>()));
+  for (const ids of chunk(matchedIds, 1_000)) courses.push(...(await CourseModel.find({ universityId: op({ $in: ids }) }).sort({ _id: 1 }).lean<ExistingCourse[]>()));
   // A course ID can already be on a course at a university not named in the file.
   const known = new Set(courses.map((course) => course.externalKey).filter(Boolean));
   const missing = plan.externalKeys.filter((key) => !known.has(key));
-  for (const keys of chunk(missing, 5_000)) courses.push(...(await CourseModel.find({ externalKey: op({ $in: keys }) }).lean<ExistingCourse[]>()));
+  for (const keys of chunk(missing, 5_000)) courses.push(...(await CourseModel.find({ externalKey: op({ $in: keys }) }).sort({ _id: 1 }).lean<ExistingCourse[]>()));
   return { universities, courses };
 }
 
-// ─── Preview ───────────────────────────────────────────────────────────────
+// ─── Upload in parts (R140) ────────────────────────────────────────────────
 
 export type CataloguePreview = {
   importId: string;
@@ -103,78 +114,189 @@ export type CataloguePreview = {
   expiresAt: string;
 };
 
-const previewInput = z.object({
+export type UploadStart = { importId: string; partBytes: number; partsTotal: number };
+
+const emptyCounts = (): ImportCounts => ({ universities: { new: 0, updated: 0, unchanged: 0, error: 0 }, courses: { new: 0, updated: 0, unchanged: 0, error: 0 } });
+const MAX_PARTS = Math.ceil(MAX_IMPORT_BYTES / IMPORT_PART_BYTES);
+
+const startInput = z.object({
   fileName: z
     .string()
     .trim()
     .max(200)
     .transform((name) => name.replace(/[^\w .()-]+/g, "_") || "catalogue.xlsx")
     .default("catalogue.xlsx"),
-  body: z.instanceof(Uint8Array),
+  size: z.number().int().min(1).max(MAX_IMPORT_BYTES, { message: "The file is too large." }),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/, { message: "Send the file's SHA-256 as 64 hex characters." }),
 });
 
-export const previewCatalogueImportDefinition = {
-  name: "universities.catalogue-import-preview",
+/** Step 1: say what is coming (size and SHA-256); the answer says how to split it. */
+export const startCatalogueUploadDefinition = {
+  name: "universities.catalogue-import-start",
   access: { kind: "permission", permission: "catalogue:import" },
-  input: previewInput,
+  input: startInput,
   rateLimit: { limit: 30, windowMs: HOUR_MS },
   handler: async (input, ctx) => {
     const user = signedIn(ctx.user);
-    if (input.body.length > MAX_IMPORT_BYTES) throw new AppError("FILE_TOO_LARGE", "The file is too large.");
     const now = ctx.deps.clock.now();
-    let workbook: ReturnType<typeof readXlsx>;
-    try {
-      workbook = readXlsx(input.body, [UNIVERSITIES_SHEET, COURSES_SHEET]);
-    } catch (error) {
-      if (error instanceof XlsxError) throw new AppError("VALIDATION_FAILED", error.message, [{ field: "file", code: "invalid_value", message: error.message }]);
-      throw error;
-    }
-    const parsed = parseCatalogue(workbook, now.toISOString().slice(0, 10));
-    const countries = [...new Set([...parsed.universities.map((university) => university.country), ...parsed.courses.map((course) => course.country)])];
-    const keys = new Set([...parsed.universities.map((university) => university.key), ...parsed.courses.map((course) => course.universityKey)]);
-    const externalKeys = parsed.courses.flatMap((course) => (course.externalKey ? [course.externalKey] : []));
-    const plan = planImport(parsed, await loadExisting({ countries, keys, externalKeys }), newId);
-
-    const finderCountries = (await getSettings())["uni.countries"];
-    const outside = countries.filter((code) => !finderCountries.includes(code));
-    const notices = [...plan.notices];
-    if (outside.length > 0) notices.push(`${outside.map((code) => COUNTRY_NAMES[code] ?? code).join(", ")} ${outside.length === 1 ? "isn't" : "aren't"} in the finder's country list yet (Admin → Settings), so students can't filter by ${outside.length === 1 ? "it" : "them"}.`);
-
     const importId = newId();
-    const chunkExpiry = new Date(now.getTime() + CHUNK_TTL_MS);
-    const chunks = storedChunks(importId, plan, chunkExpiry);
-    for (const group of chunk(chunks, 10)) await ImportChunkModel.insertMany(group, { ordered: true });
-    const applyChunks = chunks.filter((item) => item.kind !== "report").length;
-    const expiresAt = new Date(now.getTime() + PREVIEW_TTL_MS);
+    const partsTotal = Math.ceil(input.size / IMPORT_PART_BYTES);
     await CatalogueImportModel.create([
       {
         _id: importId,
         fileName: input.fileName,
-        fileHash: createHash("sha256").update(input.body).digest("hex"),
-        status: "ready",
-        counts: plan.counts,
-        notices,
-        chunksTotal: applyChunks,
-        chunksDone: 0,
+        fileHash: input.sha256,
+        fileSize: input.size,
+        partsTotal,
+        partBytes: IMPORT_PART_BYTES,
+        parseDate: now.toISOString().slice(0, 10),
+        status: "uploading",
+        counts: emptyCounts(),
+        notices: [],
         createdBy: user.id,
         createdAt: now,
-        expiresAt,
+        expiresAt: new Date(now.getTime() + PREVIEW_TTL_MS),
         applyLock: null,
       },
     ]);
-    return {
-      importId,
-      fileName: input.fileName,
-      counts: plan.counts,
-      notices,
-      issues: plan.issues.slice(0, PREVIEW_ROWS),
-      issueCount: plan.issues.length,
-      changes: plan.rows.filter((row) => row.status === "new" || row.status === "updated").slice(0, PREVIEW_ROWS),
-      canApply: applyChunks > 0,
-      expiresAt: expiresAt.toISOString(),
-    };
+    return { importId, partBytes: IMPORT_PART_BYTES, partsTotal };
   },
-} satisfies GuardDefinition<typeof previewInput, CataloguePreview>;
+} satisfies GuardDefinition<typeof startInput, UploadStart>;
+
+/** Only the person who uploaded a file can continue its import (and nobody can tell other imports exist). */
+async function ownImport(importId: string, userId: string): Promise<CatalogueImportRecord> {
+  const record = await CatalogueImportModel.findOne({ _id: importId, createdBy: userId }).lean<CatalogueImportRecord>();
+  if (!record) throw new AppError("NOT_FOUND", "Import not found.");
+  return record;
+}
+
+function notExpired(record: CatalogueImportRecord, now: Date): void {
+  if (record.expiresAt.getTime() < now.getTime()) throw new AppError("BUSINESS_RULE_VIOLATION", "This upload has expired. Upload the file again.");
+}
+
+const partInput = z.object({
+  importId: z.uuid(),
+  index: z.coerce.number().int().min(0).max(MAX_PARTS - 1),
+  body: z.instanceof(Uint8Array),
+});
+
+export type PartReceived = { received: number; partsTotal: number };
+
+/** Step 2: one part of the file (sent again, it replaces the earlier copy). */
+export const uploadCataloguePartDefinition = {
+  name: "universities.catalogue-import-part",
+  access: { kind: "permission", permission: "catalogue:import" },
+  input: partInput,
+  rateLimit: { limit: 600, windowMs: HOUR_MS },
+  handler: async (input, ctx) => {
+    const user = signedIn(ctx.user);
+    const now = ctx.deps.clock.now();
+    const record = await ownImport(input.importId, user.id);
+    if (record.status !== "uploading") throw new AppError("INVALID_STATE", "This file has already been uploaded. Upload it again to start a new import.");
+    notExpired(record, now);
+    if (input.index >= record.partsTotal) throw new AppError("VALIDATION_FAILED", `This file has ${record.partsTotal} part${record.partsTotal === 1 ? "" : "s"}.`, [{ field: "index", code: "invalid_value", message: "No such part." }]);
+    const expected = input.index === record.partsTotal - 1 ? record.fileSize - record.partBytes * (record.partsTotal - 1) : record.partBytes;
+    if (input.body.length !== expected) throw new AppError("VALIDATION_FAILED", `Part ${input.index + 1} should be ${expected} bytes.`, [{ field: "body", code: "invalid_value", message: "Wrong part size." }]);
+    const expiresAt = new Date(record.createdAt.getTime() + CHUNK_TTL_MS);
+    await ImportPartModel.updateOne(
+      { importId: record._id, index: input.index },
+      { $set: { data: Buffer.from(input.body.buffer, input.body.byteOffset, input.body.byteLength), expiresAt }, $setOnInsert: { _id: newId() } },
+      { upsert: true },
+    );
+    return { received: await ImportPartModel.countDocuments({ importId: record._id }), partsTotal: record.partsTotal };
+  },
+} satisfies GuardDefinition<typeof partInput, PartReceived>;
+
+const asBytes = (data: unknown): Uint8Array => (data instanceof Uint8Array ? data : new Uint8Array((data as { buffer: Uint8Array }).buffer));
+
+/** Puts the parts back together and checks them against the size and SHA-256 given at the start. */
+async function assemble(record: CatalogueImportRecord, now: Date): Promise<{ bytes: Uint8Array; hash: string }> {
+  const parts = await ImportPartModel.find({ importId: record._id }, { index: 1, data: 1 }).sort({ index: 1 }).lean<Pick<ImportPartRecord, "index" | "data">[]>();
+  const have = new Set(parts.map((part) => part.index));
+  const missing = Array.from({ length: record.partsTotal }, (_, index) => index).filter((index) => !have.has(index));
+  if (missing.length > 0) {
+    throw new AppError("VALIDATION_FAILED", `Part${missing.length === 1 ? "" : "s"} ${missing.map((index) => index + 1).join(", ")} of ${record.partsTotal} ${missing.length === 1 ? "hasn't" : "haven't"} arrived. Upload the file again.`, [
+      { field: "file", code: "invalid_value", message: "Missing parts." },
+    ]);
+  }
+  const bytes = Buffer.concat(parts.map((part) => asBytes(part.data)));
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  if (bytes.length !== record.fileSize || hash !== record.fileHash) {
+    // Not the file that was announced: stop here, and drop what arrived.
+    await CatalogueImportModel.updateOne({ _id: record._id }, { $set: { status: "failed", finishedAt: now, stepLockAt: null } });
+    await ImportPartModel.deleteMany({ importId: record._id });
+    throw new AppError("VALIDATION_FAILED", "The file didn't arrive intact (its size or checksum doesn't match). Upload it again.", [{ field: "file", code: "invalid_value", message: "Checksum mismatch." }]);
+  }
+  return { bytes, hash };
+}
+
+// ─── Preview, built a step at a time (R140) ───────────────────────────────
+
+/** Test seam: tests shrink the step budget to force many steps, and turn the warm-instance plan cache off. */
+export const catalogueImportTuning = { stepBudgetMs: 8_000, cachePlans: true };
+
+export type PrepareProgress = {
+  status: CatalogueImportRecord["status"];
+  /** Preview chunks written and to write (total is 0 until the file has been read). */
+  done: number;
+  total: number;
+  /** Another step for this import is still running: wait a moment and call again. */
+  busy: boolean;
+  preview: CataloguePreview | null;
+};
+
+type BuiltPlan = { hash: string; chunks: Omit<ImportChunkRecord, "_id">[]; counts: ImportCounts; notices: string[]; issueCount: number; sample: RowResult[]; applyChunks: number };
+
+/** One plan kept per warm server instance, so most steps skip re-reading the file. */
+let planCache: { importId: string; plan: BuiltPlan } | null = null;
+
+/**
+ * New-record IDs derived from the import and their position in the plan (still UUIDv7, dated
+ * at the upload), so every step that rebuilds the plan gives each new row the same ID.
+ */
+function stableIds(record: CatalogueImportRecord): () => string {
+  let seq = 0;
+  return () => {
+    seq += 1;
+    return uuidv7({ msecs: record.createdAt.getTime(), random: createHash("sha256").update(`${record._id}:${seq}`).digest().subarray(0, 16) });
+  };
+}
+
+async function buildPlan(record: CatalogueImportRecord, bytes: Uint8Array): Promise<BuiltPlan> {
+  let workbook: ReturnType<typeof readXlsx>;
+  try {
+    workbook = readXlsx(bytes, [UNIVERSITIES_SHEET, COURSES_SHEET]);
+  } catch (error) {
+    if (error instanceof XlsxError) {
+      await CatalogueImportModel.updateOne({ _id: record._id }, { $set: { status: "failed", stepLockAt: null } });
+      throw new AppError("VALIDATION_FAILED", error.message, [{ field: "file", code: "invalid_value", message: error.message }]);
+    }
+    throw error;
+  }
+  const parsed = parseCatalogue(workbook, record.parseDate);
+  const countries = [...new Set([...parsed.universities.map((university) => university.country), ...parsed.courses.map((course) => course.country)])];
+  const keys = new Set([...parsed.universities.map((university) => university.key), ...parsed.courses.map((course) => course.universityKey)]);
+  const externalKeys = parsed.courses.flatMap((course) => (course.externalKey ? [course.externalKey] : []));
+  const plan = planImport(parsed, await loadExisting({ countries, keys, externalKeys }), stableIds(record));
+
+  const finderCountries = (await getSettings())["uni.countries"];
+  const outside = countries.filter((code) => !finderCountries.includes(code));
+  const notices = [...plan.notices];
+  if (outside.length > 0) notices.push(`${outside.map((code) => COUNTRY_NAMES[code] ?? code).join(", ")} ${outside.length === 1 ? "isn't" : "aren't"} in the finder's country list yet (Admin → Settings), so students can't filter by ${outside.length === 1 ? "it" : "them"}.`);
+
+  const chunks = storedChunks(record._id, plan, new Date(record.createdAt.getTime() + CHUNK_TTL_MS));
+  const hash = createHash("sha256");
+  for (const item of chunks) hash.update(JSON.stringify([item.kind, item.seq, item.items]));
+  return {
+    hash: hash.digest("hex"),
+    chunks,
+    counts: plan.counts,
+    notices,
+    issueCount: plan.issues.length,
+    sample: plan.rows.filter((row) => row.status === "new" || row.status === "updated").slice(0, PREVIEW_ROWS),
+    applyChunks: chunks.filter((item) => item.kind !== "report").length,
+  };
+}
 
 function storedChunks(importId: string, plan: ImportPlan, expiresAt: Date): Omit<ImportChunkRecord, "_id">[] {
   const result: Omit<ImportChunkRecord, "_id">[] = [];
@@ -186,11 +308,102 @@ function storedChunks(importId: string, plan: ImportPlan, expiresAt: Date): Omit
   return result;
 }
 
+/** One preview step at a time per import; a lock left by a request that died is taken over after a few minutes. */
+async function takeStep(importId: string, now: Date): Promise<boolean> {
+  const free = { $or: [{ stepLockAt: null }, { stepLockAt: op({ $lt: new Date(now.getTime() - STALE_STEP_MS) }) }] };
+  return (await CatalogueImportModel.updateOne({ _id: importId, status: op({ $in: ["uploading" as const, "preparing" as const] }), ...free }, { $set: { stepLockAt: now } })).modifiedCount === 1;
+}
+
+async function previewOf(record: CatalogueImportRecord): Promise<CataloguePreview> {
+  const first = await ImportChunkModel.findOne({ importId: record._id, kind: "report", seq: 0 }, { items: 1 }).lean<Pick<ImportChunkRecord, "items">>();
+  return {
+    importId: record._id,
+    fileName: record.fileName,
+    counts: record.counts,
+    notices: record.notices,
+    issues: ((first?.items ?? []) as ImportIssue[]).slice(0, PREVIEW_ROWS),
+    issueCount: record.issueCount ?? 0,
+    changes: (record.sample ?? []) as RowResult[],
+    canApply: record.chunksTotal > 0,
+    expiresAt: record.expiresAt.toISOString(),
+  };
+}
+
+async function prepareProgressOf(record: CatalogueImportRecord, busy = false): Promise<PrepareProgress> {
+  const ready = record.status === "ready" || record.status === "applying" || record.status === "applied";
+  return { status: record.status, done: record.prepareDone ?? 0, total: record.prepareTotal ?? 0, busy, preview: ready ? await previewOf(record) : null };
+}
+
+const importIdInput = z.object({ importId: z.uuid() });
+
+/**
+ * Step 3, called until the preview is ready: checks the reassembled file once every part has
+ * arrived, then reads and compares it and stores the plan in chunks, for about 8 seconds a call.
+ */
+export const prepareCataloguePreviewDefinition = {
+  name: "universities.catalogue-import-prepare",
+  access: { kind: "permission", permission: "catalogue:import" },
+  input: importIdInput,
+  rateLimit: { limit: 2_000, windowMs: HOUR_MS },
+  handler: async (input, ctx) => {
+    const user = signedIn(ctx.user);
+    const clock = ctx.deps.clock;
+    const record = await ownImport(input.importId, user.id);
+    if (record.status === "failed") throw new AppError("BUSINESS_RULE_VIOLATION", "This import stopped. Upload the file again.");
+    if (record.status !== "uploading" && record.status !== "preparing") return prepareProgressOf(record);
+    notExpired(record, clock.now());
+    const lockedAt = clock.now();
+    if (!(await takeStep(record._id, lockedAt))) return prepareProgressOf(record, true);
+    const started = performance.now();
+    try {
+      let plan = catalogueImportTuning.cachePlans && planCache?.importId === record._id && planCache.plan.hash === record.planHash ? planCache.plan : null;
+      if (!plan) {
+        const { bytes } = await assemble(record, clock.now());
+        if (record.status === "uploading") {
+          await CatalogueImportModel.updateOne({ _id: record._id }, { $set: { status: "preparing", verified: true, lastProgressAt: clock.now() } });
+          record.status = "preparing";
+        }
+        plan = await buildPlan(record, bytes);
+        planCache = catalogueImportTuning.cachePlans ? { importId: record._id, plan } : null;
+      }
+      let done = record.prepareDone ?? 0;
+      if (record.planHash !== plan.hash) {
+        // First plan, or the catalogue changed since the last step: (re)start writing from the beginning.
+        if (record.planHash) await ImportChunkModel.deleteMany({ importId: record._id });
+        done = 0;
+        await CatalogueImportModel.updateOne(
+          { _id: record._id },
+          { $set: { planHash: plan.hash, prepareDone: 0, prepareTotal: plan.chunks.length, chunksTotal: plan.applyChunks, counts: plan.counts, notices: plan.notices, issueCount: plan.issueCount, sample: plan.sample, lastProgressAt: clock.now() } },
+        );
+      }
+      // Always write at least one chunk, then carry on while the step has time left.
+      const first = done;
+      while (done < plan.chunks.length && (done === first || performance.now() - started < catalogueImportTuning.stepBudgetMs)) {
+        try {
+          await ImportChunkModel.insertMany([plan.chunks[done]]);
+        } catch (error) {
+          // Written by a step that died before saving its progress.
+          if (!isDuplicateKey(error)) throw error;
+        }
+        done += 1;
+        await CatalogueImportModel.updateOne({ _id: record._id }, { $set: { prepareDone: done, lastProgressAt: clock.now() } });
+      }
+      if (done === plan.chunks.length) {
+        await CatalogueImportModel.updateOne({ _id: record._id, status: "preparing" }, { $set: { status: "ready", lastProgressAt: clock.now() } });
+        if (planCache?.importId === record._id) planCache = null;
+      }
+    } finally {
+      await CatalogueImportModel.updateOne({ _id: record._id, stepLockAt: lockedAt }, { $set: { stepLockAt: null } });
+    }
+    const latest = await CatalogueImportModel.findById(record._id).lean<CatalogueImportRecord>();
+    if (!latest) throw new AppError("NOT_FOUND", "Import not found.");
+    return prepareProgressOf(latest);
+  },
+} satisfies GuardDefinition<typeof importIdInput, PrepareProgress>;
+
 // ─── Apply ─────────────────────────────────────────────────────────────────
 
 export type ApplyProgress = { status: CatalogueImportRecord["status"]; chunksDone: number; chunksTotal: number; counts: ImportCounts; failedWrites: number };
-
-const importIdInput = z.object({ importId: z.uuid() });
 
 function progressOf(record: Pick<CatalogueImportRecord, "status" | "chunksDone" | "chunksTotal" | "counts" | "failedWrites">): ApplyProgress {
   return { status: record.status, chunksDone: record.chunksDone, chunksTotal: record.chunksTotal, counts: record.counts, failedWrites: record.failedWrites ?? 0 };
@@ -312,6 +525,7 @@ export const applyCatalogueImportDefinition = {
     if (!record) throw new AppError("NOT_FOUND", "Import not found.");
     if (record.status === "applied") return progressOf(record);
     if (record.status === "failed") throw new AppError("BUSINESS_RULE_VIOLATION", "This import stopped. Upload the file again to start a new preview.");
+    if (record.status === "uploading" || record.status === "preparing") throw new AppError("INVALID_STATE", "The preview isn't ready yet.");
     if (record.status === "ready") {
       if (record.expiresAt.getTime() < now.getTime()) throw new AppError("BUSINESS_RULE_VIOLATION", "This preview has expired. Upload the file again.");
       if (await startApplying(record, now)) {
@@ -319,13 +533,14 @@ export const applyCatalogueImportDefinition = {
       }
     }
 
-    const started = Date.now();
-    while (Date.now() - started < APPLY_BUDGET_MS) {
+    const started = performance.now();
+    // At least one chunk per call, then more while the call has time left.
+    for (let first = true; first || performance.now() - started < catalogueImportTuning.stepBudgetMs; first = false) {
       const claimed = await claimChunk(record._id, now);
       if (claimed === "wait" || claimed === null) break;
       const failed = claimed.kind === "universities" ? await applyUniversities(claimed.items as UniversityOp[], user.id, now) : await applyCourses(claimed.items as CourseOp[], user.id, now);
       const done = await ImportChunkModel.updateOne({ _id: claimed._id, status: "applying" }, { $set: { status: "done" } });
-      if (done.modifiedCount === 1) await CatalogueImportModel.updateOne({ _id: record._id }, { $inc: { chunksDone: 1, failedWrites: failed }, $set: { lastProgressAt: new Date(now.getTime() + (Date.now() - started)) } });
+      if (done.modifiedCount === 1) await CatalogueImportModel.updateOne({ _id: record._id }, { $inc: { chunksDone: 1, failedWrites: failed }, $set: { lastProgressAt: ctx.deps.clock.now() } });
     }
 
     const remaining = await ImportChunkModel.countDocuments({ importId: record._id, kind: op({ $in: ["universities" as const, "courses" as const] }), status: op({ $ne: "done" as const }) });
@@ -360,8 +575,9 @@ export const catalogueImportReportDefinition = {
   rateLimit: { limit: 60, windowMs: HOUR_MS },
   handler: async (input, ctx) => {
     const user = signedIn(ctx.user);
-    const record = await CatalogueImportModel.findOne({ _id: input.importId, createdBy: user.id }, { fileName: 1 }).lean<Pick<CatalogueImportRecord, "_id" | "fileName">>();
+    const record = await CatalogueImportModel.findOne({ _id: input.importId, createdBy: user.id }, { fileName: 1, status: 1 }).lean<Pick<CatalogueImportRecord, "_id" | "fileName" | "status">>();
     if (!record) throw new AppError("NOT_FOUND", "Import not found.");
+    if (record.status === "uploading" || record.status === "preparing") throw new AppError("INVALID_STATE", "The preview isn't ready yet.");
     const chunks = await ImportChunkModel.find({ importId: record._id, kind: "report" }).sort({ seq: 1 }).lean<ImportChunkRecord[]>();
     const issues = chunks.flatMap((item) => item.items as ImportIssue[]);
     const header = ["Sheet", "Row", "University / course", "Column", "Problem"];

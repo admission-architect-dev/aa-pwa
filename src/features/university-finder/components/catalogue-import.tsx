@@ -9,10 +9,14 @@ import { ERROR_CLASS, inputClassName, LABEL_CLASS } from "@/components/forms/fie
 import { Button, buttonClassName } from "@/components/ui/button";
 
 import { MAX_IMPORT_BYTES } from "../constants/catalogue-import.constants";
-import { applyCatalogueImport } from "../server/actions";
+import { applyCatalogueImport, prepareCataloguePreview, startCatalogueUpload } from "../server/actions";
 import type { ApplyProgress, CataloguePreview } from "../server/catalogue-import";
 
-type Phase = { kind: "idle" } | { kind: "preview"; preview: CataloguePreview } | { kind: "applying"; preview: CataloguePreview; progress: ApplyProgress | null } | { kind: "done"; preview: CataloguePreview; progress: ApplyProgress };
+type Phase =
+  | { kind: "idle" }
+  | { kind: "uploading"; sent: number; total: number }
+  | { kind: "preparing"; done: number; total: number }
+  | { kind: "preview"; preview: CataloguePreview } | { kind: "applying"; preview: CataloguePreview; progress: ApplyProgress | null } | { kind: "done"; preview: CataloguePreview; progress: ApplyProgress };
 
 const STATUSES = [
   { key: "new", label: "New" },
@@ -21,7 +25,31 @@ const STATUSES = [
   { key: "error", label: "Errors" },
 ] as const;
 
-const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const PART_TRIES = 3;
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function sha256Hex(file: File): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+type ErrorBody = { error?: { message?: string; details?: { message: string }[] } } | null;
+const messageOf = (body: ErrorBody, fallback: string) => body?.error?.details?.[0]?.message ?? body?.error?.message ?? fallback;
+
+/** Sends one part, trying again on a dropped connection or a server hiccup (a part sent twice replaces itself). */
+async function sendPart(importId: string, index: number, part: Blob): Promise<string | null> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const response = await fetch(`/api/v1/admin/catalogue-import/parts?importId=${importId}&index=${index}`, { method: "POST", body: part, headers: { "Content-Type": "application/octet-stream" } });
+      if (response.ok) return null;
+      const body = (await response.json().catch(() => null)) as ErrorBody;
+      if (response.status < 500 || attempt >= PART_TRIES) return messageOf(body, "The upload failed. Please try again.");
+    } catch {
+      if (attempt >= PART_TRIES) return "The connection dropped while uploading. Please try again.";
+    }
+    await wait(1_000 * attempt);
+  }
+}
 const th = "px-3 py-2 font-semibold";
 const td = "px-3 py-2 align-top";
 
@@ -76,13 +104,32 @@ export function CatalogueImport({ backHref }: { backHref: string }) {
     if (file.size > MAX_IMPORT_BYTES) return setFileError(`The file is too large (up to ${MAX_IMPORT_BYTES / 1024 / 1024} MB).`);
     setFileError(null);
     startTransition(async () => {
-      const response = await fetch(`/api/v1/admin/catalogue-import?fileName=${encodeURIComponent(file.name)}`, { method: "POST", body: file, headers: { "Content-Type": XLSX_TYPE } });
-      const body = (await response.json().catch(() => null)) as (CataloguePreview & { error?: { message?: string; details?: { message: string }[] } }) | null;
-      if (!response.ok || !body || body.error) {
-        setAlert({ tone: "error", text: body?.error?.details?.[0]?.message ?? body?.error?.message ?? "The file couldn't be read. Please try again." });
-        return;
+      const fail = (text: string) => {
+        setAlert({ tone: "error", text });
+        setPhase({ kind: "idle" });
+      };
+      // R140: the file goes up in parts of at most 3 MB, checked against its SHA-256 on the server.
+      const started = await startCatalogueUpload({ fileName: file.name, size: file.size, sha256: await sha256Hex(file) });
+      if (!started.ok) return fail(started.error.message);
+      const { importId, partBytes, partsTotal } = started.data;
+      for (let index = 0; index < partsTotal; index += 1) {
+        setPhase({ kind: "uploading", sent: index, total: partsTotal });
+        const problem = await sendPart(importId, index, file.slice(index * partBytes, (index + 1) * partBytes));
+        if (problem) return fail(problem);
       }
-      setPhase({ kind: "preview", preview: body });
+      // The preview is built a step at a time; each call reports how far it got.
+      setPhase({ kind: "preparing", done: 0, total: 0 });
+      for (let call = 0; call < 5_000; call += 1) {
+        const result = await prepareCataloguePreview({ importId });
+        if (!result.ok) return fail(result.error.message);
+        if (result.data.preview) {
+          setPhase({ kind: "preview", preview: result.data.preview });
+          return;
+        }
+        setPhase({ kind: "preparing", done: result.data.done, total: result.data.total });
+        if (result.data.busy) await wait(1_000);
+      }
+      fail("The preview is taking too long. Please try again.");
     });
   }
 
@@ -109,7 +156,13 @@ export function CatalogueImport({ backHref }: { backHref: string }) {
     });
   }
 
-  const preview = phase.kind === "idle" ? null : phase.preview;
+  const preview = phase.kind === "preview" || phase.kind === "applying" || phase.kind === "done" ? phase.preview : null;
+  const steps =
+    phase.kind === "uploading"
+      ? { label: `Uploading part ${phase.sent + 1} of ${phase.total}`, value: phase.sent, max: phase.total }
+      : phase.kind === "preparing"
+        ? { label: phase.total > 0 ? `Preparing preview: ${phase.done} of ${phase.total} batches saved` : "Preparing preview: reading the file…", value: phase.done, max: phase.total }
+        : null;
   const progress = phase.kind === "applying" || phase.kind === "done" ? phase.progress : null;
   const percent = progress && progress.chunksTotal > 0 ? Math.round((progress.chunksDone / progress.chunksTotal) * 100) : 0;
 
@@ -133,9 +186,15 @@ export function CatalogueImport({ backHref }: { backHref: string }) {
             {fileError ? <span className={ERROR_CLASS}>{fileError}</span> : null}
           </label>
           <Button type="submit" disabled={pending}>
-            {pending && phase.kind === "idle" ? "Checking the file…" : "Preview import"}
+            {phase.kind === "uploading" ? "Uploading…" : phase.kind === "preparing" ? "Preparing preview…" : pending && phase.kind === "idle" ? "Checking the file…" : "Preview import"}
           </Button>
         </form>
+        {steps ? (
+          <div className="flex flex-col gap-1" role="status" aria-live="polite">
+            {steps.max > 0 ? <progress max={steps.max} value={steps.value} className="h-3 w-full max-w-xl" aria-label={steps.label} /> : <progress className="h-3 w-full max-w-xl" aria-label={steps.label} />}
+            <span className="text-sm text-ink-muted">{steps.label}</span>
+          </div>
+        ) : null}
       </section>
 
       {alert ? <FormAlert tone={alert.tone}>{alert.text}</FormAlert> : null}
