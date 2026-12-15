@@ -2,32 +2,29 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { PageHeader } from "@/components/layout/page-header";
-import { buttonClassName } from "@/components/ui/button";
 import { requirePermission } from "@/lib/auth/require";
 import { getServerDeps } from "@/lib/server-deps";
 
 import { getBookingDetail, viewerTimeZone } from "../server/booking-queries";
 import { MentorBookingActions, NoteForm } from "./booking-forms";
 import { BookingStatusBadge, formatSlot } from "./booking-labels";
+import { BookingVideoBox } from "./booking-video-box";
 
 /** One booking for its mentor or booking staff: link, outcome, cancellation and notes (BOOK-05/07). */
 export async function StaffBookingDetail({ params, backHref }: { params: Promise<{ bookingId: string }>; backHref: string }) {
   const user = await requirePermission("booking:confirm");
   const { bookingId } = await params;
   if (!/^[0-9a-f-]{36}$/.test(bookingId)) notFound();
-  const booking = await getBookingDetail(user, bookingId);
+  const now = getServerDeps().clock.now();
+  const booking = await getBookingDetail(user, bookingId, now);
   if (!booking) notFound();
   const timeZone = await viewerTimeZone(user.id);
-  const started = Date.parse(booking.startAt) <= getServerDeps().clock.now().getTime();
+  const started = Date.parse(booking.startAt) <= now.getTime();
   return (
     <>
       <PageHeader title={`${booking.sessionName}: ${booking.studentName}`} description={`With ${booking.mentorName}, ${formatSlot(booking.startAt, timeZone)} (${timeZone})`} actions={<BookingStatusBadge status={booking.status} />} />
-      {booking.meetingUrl ? (
-        <div className="mt-6 flex flex-wrap gap-3">
-          <a href={booking.meetingUrl} target="_blank" rel="noreferrer noopener" className={buttonClassName()}>Join the video call</a>
-          <a href={`/api/v1/bookings/ics?id=${booking.id}`} className={buttonClassName({ variant: "secondary" })}>Add to calendar</a>
-        </div>
-      ) : null}
+      {/* BOOK-05: only the booking's mentor joins the call; booking staff see the details only. */}
+      {booking.video && booking.isMentor ? <BookingVideoBox bookingId={booking.id} video={booking.video} callHref={`/mentor/bookings/${booking.id}/call`} forMentor /> : null}
       <section aria-labelledby="actions" className="mt-8">
         <h2 id="actions" className="sr-only">Actions</h2>
         <MentorBookingActions bookingId={booking.id} status={booking.status} isFree={booking.paidWith === "free"} canMarkOutcome={started && booking.isMentor} />

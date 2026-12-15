@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 import { searchVisibilityHeaders } from "./src/config/search-visibility";
+import { dailyDomainFrom } from "./src/config/video";
 
 const isDev = process.env.NODE_ENV === "development";
 
@@ -17,6 +18,14 @@ const isDev = process.env.NODE_ENV === "development";
 /** The R2 account's upload host, read at build time (an account ID is not a secret). */
 const R2_UPLOAD_HOST = /^[a-f0-9]{32}$/.test(process.env.R2_ACCOUNT_ID ?? "") ? `${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : null;
 
+/**
+ * BOOK-05: video calls embed Daily Prebuilt from our own Daily domain only. In this iframe mode
+ * the call (media, WebSockets, workers) runs inside Daily's frame under Daily's own policy, so
+ * our pages need only frame-src for it (Daily's CSP guide, "Daily Prebuilt"); daily-js itself
+ * is bundled, so script-src stays 'self'.
+ */
+const DAILY_ORIGIN = `https://${dailyDomainFrom(process.env.DAILY_DOMAIN)}`;
+
 const contentSecurityPolicy = [
   "default-src 'self'",
   // Cloudflare Turnstile (AUTH-03 CAPTCHA) loads its script and runs in a frame.
@@ -27,8 +36,8 @@ const contentSecurityPolicy = [
   // Development only: the hot-reload WebSocket, without which dev pages keep fully reloading.
   // QA #29: browsers upload documents straight to our own R2 account (only that host, never *.r2).
   `connect-src 'self'${isDev ? " ws://localhost:* ws://127.0.0.1:*" : ""}${R2_UPLOAD_HOST ? ` https://${R2_UPLOAD_HOST}` : ""}`,
-  // Turnstile, and YouTube's privacy-enhanced embeds in articles (CMS-01).
-  "frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com",
+  // Turnstile, YouTube's privacy-enhanced embeds in articles (CMS-01), and our Daily calls (BOOK-05).
+  `frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com ${DAILY_ORIGIN}`,
   "worker-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
@@ -59,7 +68,12 @@ const securityHeaders = [
   // the browser still asks the student first. Site-wide rather than only on
   // /speaking because the policy belongs to the document: a student who clicks
   // through to /speaking from the dashboard keeps the dashboard's policy.
-  { key: "Permissions-Policy", value: "camera=(), microphone=(self), display-capture=(), geolocation=(), payment=()" },
+  // BOOK-05: mentor video calls need the camera, microphone and screen sharing in our pages and
+  // in the Daily call frame, and nowhere else (not Turnstile, not YouTube).
+  {
+    key: "Permissions-Policy",
+    value: `camera=(self "${DAILY_ORIGIN}"), microphone=(self "${DAILY_ORIGIN}"), display-capture=(self "${DAILY_ORIGIN}"), geolocation=(), payment=()`,
+  },
   // SRD 5.3: HSTS with preload (production only, never on localhost).
   ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" }]),
 ];

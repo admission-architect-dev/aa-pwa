@@ -14,6 +14,7 @@ const productionSecrets = {
   RESEND_API_KEY: "re_test",
   EMAIL_FROM: "Admission Architect <no-reply@theadmissionarchitect.com>",
   JOB_SECRET: "j".repeat(32),
+  DAILY_API_KEY: "daily-test-key-0000",
 };
 
 describe("loadEnv (SRD 2.4: secrets server-only, validated with Zod)", () => {
@@ -81,7 +82,7 @@ describe("loadEnv (SRD 2.4: secrets server-only, validated with Zod)", () => {
     expect([built.mongodbUri, built.authSecret, built.jobSecret]).toEqual([null, null, null]);
     expect(built.groqApiKey).toBe("gsk_test");
     expect(() => loadEnv(masked)).toThrow(/MONGODB_URI[\s\S]*AUTH_SECRET|AUTH_SECRET[\s\S]*MONGODB_URI/);
-    // Only those three: the rest are still required during the build.
+    // Only those (plus DAILY_API_KEY): the rest are still required during the build.
     expect(() => loadEnv({ ...masked, EMAIL_FROM: undefined, NEXT_PHASE: "phase-production-build" })).toThrow(/EMAIL_FROM/);
   });
 
@@ -109,6 +110,26 @@ describe("loadEnv (SRD 2.4: secrets server-only, validated with Zod)", () => {
 
   it("refuses a short AUTH_SECRET", () => {
     expect(() => loadEnv({ NODE_ENV: "development", AUTH_SECRET: "short" })).toThrow(/AUTH_SECRET/);
+  });
+
+  it("BOOK-05 video: DAILY_API_KEY is required in production only; DAILY_DOMAIN defaults to ours", () => {
+    expect(() => loadEnv({ ...productionSecrets, DAILY_API_KEY: undefined })).toThrow(/DAILY_API_KEY: required in production/);
+    // Optional in development, test and staging (calls show "not set up here" without it).
+    for (const NODE_ENV of ["development", "test"]) expect(loadEnv({ NODE_ENV }).dailyApiKey).toBeNull();
+    expect(loadEnv({ ...productionSecrets, APP_ENV: "staging", DAILY_API_KEY: undefined }).dailyApiKey).toBeNull();
+    // Not needed while next build prerenders.
+    expect(loadEnv({ ...productionSecrets, DAILY_API_KEY: undefined, NEXT_PHASE: "phase-production-build" }).dailyApiKey).toBeNull();
+    expect(loadEnv({ NODE_ENV: "development" }).dailyDomain).toBe("admissionarchitect.daily.co");
+    expect(loadEnv({ NODE_ENV: "development", DAILY_DOMAIN: " Other-Team.daily.co " }).dailyDomain).toBe("other-team.daily.co");
+    for (const bad of ["evil.example.com", "https://admissionarchitect.daily.co", "a.b.daily.co", "daily.co"]) {
+      expect(() => loadEnv({ NODE_ENV: "development", DAILY_DOMAIN: bad }), bad).toThrow(/DAILY_DOMAIN/);
+    }
+  });
+
+  it("never echoes the Daily key in configuration errors", () => {
+    const run = () => loadEnv({ ...productionSecrets, DAILY_API_KEY: "super-secret-daily-key", TRUST_PROXY_HOPS: "0" });
+    expect(run).toThrow(/TRUST_PROXY_HOPS/);
+    expect(run).not.toThrow(/super-secret-daily-key/);
   });
 
   it("refuses secrets exposed to the browser through NEXT_PUBLIC_", () => {

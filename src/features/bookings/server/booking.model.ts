@@ -95,7 +95,13 @@ export type BookingRecord = {
   /** The credit used (returned on an in-policy cancellation, BOOK-08). */
   entitlementId: string | null;
   holdExpiresAt: Date | null;
+  /**
+   * Legacy: the Jitsi link of bookings confirmed before Daily (Dec 2026). New bookings leave it
+   * null and use dailyRoomName; old confirmed ones keep working through it.
+   */
   meetingUrl: string | null;
+  /** BOOK-05: the private Daily room, named when the booking is confirmed (random part, not guessable from the URL). */
+  dailyRoomName: string | null;
   reschedules: number;
   idempotencyKey: string;
   cancelledBy: "student" | "mentor" | "admin" | "system" | null;
@@ -126,6 +132,7 @@ const bookingSchema = new Schema<BookingRecord>(
     entitlementId: { type: String, default: null },
     holdExpiresAt: { type: Date, default: null },
     meetingUrl: { type: String, default: null },
+    dailyRoomName: { type: String, default: null },
     reschedules: { type: Number, required: true, default: 0 },
     idempotencyKey: { type: String, required: true },
     cancelledBy: { type: String, enum: ["student", "mentor", "admin", "system", null], default: null },

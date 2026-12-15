@@ -6,6 +6,7 @@ import type { SpeechService } from "@/lib/ai/speech";
 import { connectDb } from "@/lib/db/connect";
 import { type EmailSender, emailSenderFor } from "@/lib/email/send-email";
 import { type Clock, systemClock } from "@/lib/time/clock";
+import type { DailyClient } from "@/lib/video/daily";
 
 /**
  * What server code needs from the outside world, passed in explicitly so
@@ -20,6 +21,8 @@ export type ServerDeps = {
   ai?: AiGateway;
   /** Only tests set this. Features call speechFor(deps). */
   speech?: SpeechService;
+  /** Only tests set this. Features call dailyFor(deps). */
+  daily?: DailyClient;
 };
 
 let cached: ServerDeps | null = null;
