@@ -5,6 +5,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 
 import { BookingModel } from "@/features/bookings/server/booking.model";
+import { callPagePath } from "@/features/bookings/server/booking-video";
 import { appliesTo } from "@/features/document-vault/catalogue";
 import { DocumentModel, type DocumentRecord } from "@/features/document-vault/server/document.model";
 import { documentTypes, isAssignedMentor } from "@/features/document-vault/server/documents";
@@ -517,7 +518,8 @@ export const calendarFeedDefinition = {
         `DTSTART:${icsDate(booking.startAt)}`,
         `DTEND:${icsDate(booking.endAt)}`,
         `SUMMARY:${icsText(`Admission Architect: ${booking.sessionName}`)}`,
-        ...(booking.meetingUrl ? [`URL:${booking.meetingUrl}`] : []),
+        // BOOK-05: our own call page, never the video provider's room.
+        `URL:${ctx.deps.env.appUrl}${callPagePath(booking, feed._id)}`,
         "END:VEVENT",
       );
     }

@@ -4,6 +4,8 @@ import { z } from "zod";
 
 import { type GeoHost, geoHostFrom } from "@/lib/http/request-meta";
 
+import { DAILY_DOMAIN_PATTERN, DEFAULT_DAILY_DOMAIN } from "./video";
+
 /**
  * Server environment, validated with Zod (SRD 2.4). Server-only: secrets never
  * reach the browser. In development and test everything is optional so a fresh
@@ -88,6 +90,13 @@ const envSchema = z
      * New student accounts (email and Google). Owner decision 2026-11-24: the 12 Dec
      * launch is waitlist-only (SRD 11, Phase 0). Unset = open locally, closed elsewhere.
      */
+    /** Daily video calls (BOOK-05): REST API key. Server-only, never logged or sent to a browser. Required in production. */
+    DAILY_API_KEY: optionalValue,
+    /** Daily domain the call frames load from, e.g. "admissionarchitect.daily.co". Not secret. */
+    DAILY_DOMAIN: z.preprocess(
+      (value) => (typeof value === "string" ? value.trim().toLowerCase() || undefined : value),
+      z.string().regex(DAILY_DOMAIN_PATTERN, "A Daily domain such as admissionarchitect.daily.co").optional(),
+    ),
     STUDENT_SIGN_UP: z.preprocess(
       (value) => (typeof value === "string" ? value.trim().toLowerCase() || undefined : value),
       z.enum(["open", "closed"]).optional(),
@@ -158,6 +167,10 @@ export type AppEnvConfig = {
   /** Both null when Google sign-in is off. */
   googleClientId: string | null;
   googleClientSecret: string | null;
+  /** Daily video calls. Null key: calls are off here (development and test only). */
+  dailyApiKey?: string | null;
+  /** Without scheme, e.g. "admissionarchitect.daily.co". */
+  dailyDomain?: string;
   /** STUDENT_SIGN_UP. Unset: see `studentSignUpOpen`. */
   studentSignUp?: "open" | "closed" | null;
 };
@@ -183,7 +196,7 @@ function fail(problems: string[]): never {
  * in full, and with them unset during the build any accidental build-time use
  * fails loudly (no database link, job endpoints refuse every call).
  */
-const NOT_NEEDED_TO_BUILD = ["MONGODB_URI", "AUTH_SECRET", "JOB_SECRET"] as const;
+const NOT_NEEDED_TO_BUILD = ["MONGODB_URI", "AUTH_SECRET", "JOB_SECRET", "DAILY_API_KEY"] as const;
 
 /**
  * Parses and checks environment variables. Throws a readable list of problems
@@ -220,6 +233,9 @@ export function loadEnv(input: Record<string, string | undefined>): AppEnvConfig
     if (database && RESERVED_DATABASES.has(database)) {
       problems.push(`MONGODB_URI/MONGODB_DB: "${database}" is MongoDB's default or system database, not this environment's`);
     }
+    if (env.APP_ENV === "production" && !building && !env.DAILY_API_KEY) {
+      problems.push("DAILY_API_KEY: required in production (mentor sessions use Daily video calls)");
+    }
     if (env.APP_ENV === "production" && env.STAGING_PASSWORD) {
       problems.push("STAGING_PASSWORD: must not be set in production (it would lock the live site)");
     }
@@ -253,6 +269,8 @@ export function loadEnv(input: Record<string, string | undefined>): AppEnvConfig
     googleClientId: env.GOOGLE_CLIENT_ID ?? null,
     googleClientSecret: env.GOOGLE_CLIENT_SECRET ?? null,
     studentSignUp: env.STUDENT_SIGN_UP ?? null,
+    dailyApiKey: env.DAILY_API_KEY ?? null,
+    dailyDomain: env.DAILY_DOMAIN ?? DEFAULT_DAILY_DOMAIN,
   };
 }
 

@@ -1,7 +1,5 @@
 import "server-only";
 
-import { randomBytes } from "node:crypto";
-
 import mongoose, { type ClientSession } from "mongoose";
 import { z } from "zod";
 
@@ -25,6 +23,7 @@ import { formatInZone } from "@/lib/time/zoned";
 import { ACTIVE_BOOKING_STATUSES, type BookingStatus } from "../constants/booking.constants";
 import { cellsFor, generateSlots, type Slot } from "../slots";
 import { BookingLockModel, BookingModel, type BookingRecord, MentorProfileModel, SessionTypeModel, type SessionTypeRecord } from "./booking.model";
+import { newDailyRoomName, provisionRoom, removeRoom } from "./booking-video";
 
 type BookingDeps = Pick<ServerDeps, "env" | "clock" | "email">;
 
@@ -66,16 +65,15 @@ export async function releaseExpiredHolds(now: Date, session: ClientSession, men
   return expired.map((booking) => booking._id);
 }
 
-function newMeetingUrl(): string {
-  // BOOK-05: an unguessable room per booking; only participants can read it through the API.
-  return `https://meet.jit.si/AdmissionArchitect-${randomBytes(15).toString("base64url")}`;
-}
-
-/** Moves a booking to confirmed with its meeting link (BOOK-03/05). */
+/**
+ * Moves a booking to confirmed and names its private Daily room (BOOK-03/05). The room itself is
+ * made after the transaction (provisionRoom), or on first join if Daily is down: confirming never
+ * waits for, or fails because of, the video provider.
+ */
 export async function confirmBooking(bookingId: string, from: BookingStatus[], now: Date, session: ClientSession, entitlementId: string | null): Promise<boolean> {
   const updated = await BookingModel.updateOne(
     { _id: bookingId, status: op({ $in: from }) },
-    { $set: { status: "confirmed", meetingUrl: newMeetingUrl(), holdExpiresAt: null, ...(entitlementId ? { entitlementId } : {}), updatedAt: now } },
+    { $set: { status: "confirmed", dailyRoomName: newDailyRoomName(bookingId), holdExpiresAt: null, ...(entitlementId ? { entitlementId } : {}), updatedAt: now } },
     { session },
   );
   return updated.modifiedCount === 1;
@@ -212,6 +210,7 @@ export const bookSessionDefinition = {
             entitlementId: null,
             holdExpiresAt: new Date(now.getTime() + holdMinutes * MINUTE_MS),
             meetingUrl: null,
+            dailyRoomName: null,
             reschedules: 0,
             idempotencyKey: input.idempotencyKey,
             cancelledBy: null,
@@ -263,7 +262,10 @@ export const bookSessionDefinition = {
     const deps = ctx.deps;
     const booking = result.booking;
     ctx.defer(async () => {
-      if (booking.status === "confirmed") await tell(booking, { student: "booking.confirmed", mentor: "booking.requested" }, deps);
+      if (booking.status === "confirmed") {
+        await provisionRoom(booking._id, deps);
+        await tell(booking, { student: "booking.confirmed", mentor: "booking.requested" }, deps);
+      }
       if (booking.status === "pending_approval") await tell(booking, { mentor: "booking.requested" }, deps);
     });
     return { bookingId: booking._id, status: booking.status, redirectUrl: result.redirectUrl };
@@ -338,7 +340,12 @@ export const cancelBookingDefinition = {
     }
     await recordAudit({ actor: actorOf(user), action: "booking.cancelled", targetType: "booking", targetId: booking._id, meta: ctx.meta, before: { status: booking.status }, after: { outcome } });
     const deps = ctx.deps;
-    if (booking.status === "confirmed") ctx.defer(() => tell(booking, { mentor: "booking.cancelled" }, deps));
+    if (booking.status === "confirmed") {
+      ctx.defer(async () => {
+        await removeRoom(booking, deps);
+        await tell(booking, { mentor: "booking.cancelled" }, deps);
+      });
+    }
     return { outcome };
   },
 } satisfies GuardDefinition<typeof bookingIdSchema, { outcome: "cancelled" | "refunded" | "credit_returned" | "no_refund" }>;
@@ -385,7 +392,11 @@ export const rescheduleBookingDefinition = {
     });
     await recordAudit({ actor: actorOf(user), action: "booking.rescheduled", targetType: "booking", targetId: booking._id, meta: ctx.meta, before: { startAt: booking.startAt }, after: { startAt: slot.start } });
     const deps = ctx.deps;
-    ctx.defer(() => tell({ ...booking, startAt: slot.start }, { mentor: "booking.rescheduled", student: "booking.rescheduled" }, deps));
+    ctx.defer(async () => {
+      // The room's expiry follows the new time.
+      await provisionRoom(booking._id, deps);
+      await tell({ ...booking, startAt: slot.start }, { mentor: "booking.rescheduled", student: "booking.rescheduled" }, deps);
+    });
     return { startAt: slot.start.toISOString() };
   },
 } satisfies GuardDefinition<typeof rescheduleSchema, { startAt: string }>;
@@ -416,7 +427,10 @@ export const confirmFreeBookingDefinition = {
     if (!done) throw new AppError("INVALID_STATE", "This booking isn't waiting for confirmation.");
     await recordAudit({ actor: actorOf(user), action: "booking.confirmed", targetType: "booking", targetId: booking._id, meta: ctx.meta });
     const deps = ctx.deps;
-    ctx.defer(() => tell(booking, { student: "booking.confirmed" }, deps));
+    ctx.defer(async () => {
+      await provisionRoom(booking._id, deps);
+      await tell(booking, { student: "booking.confirmed" }, deps);
+    });
     return { ok: true as const };
   },
 } satisfies GuardDefinition<typeof bookingIdSchema, { ok: true }>;
@@ -445,7 +459,10 @@ export const mentorCancelBookingDefinition = {
     });
     await recordAudit({ actor: actorOf(user), action: "booking.cancelled_by_mentor", targetType: "booking", targetId: booking._id, meta: ctx.meta, before: { status: booking.status } });
     const deps = ctx.deps;
-    ctx.defer(() => tell(booking, { student: "booking.cancelled" }, deps));
+    ctx.defer(async () => {
+      await removeRoom(booking, deps);
+      await tell(booking, { student: "booking.cancelled" }, deps);
+    });
     return { ok: true as const };
   },
 } satisfies GuardDefinition<typeof bookingIdSchema, { ok: true }>;

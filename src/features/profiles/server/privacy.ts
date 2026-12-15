@@ -409,7 +409,7 @@ export async function eraseUser(userId: string): Promise<void> {
   const bookingIds = bookings.map((booking) => booking._id);
   await BookingModel.updateMany(
     { _id: op({ $in: bookingIds }), status: op({ $in: [...ACTIVE_BOOKING_STATUSES] }) },
-    { $set: { status: "cancelled", cancelledBy: "system", cancelledAt: new Date(), meetingUrl: null } },
+    { $set: { status: "cancelled", cancelledBy: "system", cancelledAt: new Date(), meetingUrl: null, dailyRoomName: null } },
   );
   await BookingLockModel.deleteMany({ bookingId: op({ $in: bookingIds }) });
   await BookingNoteModel.deleteMany({ bookingId: op({ $in: bookingIds }) });

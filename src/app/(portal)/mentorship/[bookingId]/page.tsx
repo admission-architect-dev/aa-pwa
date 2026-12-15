@@ -4,9 +4,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
-import { buttonClassName } from "@/components/ui/button";
 import { CancelBookingButton, RateForm, RefundInsteadButton, RescheduleForm } from "@/features/bookings/components/booking-forms";
 import { BookingStatusBadge, formatSlot } from "@/features/bookings/components/booking-labels";
+import { BookingVideoBox } from "@/features/bookings/components/booking-video-box";
 import { getAvailableSlots } from "@/features/bookings/server/booking-flow";
 import { getBookingDetail, viewerTimeZone } from "@/features/bookings/server/booking-queries";
 import { listSessionTypes } from "@/features/bookings/server/mentors";
@@ -21,9 +21,9 @@ async function Detail({ params }: { params: Promise<{ bookingId: string }> }) {
   const user = await requireUser();
   const { bookingId } = await params;
   if (!/^[0-9a-f-]{36}$/.test(bookingId)) notFound();
-  const booking = await getBookingDetail(user, bookingId);
-  if (!booking || !booking.isStudentSide) notFound();
   const now = getServerDeps().clock.now();
+  const booking = await getBookingDetail(user, bookingId, now);
+  if (!booking || !booking.isStudentSide) notFound();
   const [timeZone, settings] = await Promise.all([viewerTimeZone(user.id), getSettings()]);
   const hoursAhead = (Date.parse(booking.startAt) - now.getTime()) / HOUR_MS;
   const inPolicy = hoursAhead >= settings["booking.freeCancelHours"];
@@ -44,12 +44,7 @@ async function Detail({ params }: { params: Promise<{ bookingId: string }> }) {
   return (
     <>
       <PageHeader title={booking.sessionName} description={`With ${booking.mentorName}, ${formatSlot(booking.startAt, timeZone)} (${timeZone})`} actions={<BookingStatusBadge status={booking.status} />} />
-      {booking.meetingUrl ? (
-        <div className="mt-6 flex flex-wrap gap-3">
-          <a href={booking.meetingUrl} target="_blank" rel="noreferrer noopener" className={buttonClassName()}>Join the video call</a>
-          <a href={`/api/v1/bookings/ics?id=${booking.id}`} className={buttonClassName({ variant: "secondary" })}>Add to calendar</a>
-        </div>
-      ) : null}
+      {booking.video ? <BookingVideoBox bookingId={booking.id} video={booking.video} callHref={`/mentorship/${booking.id}/call`} /> : null}
       {booking.status === "pending_payment" && booking.orderId ? <p className="mt-6"><Link href={`/payments/${booking.orderId}`}>Finish paying to confirm this session</Link></p> : null}
       {booking.status === "pending_approval" ? <p className="mt-6 text-ink-muted">Your mentor will confirm this session soon.</p> : null}
       {booking.note ? (

@@ -13,6 +13,7 @@ import {
   rescheduleBookingDefinition,
 } from "./booking-flow";
 import { saveNoteDefinition } from "./booking-notes";
+import { joinCallDefinition } from "./booking-video";
 import {
   addTimeOffDefinition,
   createSessionTypeDefinition,
@@ -32,6 +33,7 @@ export const refundMentorCancelled = defineAction(refundMentorCancelledDefinitio
 export const markBookingOutcome = defineAction(markOutcomeDefinition);
 export const rateBooking = defineAction(rateBookingDefinition);
 export const saveBookingNote = defineAction(saveNoteDefinition);
+export const joinCall = defineAction(joinCallDefinition);
 export const updateMentorProfile = defineAction(updateMentorProfileDefinition);
 export const addTimeOff = defineAction(addTimeOffDefinition);
 export const removeTimeOff = defineAction(removeTimeOffDefinition);

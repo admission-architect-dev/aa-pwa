@@ -12,6 +12,7 @@ import type { BookingStatus } from "../constants/booking.constants";
 import { BookingModel, type BookingRecord } from "./booking.model";
 import { findBookingFor } from "./booking-flow";
 import { latestNoteFor, type NoteView } from "./booking-notes";
+import { callPagePath, callPhase, type CallPhase, joinWindow } from "./booking-video";
 
 export type BookingView = {
   id: string;
@@ -89,17 +90,22 @@ export async function viewerTimeZone(userId: string): Promise<string> {
   return profile?.timeZone ?? mentor?.timeZone ?? "Asia/Karachi";
 }
 
-export type BookingDetail = BookingView & { meetingUrl: string | null; note: NoteView | null; isMentor: boolean; isStudentSide: boolean };
+/** BOOK-05: the booking page's video box. Null when the session has no call (not confirmed). */
+export type BookingVideo = { phase: CallPhase; opensAt: string; closesAt: string };
 
-/** BOOK-05: one booking for a participant; the meeting link only once confirmed. Anyone else: null (404). */
-export async function getBookingDetail(user: SessionUser, bookingId: string): Promise<BookingDetail | null> {
+export type BookingDetail = BookingView & { video: BookingVideo | null; note: NoteView | null; isMentor: boolean; isStudentSide: boolean };
+
+/** BOOK-05: one booking for a participant; the video box only once confirmed. Anyone else: null (404). */
+export async function getBookingDetail(user: SessionUser, bookingId: string, now: Date): Promise<BookingDetail | null> {
   const booking = await findBookingFor(user, bookingId);
   if (!booking) return null;
   const [view] = await toViews([booking]);
   if (!view) return null;
   return {
     ...view,
-    meetingUrl: booking.status === "confirmed" ? booking.meetingUrl : null,
+    video: booking.status === "confirmed" || booking.status === "completed" || booking.status === "no_show"
+      ? { phase: booking.status === "confirmed" ? callPhase(booking, now) : "after", opensAt: joinWindow(booking).opensAt.toISOString(), closesAt: joinWindow(booking).closesAt.toISOString() }
+      : null,
     note: await latestNoteFor(user, booking),
     isMentor: booking.mentorId === user.id,
     isStudentSide: booking.studentId === user.id || booking.bookedBy === user.id,
@@ -127,6 +133,7 @@ export const bookingIcsDefinition = {
     const booking = await findBookingFor(user, input.id);
     if (!booking || booking.status !== "confirmed") throw new AppError("NOT_FOUND", "Booking not found.");
     const now = ctx.deps.clock.now();
+    const callUrl = `${ctx.deps.env.appUrl}${callPagePath(booking, user.id)}`;
     const lines = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
@@ -138,8 +145,8 @@ export const bookingIcsDefinition = {
       `DTSTART:${icsDate(booking.startAt)}`,
       `DTEND:${icsDate(booking.endAt)}`,
       `SUMMARY:${icsText(`Admission Architect: ${booking.sessionName}`)}`,
-      `DESCRIPTION:${icsText(`Join: ${booking.meetingUrl ?? ""}`)}`,
-      ...(booking.meetingUrl ? [`URL:${booking.meetingUrl}`] : []),
+      `DESCRIPTION:${icsText(`Join the video call: ${callUrl}`)}`,
+      `URL:${callUrl}`,
       "END:VEVENT",
       "END:VCALENDAR",
     ];

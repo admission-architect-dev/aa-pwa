@@ -130,7 +130,9 @@ describe("BOOK mentorship bookings", () => {
     expect((await pay(booking!.orderId!, "evt_b1")).outcome).toBe("duplicate");
     const confirmed = await BookingModel.findById(result.bookingId).lean();
     expect(confirmed).toMatchObject({ status: "confirmed", paidWith: "order" });
-    expect(confirmed?.meetingUrl).toMatch(/^https:\/\/meet\.jit\.si\/AdmissionArchitect-/);
+    // BOOK-05: a private Daily room is named on confirmation (no Jitsi link); see booking-video.test.ts.
+    expect(confirmed?.meetingUrl).toBeNull();
+    expect(confirmed?.dailyRoomName).toMatch(/^aa-[0-9a-f]{8}-[0-9a-f]{24}$/);
     // The session credit the order granted was used by this booking.
     expect(await hasEntitlement(student.id, "mentor_session", time.clock.now())).toBe(false);
   });
@@ -190,10 +192,10 @@ describe("BOOK mentorship bookings", () => {
     const student = await makeUser("student");
     const result = expectOk(await book(student, at(3, 14)));
     await pay((await BookingModel.findById(result.bookingId).lean())!.orderId!);
-    expect(await getBookingDetail(await makeUser("student"), result.bookingId)).toBeNull();
+    expect(await getBookingDetail(await makeUser("student"), result.bookingId, time.clock.now())).toBeNull();
     expect(await runAs(bookingIcsDefinition, { id: result.bookingId }, await makeUser("student"), deps)).toMatchObject({ ok: false, status: 404 });
-    const detail = await getBookingDetail(student, result.bookingId);
-    expect(detail?.meetingUrl).toMatch(/^https:\/\/meet\.jit\.si\//);
+    const detail = await getBookingDetail(student, result.bookingId, time.clock.now());
+    expect(detail?.video).toMatchObject({ phase: "before" });
     const ics = expectOk(await runAs(bookingIcsDefinition, { id: result.bookingId }, student, deps)).text;
     expect(ics).toContain("DTSTART:20261203T090000Z");
     expect(ics).toContain("DTEND:20261203T100000Z");
@@ -220,9 +222,9 @@ describe("BOOK mentorship bookings", () => {
     time.set(new Date(Date.parse(at(3, 10)) + 2 * HOUR_MS).toISOString());
     expectOk(await runAs(markOutcomeDefinition, { bookingId: result.bookingId, outcome: "completed" }, mentor, deps));
     expectOk(await runAs(saveNoteDefinition, { bookingId: result.bookingId, body: "Private thoughts", actionItems: [], private: true }, mentor, deps));
-    expect((await getBookingDetail(student, result.bookingId))?.note).toBeNull();
+    expect((await getBookingDetail(student, result.bookingId, time.clock.now()))?.note).toBeNull();
     expect(expectOk(await runAs(saveNoteDefinition, { bookingId: result.bookingId, body: "Shared plan", actionItems: ["Draft SOP"], private: false }, mentor, deps)).version).toBe(1);
-    expect((await getBookingDetail(student, result.bookingId))?.note?.body).toBe("Shared plan");
+    expect((await getBookingDetail(student, result.bookingId, time.clock.now()))?.note?.body).toBe("Shared plan");
     time.set(new Date(time.clock.now().getTime() + 8 * DAY_MS).toISOString());
     expect(expectOk(await runAs(saveNoteDefinition, { bookingId: result.bookingId, body: "Updated plan", actionItems: [], private: false }, mentor, deps)).version).toBe(2);
     expect(await runAs(saveNoteDefinition, { bookingId: result.bookingId, body: "x", actionItems: [], private: false }, student, deps)).toMatchObject({ ok: false, status: 403 });
