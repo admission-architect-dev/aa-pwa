@@ -1,9 +1,33 @@
 /** SRD 4.6 choices shared by the server and the forms. */
-export const LEVELS = ["bachelors", "masters", "phd"] as const;
+/**
+ * "foundation" is an International Foundation Year (pre-degree); "diploma" is an HND or a
+ * Foundation Degree. Together with "Entry route" they cover students not eligible for direct entry.
+ */
+export const LEVELS = ["foundation", "diploma", "bachelors", "masters", "phd"] as const;
 export type Level = (typeof LEVELS)[number];
-export const LEVEL_LABELS: Record<Level, string> = { bachelors: "Bachelor's", masters: "Master's", phd: "PhD" };
+export const LEVEL_LABELS: Record<Level, string> = {
+  foundation: "Foundation year",
+  diploma: "HND / Foundation degree",
+  bachelors: "Bachelor's",
+  masters: "Master's",
+  phd: "PhD",
+};
 
-export const FEE_CURRENCIES = ["PKR", "USD", "GBP", "EUR", "CAD", "AUD"] as const;
+/** How a student gets onto the course (catalogue import, finder filter). */
+export const ENTRY_ROUTES = ["direct", "includes_foundation", "foundation_available"] as const;
+export type EntryRoute = (typeof ENTRY_ROUTES)[number];
+export const ENTRY_ROUTE_LABELS: Record<EntryRoute, string> = {
+  direct: "Direct entry",
+  includes_foundation: "Includes foundation year",
+  foundation_available: "Foundation year available",
+};
+
+/**
+ * Tuition currencies. Every one needs an exchange rate setting (fx.*) so budgets can be compared:
+ * UK (GBP), euro countries (EUR), Hungary (HUF), other Europe (CHF, SEK, NOK, DKK, PLN, CZK),
+ * UAE (AED), USA (USD), plus the original CAD, AUD and PKR.
+ */
+export const FEE_CURRENCIES = ["PKR", "USD", "GBP", "EUR", "CAD", "AUD", "AED", "HUF", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK"] as const;
 export type FeeCurrency = (typeof FEE_CURRENCIES)[number];
 
 /** UNI-04 */
@@ -25,16 +49,25 @@ export const COUNTRY_NAMES: Record<string, string> = {
   DE: "Germany",
   NL: "Netherlands",
   FR: "France",
+  ES: "Spain",
   IT: "Italy",
+  PT: "Portugal",
+  BE: "Belgium",
+  AT: "Austria",
+  CH: "Switzerland",
   SE: "Sweden",
   FI: "Finland",
+  DK: "Denmark",
+  NO: "Norway",
+  PL: "Poland",
+  CZ: "Czechia",
+  HU: "Hungary",
   MY: "Malaysia",
   TR: "Turkey",
   AE: "United Arab Emirates",
   CN: "China",
   KR: "South Korea",
   JP: "Japan",
-  HU: "Hungary",
   PK: "Pakistan",
 };
 

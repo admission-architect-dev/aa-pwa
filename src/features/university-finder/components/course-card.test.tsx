@@ -20,6 +20,10 @@ const course = {
   ranking: null,
   deadline: null,
   courseUrl: "https://www.test-university.ac.uk/msc-data",
+  entryRoute: null,
+  qualificationType: null,
+  campus: "",
+  features: [],
 } as unknown as StudentCourse;
 
 describe("CourseCard", () => {

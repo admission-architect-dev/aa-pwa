@@ -16,14 +16,20 @@ const now = () => getServerDeps().clock.now();
 const today = () => now().toISOString().slice(0, 10);
 
 /** The catalogue list with a stale-fee count per university (UNI-02). */
-export async function CatalogueList({ basePath }: { basePath: string }) {
+export async function CatalogueList({ basePath, canImport = false }: { basePath: string; canImport?: boolean }) {
   const [universities, countries] = await Promise.all([listUniversitiesForStaff(now()), getSetting("uni.countries")]);
+  const linkClass = "inline-flex min-h-11 items-center rounded-control border border-line-strong bg-surface px-4 text-sm font-bold text-brand no-underline hover:border-brand";
   return (
     <div className="mt-6 flex flex-col gap-10">
-      <p>
-        <Link href={`${basePath}/stale-fees`} className="inline-flex min-h-11 items-center rounded-control border border-line-strong bg-surface px-4 text-sm font-bold text-brand no-underline hover:border-brand">
+      <p className="flex flex-wrap gap-3">
+        <Link href={`${basePath}/stale-fees`} className={linkClass}>
           Fees to re-check (older than 12 months)
         </Link>
+        {canImport ? (
+          <Link href={`${basePath}/import`} className={linkClass}>
+            Import catalogue
+          </Link>
+        ) : null}
       </p>
       {universities.length === 0 ? (
         <EmptyState title="No universities yet" description="Add the first one below." />
@@ -37,6 +43,7 @@ export async function CatalogueList({ basePath }: { basePath: string }) {
               <span className="text-sm text-ink-muted">
                 {COUNTRY_NAMES[university.country] ?? university.country} · {university.courses} course{university.courses === 1 ? "" : "s"}
                 {university.staleFees > 0 ? <span className="ml-2 font-semibold text-warning">{university.staleFees} fee{university.staleFees === 1 ? "" : "s"} to re-check</span> : null}
+                {university.missingFees > 0 ? <span className="ml-2">· {university.missingFees} without a fee</span> : null}
                 {!university.active ? " · hidden" : null}
               </span>
             </li>
@@ -77,6 +84,10 @@ export async function UniversityEditor({ universityId, basePath, editCourseId }:
         courseUrl: editing.courseUrl,
         internalNotes: editing.internalNotes,
         active: editing.active,
+        entryRoute: editing.entryRoute,
+        qualificationType: editing.qualificationType,
+        campus: editing.campus,
+        features: editing.features,
       }
     : undefined;
   return (

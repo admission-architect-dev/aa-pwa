@@ -1,4 +1,4 @@
-import type { FeeCurrency } from "./constants/university.constants";
+import type { FeeCurrency, Level } from "./constants/university.constants";
 
 /**
  * UNI-01 matching: hard filters, then a weighted score, then Reach / Target /
@@ -43,10 +43,12 @@ export type MatchCourse = {
   id: string;
   universityName: string;
   country: string;
-  level: "bachelors" | "masters" | "phd";
-  subject: SubjectKey;
-  tuitionMinor: number;
-  currency: FeeCurrency;
+  level: Level;
+  /** null = not mapped yet: only matches when no subject is chosen. */
+  subject: SubjectKey | null;
+  /** null = fee not known yet: never filtered out by budget, scored as neutral. */
+  tuitionMinor: number | null;
+  currency: FeeCurrency | null;
   intakes: number[];
   minIelts: number | null;
   /** Academic requirement as a percentage (0–100); null = none stated. */
@@ -57,7 +59,7 @@ export type MatchCourse = {
 
 export type MatchInput = {
   countries: string[];
-  level: "bachelors" | "masters" | "phd";
+  level: Level;
   subjects: SubjectKey[];
   /** Student grade as a percentage (CGPA scaled), or null. */
   percent: number | null;
@@ -76,6 +78,9 @@ export type Match = { id: string; score: number; fit: Fit; reasons: string[] };
 /** The reason given when grades can't be compared; the fit is then "unknown". */
 export const NO_GRADE_REASON = "No grade comparison possible: the requirement or your grade isn't known.";
 
+/** Given when a budget is set but the course's fee isn't known yet (it isn't filtered out). */
+export const FEE_UNKNOWN_REASON = "The fee isn't confirmed yet: check the current fee before you apply.";
+
 /** CGPA on any scale → percentage. */
 export function toPercent(score: number, scale: "cgpa_4" | "cgpa_5" | "cgpa_10" | "percentage"): number {
   const max = { cgpa_4: 4, cgpa_5: 5, cgpa_10: 10, percentage: 100 }[scale];
@@ -92,10 +97,10 @@ export function matchCourses(courses: readonly MatchCourse[], input: MatchInput,
   for (const course of courses) {
     if (input.countries.length > 0 && !input.countries.includes(course.country)) continue;
     if (course.level !== input.level) continue;
-    if (input.subjects.length > 0 && !input.subjects.includes(course.subject)) continue;
-    const fee = toPkr(course.tuitionMinor, course.currency, rates);
+    if (input.subjects.length > 0 && (course.subject === null || !input.subjects.includes(course.subject))) continue;
+    const fee = course.tuitionMinor !== null && course.currency !== null ? toPkr(course.tuitionMinor, course.currency, rates) : null;
     const budgetMax = input.budget ? toPkr(input.budget.maxMinor, input.budget.currency, rates) : null;
-    if (budgetMax !== null && fee > budgetMax) continue;
+    if (budgetMax !== null && fee !== null && fee > budgetMax) continue;
     if (input.ielts !== null && course.minIelts !== null && input.ielts < course.minIelts) continue;
 
     const reasons: string[] = [];
@@ -115,8 +120,9 @@ export function matchCourses(courses: readonly MatchCourse[], input: MatchInput,
         reasons.push("Your grades are a little below the stated requirement.");
       }
     } else reasons.push(NO_GRADE_REASON);
-    const budget = budgetMax ? Math.max(0, Math.min(1, 1 - fee / budgetMax + 0.5)) : 0.5;
-    if (budgetMax) reasons.push("The yearly tuition fits your budget.");
+    const budget = budgetMax && fee !== null ? Math.max(0, Math.min(1, 1 - fee / budgetMax + 0.5)) : 0.5;
+    if (budgetMax && fee !== null) reasons.push("The yearly tuition fits your budget.");
+    else if (budgetMax) reasons.push(FEE_UNKNOWN_REASON);
     const ranking = course.bestRank ? Math.max(0, 1 - Math.log10(course.bestRank) / 3) : 0.3;
     const intake = input.intakeMonth === null ? 0.5 : course.intakes.includes(input.intakeMonth) ? 1 : 0;
     if (input.intakeMonth !== null) reasons.push(intake ? "It has an intake when you want to start." : "It doesn't list an intake in your chosen month.");

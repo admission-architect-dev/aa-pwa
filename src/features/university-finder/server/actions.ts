@@ -13,6 +13,15 @@ import {
   searchDefinition,
 } from "./universities";
 
+import { applyCatalogueImportDefinition, prepareCataloguePreviewDefinition, startCatalogueUploadDefinition } from "./catalogue-import";
+
+/** Catalogue import (Admin and Super Admin only, R140): announce the file, then its parts go to the parts route. */
+export const startCatalogueUpload = defineAction(startCatalogueUploadDefinition);
+/** Builds the preview a step at a time; call until it reports the preview. */
+export const prepareCataloguePreview = defineAction(prepareCataloguePreviewDefinition);
+/** Applies a confirmed preview, a few chunks per call. */
+export const applyCatalogueImport = defineAction(applyCatalogueImportDefinition);
+
 /** UNI-01 to UNI-05. Every action goes through the shared access check (RBAC-01). */
 export const searchUniversities = defineAction(searchDefinition);
 export const explainUniversityResults = defineAction(explainDefinition);
