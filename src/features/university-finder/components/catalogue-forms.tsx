@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { fieldErrors } from "@/features/auth/components/field-errors";
 import { toMinor } from "@/features/payments/money";
 
-import { COUNTRY_NAMES, FEE_CURRENCIES, LEVEL_LABELS, LEVELS, MONTHS } from "../constants/university.constants";
+import { COUNTRY_NAMES, ENTRY_ROUTE_LABELS, ENTRY_ROUTES, type EntryRoute, FEE_CURRENCIES, LEVEL_LABELS, LEVELS, MONTHS } from "../constants/university.constants";
 import { SUBJECT_KEYS, SUBJECTS } from "../matching";
 import { removeFavourite, removeShortlistItem, saveCourse, saveShortlistItem, saveUniversity } from "../server/actions";
 
@@ -146,10 +146,11 @@ export type CourseFormValues = {
   courseId?: string;
   name: string;
   level: (typeof LEVELS)[number];
-  subject: (typeof SUBJECT_KEYS)[number];
+  subject: (typeof SUBJECT_KEYS)[number] | null;
   durationMonths: number;
   intakes: number[];
-  tuition: { amountMinor: number; currency: (typeof FEE_CURRENCIES)[number]; academicYear: string; sourceUrl: string; verifiedOn: string };
+  /** null = fee not known yet (students see "check current fee"). */
+  tuition: { amountMinor: number; currency: (typeof FEE_CURRENCIES)[number]; academicYear: string; sourceUrl: string; verifiedOn: string } | null;
   englishIelts: number | null;
   englishNote: string;
   academicMinPercent: number | null;
@@ -158,6 +159,10 @@ export type CourseFormValues = {
   courseUrl: string;
   internalNotes: string;
   active: boolean;
+  entryRoute: EntryRoute | null;
+  qualificationType: string | null;
+  campus: string;
+  features: string[];
 };
 
 /** A course with its fee, the fee's source page and the day it was checked (UNI-02). */
@@ -172,9 +177,10 @@ export function CourseForm({ universityId, initial, today }: { universityId: str
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
     const text = (name: string) => String(form.get(name) ?? "").trim();
-    const fee = toMinor(text("fee"));
-    if (fee === null) {
-      setErrors({ "tuition.amountMinor": "Enter the yearly tuition, e.g. 21500" });
+    // A blank fee saves the course without one: students then see "check current fee".
+    const fee = text("fee") ? toMinor(text("fee")) : null;
+    if (text("fee") && fee === null) {
+      setErrors({ "tuition.amountMinor": "Enter the yearly tuition, e.g. 21500, or leave it blank" });
       return;
     }
     const number = (name: string) => (text(name) ? Number(text(name)) : null);
@@ -184,10 +190,20 @@ export function CourseForm({ universityId, initial, today }: { universityId: str
         universityId,
         name: text("name"),
         level: text("level") as CourseFormValues["level"],
-        subject: text("subject") as CourseFormValues["subject"],
+        subject: text("subject") as (typeof SUBJECT_KEYS)[number],
         durationMonths: Number(text("durationMonths")),
         intakes: form.getAll("intakes").map(Number),
-        tuition: { amountMinor: fee, currency: text("currency") as CourseFormValues["tuition"]["currency"], academicYear: text("academicYear"), sourceUrl: text("sourceUrl"), verifiedOn: text("verifiedOn") },
+        tuition:
+          fee === null
+            ? null
+            : { amountMinor: fee, currency: text("currency") as (typeof FEE_CURRENCIES)[number], academicYear: text("academicYear"), sourceUrl: text("sourceUrl"), verifiedOn: text("verifiedOn") },
+        entryRoute: (text("entryRoute") || null) as EntryRoute | null,
+        qualificationType: text("qualificationType") || null,
+        campus: text("campus"),
+        features: text("features")
+          .split(";")
+          .map((feature) => feature.trim())
+          .filter(Boolean),
         english: { ielts: number("ielts"), note: text("englishNote") },
         academic: { minPercent: number("minPercent"), note: text("academicNote") },
         deadline: text("deadline") || null,
@@ -231,6 +247,27 @@ export function CourseForm({ universityId, initial, today }: { universityId: str
           <input name="durationMonths" inputMode="numeric" defaultValue={initial?.durationMonths ?? 12} className={inputClassName(Boolean(errors.durationMonths))} />
         </Field>
       </div>
+      <Field label="Entry route" name="entryRoute" optional>
+        <select name="entryRoute" defaultValue={initial?.entryRoute ?? ""} className={inputClassName()}>
+          <option value="">Not stated</option>
+          {ENTRY_ROUTES.map((route) => (
+            <option key={route} value={route}>
+              {ENTRY_ROUTE_LABELS[route]}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Qualification" name="qualificationType" error={errors.qualificationType} optional>
+          <input name="qualificationType" defaultValue={initial?.qualificationType ?? ""} maxLength={60} placeholder="BSc, MEng, HND" className={inputClassName(Boolean(errors.qualificationType))} />
+        </Field>
+        <Field label="Campus" name="campus" error={errors.campus} optional>
+          <input name="campus" defaultValue={initial?.campus ?? ""} maxLength={120} className={inputClassName(Boolean(errors.campus))} />
+        </Field>
+      </div>
+      <Field label="Course features, separated by ;" name="features" error={errors.features} optional>
+        <input name="features" defaultValue={initial?.features.join("; ") ?? ""} placeholder="placement year option; year abroad option" className={inputClassName(Boolean(errors.features))} />
+      </Field>
       <Field label="Subject" name="subject">
         <select name="subject" defaultValue={initial?.subject ?? SUBJECT_KEYS[0]} className={inputClassName()}>
           {SUBJECT_KEYS.map((key) => (
@@ -255,13 +292,13 @@ export function CourseForm({ universityId, initial, today }: { universityId: str
         </div>
       </fieldset>
       <fieldset className="grid gap-3 rounded-lg border border-line p-3 sm:col-span-2 sm:grid-cols-2">
-        <legend className="px-1 text-sm font-semibold">Tuition fee (from the university&apos;s own site)</legend>
+        <legend className="px-1 text-sm font-semibold">Tuition fee (from the university&apos;s own site; leave the fee blank if not known yet)</legend>
         <div className="grid grid-cols-2 gap-2">
           <Field label="Per year" name="fee" error={errors["tuition.amountMinor"]}>
-            <input name="fee" inputMode="decimal" defaultValue={initial ? String(initial.tuition.amountMinor / 100) : ""} className={inputClassName(Boolean(errors["tuition.amountMinor"]))} />
+            <input name="fee" inputMode="decimal" defaultValue={initial?.tuition ? String(initial.tuition.amountMinor / 100) : ""} className={inputClassName(Boolean(errors["tuition.amountMinor"]))} />
           </Field>
           <Field label="Currency" name="currency">
-            <select name="currency" defaultValue={initial?.tuition.currency ?? "GBP"} className={inputClassName()}>
+            <select name="currency" defaultValue={initial?.tuition?.currency ?? "GBP"} className={inputClassName()}>
               {FEE_CURRENCIES.map((currency) => (
                 <option key={currency}>{currency}</option>
               ))}
@@ -269,12 +306,12 @@ export function CourseForm({ universityId, initial, today }: { universityId: str
           </Field>
         </div>
         <Field label="Academic year" name="academicYear" error={errors["tuition.academicYear"]}>
-          <input name="academicYear" defaultValue={initial?.tuition.academicYear ?? ""} placeholder="2026/27" className={inputClassName(Boolean(errors["tuition.academicYear"]))} />
+          <input name="academicYear" defaultValue={initial?.tuition?.academicYear ?? ""} placeholder="2026/27" className={inputClassName(Boolean(errors["tuition.academicYear"]))} />
         </Field>
         <Field label="Fee source page" name="sourceUrl" error={errors["tuition.sourceUrl"]}>
-          <input name="sourceUrl" type="url" defaultValue={initial?.tuition.sourceUrl} placeholder="https://" className={inputClassName(Boolean(errors["tuition.sourceUrl"]))} />
+          <input name="sourceUrl" type="url" defaultValue={initial?.tuition?.sourceUrl} placeholder="https://" className={inputClassName(Boolean(errors["tuition.sourceUrl"]))} />
         </Field>
-        <DateField name="verifiedOn" label="Checked on" defaultValue={initial?.tuition.verifiedOn ?? today} years={{ from: Number(today.slice(0, 4)) - 5, to: Number(today.slice(0, 4)) }} error={errors["tuition.verifiedOn"]} />
+        <DateField name="verifiedOn" label="Checked on" defaultValue={initial?.tuition?.verifiedOn ?? today} years={{ from: Number(today.slice(0, 4)) - 5, to: Number(today.slice(0, 4)) }} error={errors["tuition.verifiedOn"]} />
       </fieldset>
       <Field label="Minimum IELTS" name="ielts" error={errors["english.ielts"]} optional>
         <input name="ielts" inputMode="decimal" defaultValue={initial?.englishIelts ?? ""} className={inputClassName(Boolean(errors["english.ielts"]))} />

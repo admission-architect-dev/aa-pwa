@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { type MatchCourse, matchCourses, NO_GRADE_REASON, subjectsFor, toPercent } from "./matching";
+import { FEE_UNKNOWN_REASON, type MatchCourse, matchCourses, NO_GRADE_REASON, type Rates, subjectsFor, toPercent } from "./matching";
 
-const rates = { PKR: 1, USD: 280, GBP: 355, EUR: 300, CAD: 205, AUD: 185 };
+const rates: Rates = { PKR: 1, USD: 280, GBP: 355, EUR: 300, CAD: 205, AUD: 185, AED: 76, HUF: 0.78, CHF: 350, SEK: 29, NOK: 27, DKK: 43, PLN: 76, CZK: 12.9 };
 const weights = { academic: 40, budget: 30, ranking: 20, intake: 10 };
 const course = (id: string, extra: Partial<MatchCourse> = {}): MatchCourse => ({
   id,
@@ -58,6 +58,27 @@ describe("UNI-01 matching", () => {
       expect(result?.fit).toBe("unknown");
       expect(result?.reasons).toContain(NO_GRADE_REASON);
     }
+  });
+
+  it("new levels match only their own level; a missing fee isn't filtered by budget; an unmapped subject only shows with no subject filter", () => {
+    const courses = [
+      course("ify", { level: "foundation" }),
+      course("hnd", { level: "diploma" }),
+      course("ba", { level: "bachelors" }),
+      course("nofee", { level: "foundation", tuitionMinor: null, currency: null }),
+      course("nosubject", { level: "foundation", subject: null }),
+      course("huf", { level: "foundation", tuitionMinor: 3_000_000_00, currency: "HUF" }),
+    ];
+    const base = { countries: [], subjects: [], percent: null, budget: null, ielts: null, intakeMonth: null };
+    const foundation = matchCourses(courses, { ...base, level: "foundation" }, weights, rates).map((result) => result.id);
+    expect(foundation.sort()).toEqual(["huf", "ify", "nofee", "nosubject"]);
+    expect(matchCourses(courses, { ...base, level: "diploma" }, weights, rates).map((result) => result.id)).toEqual(["hnd"]);
+
+    const budget = { minMinor: 0, maxMinor: 2_000_000_00, currency: "PKR" as const };
+    const withBudget = matchCourses(courses, { ...base, level: "foundation", subjects: ["computer-science"], budget }, weights, rates);
+    // 3,000,000 HUF ≈ 2,340,000 PKR is over the budget; the unknown fee stays in with a reason; no subject → left out.
+    expect(withBudget.map((result) => result.id).sort()).toEqual(["nofee"]);
+    expect(withBudget[0]?.reasons).toContain(FEE_UNKNOWN_REASON);
   });
 
   it("acceptance: the same data and input give the same order every run", () => {

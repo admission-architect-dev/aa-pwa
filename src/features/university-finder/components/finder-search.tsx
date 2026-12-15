@@ -10,7 +10,7 @@ import { fieldErrors } from "@/features/auth/components/field-errors";
 import { toMinor } from "@/features/payments/money";
 import { GRADING_SYSTEMS } from "@/features/profiles/constants/profile.constants";
 
-import { COUNTRY_NAMES, LEVEL_LABELS, LEVELS, MONTHS } from "../constants/university.constants";
+import { COUNTRY_NAMES, ENTRY_ROUTE_LABELS, ENTRY_ROUTES, type EntryRoute, LEVEL_LABELS, LEVELS, MONTHS } from "../constants/university.constants";
 import { NO_GRADE_REASON, SUBJECT_KEYS, SUBJECTS } from "../matching";
 import { addFavourite, explainUniversityResults, removeFavourite, searchUniversities } from "../server/actions";
 import type { SearchResult } from "../server/universities";
@@ -57,6 +57,7 @@ function readCriteria(form: FormData): { criteria: Criteria; errors: Record<stri
       budget,
       ielts: text("ielts") ? Number(text("ielts")) : null,
       intakeMonth: text("intakeMonth") ? Number(text("intakeMonth")) : null,
+      entryRoutes: form.getAll("entryRoutes").map((route) => String(route) as EntryRoute),
     },
   };
 }
@@ -141,6 +142,22 @@ export function FinderSearch({ countries, savedIds, profileLevel = null, initial
             ))}
           </div>
           {errors.countries ? <span className={ERROR_CLASS}>{errors.countries}</span> : null}
+        </fieldset>
+        <fieldset className="sm:col-span-2" aria-describedby="entry-route-hint">
+          <legend className="mb-1 text-sm font-semibold">
+            Entry route <span className="font-normal text-ink-muted">(optional)</span>
+          </legend>
+          <p id="entry-route-hint" className="mb-2 text-sm text-ink-muted">
+            Not eligible for direct entry? Pick the foundation options to see courses you can start with a foundation year.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {ENTRY_ROUTES.map((route) => (
+              <label key={route} className={CHIP}>
+                <input type="checkbox" name="entryRoutes" value={route} className="sr-only" />
+                {ENTRY_ROUTE_LABELS[route]}
+              </label>
+            ))}
+          </div>
         </fieldset>
         <label className={LABEL_CLASS}>
           Level

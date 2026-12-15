@@ -4,7 +4,7 @@ import { StatusPill, type StatusTone } from "@/components/ui/status-pill";
 import { formatMoney } from "@/features/payments/money";
 import { formatDate } from "@/lib/time/format-date";
 
-import { COUNTRY_NAMES, FIT_LABELS, LEVEL_LABELS, MONTHS } from "../constants/university.constants";
+import { COUNTRY_NAMES, ENTRY_ROUTE_LABELS, FIT_LABELS, LEVEL_LABELS, MONTHS } from "../constants/university.constants";
 import type { Fit } from "../matching";
 import type { StaffCourse, StudentCourse } from "../server/universities";
 
@@ -74,7 +74,31 @@ export function CourseCard({ course, fit, reasons, showFeeSource = false, childr
               <dd className="inline">{formatDate(course.deadline)}</dd>
             </div>
           ) : null}
-          {showFeeSource && "sourceUrl" in course.tuition ? (
+          {course.entryRoute ? (
+            <div>
+              <dt className="inline text-ink-muted">Entry: </dt>
+              <dd className="inline">{ENTRY_ROUTE_LABELS[course.entryRoute]}</dd>
+            </div>
+          ) : null}
+          {course.qualificationType ? (
+            <div>
+              <dt className="inline text-ink-muted">Qualification: </dt>
+              <dd className="inline">{course.qualificationType}</dd>
+            </div>
+          ) : null}
+          {course.campus ? (
+            <div>
+              <dt className="inline text-ink-muted">Campus: </dt>
+              <dd className="inline">{course.campus}</dd>
+            </div>
+          ) : null}
+          {course.features.length > 0 ? (
+            <div>
+              <dt className="inline text-ink-muted">Options: </dt>
+              <dd className="inline">{course.features.join(" · ")}</dd>
+            </div>
+          ) : null}
+          {showFeeSource && course.tuition && "sourceUrl" in course.tuition ? (
             <div>
               <dt className="inline text-ink-muted">Fee checked: </dt>
               <dd className="inline">
@@ -87,10 +111,14 @@ export function CourseCard({ course, fit, reasons, showFeeSource = false, childr
         </dl>
       </div>
       <div className="flex flex-col gap-3 sm:items-end sm:text-right">
-        <p>
-          <span className="text-xl font-extrabold text-brand">{formatMoney(course.tuition.amountMinor, course.tuition.currency)}</span>
-          <span className="text-sm text-ink-muted"> / year ({course.tuition.academicYear})</span>
-        </p>
+        {course.tuition ? (
+          <p>
+            <span className="text-xl font-extrabold text-brand">{formatMoney(course.tuition.amountMinor, course.tuition.currency)}</span>
+            <span className="text-sm text-ink-muted"> / year ({course.tuition.academicYear})</span>
+          </p>
+        ) : (
+          <p className="text-sm text-ink-muted">Fee not listed yet</p>
+        )}
         {course.checkCurrentFee ? <StatusPill tone="warning">Check current fee</StatusPill> : null}
         <div className="flex flex-wrap items-center gap-2 sm:justify-end">
           {children}
