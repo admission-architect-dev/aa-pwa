@@ -117,9 +117,15 @@ export function CourseCard({ course, fit, reasons, showFeeSource = false, childr
             <span className="text-sm text-ink-muted"> / year ({course.tuition.academicYear})</span>
           </p>
         ) : (
-          <p className="text-sm text-ink-muted">Fee not listed yet</p>
+          // A course can show before its fee is confirmed: point to the university's own page.
+          <p className="text-sm">
+            <span className="font-semibold">Fee not listed yet: check current fee</span>{" "}
+            <a href={course.courseUrl} target="_blank" rel="noopener noreferrer" className="text-link underline">
+              on the university&apos;s course page
+            </a>
+          </p>
         )}
-        {course.checkCurrentFee ? <StatusPill tone="warning">Check current fee</StatusPill> : null}
+        {course.tuition && course.checkCurrentFee ? <StatusPill tone="warning">Check current fee</StatusPill> : null}
         <div className="flex flex-wrap items-center gap-2 sm:justify-end">
           {children}
           <a

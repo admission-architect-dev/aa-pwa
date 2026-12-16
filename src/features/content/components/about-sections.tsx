@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { SectionHeader } from "@/components/ui/section-header";
 import { TAGLINE } from "@/config/contact";
 import { getJoinLink } from "@/features/auth/server/join-link";
+import { HESA_CREDIT, HESA_LICENCE_URL } from "@/features/university-finder/constants/university.constants";
 
 import { FOUNDER } from "../constants/founder";
 import { joinLabel } from "./home-hero";
@@ -252,6 +253,24 @@ function AboutCallToAction() {
   );
 }
 
+/** Licence credits for data we reuse (HESA Discover Uni is CC BY 4.0, which requires this credit). */
+export function AboutDataSources() {
+  return (
+    <section id="data-sources" aria-labelledby="about-data-title" className={clsx(SECTION, "scroll-mt-24 pt-10 pb-6")}>
+      <h2 id="about-data-title" className="text-lg font-bold text-brand">
+        Data sources
+      </h2>
+      <p className="mt-2 max-w-[720px] text-sm leading-relaxed text-neutral">
+        {HESA_CREDIT}{" "}
+        <a href={HESA_LICENCE_URL} target="_blank" rel="noopener noreferrer" className="text-link underline">
+          Read the CC BY 4.0 licence
+        </a>
+        .
+      </p>
+    </section>
+  );
+}
+
 export function AboutPage() {
   return (
     <>
@@ -264,6 +283,7 @@ export function AboutPage() {
       <AboutWhoWeAre />
       <AboutRoadmap />
       <AboutCallToAction />
+      <AboutDataSources />
     </>
   );
 }

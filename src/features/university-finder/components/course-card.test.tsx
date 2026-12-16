@@ -58,4 +58,16 @@ describe("CourseCard", () => {
     expect(html).not.toMatch(/>(Target|Reach|Safe)</);
     expect(html).toContain("1 Feb 2027");
   });
+
+  it("a course without a confirmed fee says so and links to the university's course page; no source notes on the card", () => {
+    const html = renderToStaticMarkup(<CourseCard course={{ ...course, tuition: null, checkCurrentFee: false } as StudentCourse} fit="target" />);
+    expect(html).toContain("Fee not listed yet: check current fee");
+    expect(html).toMatch(/<a href="https:\/\/www\.test-university\.ac\.uk\/msc-data"[^>]*>on the university&#x27;s course page<\/a>/);
+    expect(html).not.toContain("/ year");
+    expect(html).not.toMatch(/HESA|Discover Uni|CC BY/);
+  });
+
+  it("a course with a fee never carries the HESA credit either (it belongs under the results)", () => {
+    expect(renderToStaticMarkup(<CourseCard course={course} fit="target" />)).not.toMatch(/HESA|Discover Uni|CC BY/);
+  });
 });

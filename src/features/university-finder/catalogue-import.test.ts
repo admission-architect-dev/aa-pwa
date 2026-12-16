@@ -261,3 +261,82 @@ describe.skipIf(!existsSync(UK_FILE))("catalogue import: the UK base file", () =
     expect(parsed.courses.every((course) => course.externalKey !== null && course.active === false && course.tuition === null)).toBe(true);
   }, 120_000);
 });
+
+describe("catalogue import: fees the collector flagged never reach students", () => {
+  const HEADERS = [...COURSE_HEADERS, "x_status", "x_fee_verified"];
+  const REVIEW_HEADERS = ["University name", "Course name", "Level", "Course URL", "Issue", "Detail", "x_course_id"];
+
+  function collectorWorkbook(courses: Row[], review: Row[] | null = null) {
+    const sheets = [
+      { name: "Universities", header: true, rows: [UNI_HEADERS, ...[uniRow()].map((row) => UNI_HEADERS.map((header) => row[header] ?? null))] },
+      { name: "Courses", header: true, rows: [HEADERS, ...courses.map((row) => HEADERS.map((header) => row[header] ?? null))] },
+    ];
+    if (review) sheets.push({ name: "NeedsReview", header: true, rows: [REVIEW_HEADERS, ...review.map((row) => REVIEW_HEADERS.map((header) => row[header] ?? null))] });
+    return readXlsx(writeXlsx(sheets));
+  }
+  const row = (id: string, extra: Row = {}): Row => courseRow({ "Course name": `Course ${id}`, x_course_id: id, "Course URL": `https://www.example.ac.uk/${id}`, x_status: "ok", x_fee_verified: "yes", ...extra });
+
+  it("a verified fee with status ok is kept; earlier-year, year-not-stated and unverified fees import as no fee with an internal reason", () => {
+    const parsed = parseCatalogue(
+      collectorWorkbook([
+        row("OK"),
+        row("EARLIER", { x_status: "needs review: fee for an earlier year", x_fee_verified: "no", "Academic year": "2025/26" }),
+        // Year not stated: the fee columns would fail validation (no academic year) if they weren't dropped.
+        row("NOYEAR", { x_status: "needs review: fee year not stated", x_fee_verified: "no", "Academic year": null }),
+        row("UNVERIFIED", { x_fee_verified: "no" }),
+      ]),
+      TODAY,
+    );
+    expect(parsed.issues).toEqual([]);
+    const byId = new Map(parsed.courses.map((course) => [course.externalIds.courseId, course]));
+    expect(byId.get("OK")).toMatchObject({ tuition: { amountMinor: 1_850_000 }, feeReviewNote: null });
+    for (const id of ["EARLIER", "NOYEAR", "UNVERIFIED"]) expect(byId.get(id)?.tuition, id).toBeNull();
+    expect(byId.get("EARLIER")?.feeReviewNote).toMatch(/fee for an earlier year.*18500 GBP for 2025\/26/);
+    expect(byId.get("NOYEAR")?.feeReviewNote).toMatch(/fee year not stated.*for a year not stated/);
+    expect(byId.get("UNVERIFIED")?.feeReviewNote).toMatch(/not marked verified/);
+    expect(parsed.notices.join(" ")).toMatch(/3 fees are held back from students/);
+  });
+
+  it("a row listed in the NeedsReview sheet loses its fee even when its own status says ok, matched by course ID or by name and page", () => {
+    const parsed = parseCatalogue(
+      collectorWorkbook(
+        [row("BYID"), row("BYNAME"), row("CLEAN")],
+        [
+          { "University name": "Example University", "Course name": "Something else", Issue: "fee for an earlier year", x_course_id: "BYID" },
+          { "University name": "Example University", "Course name": "Course BYNAME", "Course URL": "https://www.example.ac.uk/BYNAME", Issue: "low-confidence extraction" },
+        ],
+      ),
+      TODAY,
+    );
+    const byId = new Map(parsed.courses.map((course) => [course.externalIds.courseId, course]));
+    expect(byId.get("BYID")).toMatchObject({ tuition: null, feeReviewNote: expect.stringMatching(/NeedsReview \(fee for an earlier year\)/) });
+    expect(byId.get("BYNAME")).toMatchObject({ tuition: null, feeReviewNote: expect.stringMatching(/low-confidence extraction/) });
+    expect(byId.get("CLEAN")).toMatchObject({ tuition: { amountMinor: 1_850_000 }, feeReviewNote: null });
+  });
+
+  it("a template file without collector columns keeps its fees, and a NeedsReview sheet without its columns stops the import", () => {
+    expect(parseCatalogue(workbook([uniRow()], [courseRow()]), TODAY).courses[0]).toMatchObject({ tuition: { amountMinor: 1_850_000 }, feeReviewNote: null });
+    const broken = readXlsx(
+      writeXlsx([
+        { name: "Universities", header: true, rows: [UNI_HEADERS, UNI_HEADERS.map((header) => uniRow()[header] ?? null)] },
+        { name: "Courses", header: true, rows: [COURSE_HEADERS, COURSE_HEADERS.map((header) => courseRow()[header] ?? null)] },
+        { name: "NeedsReview", header: true, rows: [["Something"], ["x"]] },
+      ]),
+    );
+    const parsed = parseCatalogue(broken, TODAY);
+    expect(parsed.courses).toEqual([]);
+    expect(parsed.issues.some((issue) => issue.sheet === "NeedsReview" && /Issue/.test(issue.message))).toBe(true);
+  });
+
+  it("the plan records the note, and a re-import that clears the flag restores the fee", () => {
+    const flagged = parseCatalogue(collectorWorkbook([row("X", { x_status: "needs review: fee year not stated", "Academic year": null })]), TODAY);
+    const first = planImport(flagged, { universities: [], courses: [] }, newId);
+    expect(first.courseOps[0]).toMatchObject({ kind: "insert", doc: { tuition: null, feeReviewNote: expect.stringMatching(/fee year not stated/) } });
+    const doc = first.courseOps[0]!.kind === "insert" ? first.courseOps[0]!.doc : null;
+    const existingUni: ExistingUniversity = { _id: "u1", ...(first.universityOps[0]!.kind === "insert" ? first.universityOps[0]!.doc : ({} as never)) };
+    const existing: ExistingCourse = { _id: "c1", universityId: "u1", ...doc! };
+    const fixed = planImport(parseCatalogue(collectorWorkbook([row("X")]), TODAY), { universities: [existingUni], courses: [existing] }, newId);
+    expect(fixed.courseOps[0]).toMatchObject({ kind: "update", set: { tuition: { amountMinor: 1_850_000 }, feeReviewNote: null } });
+    expect(fixed.rows.find((result) => result.sheet === "Courses")?.changes).toEqual(expect.arrayContaining(["fee", "fee review note"]));
+  });
+});

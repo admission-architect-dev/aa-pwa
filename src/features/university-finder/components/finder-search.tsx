@@ -10,13 +10,37 @@ import { fieldErrors } from "@/features/auth/components/field-errors";
 import { toMinor } from "@/features/payments/money";
 import { GRADING_SYSTEMS } from "@/features/profiles/constants/profile.constants";
 
-import { COUNTRY_NAMES, ENTRY_ROUTE_LABELS, ENTRY_ROUTES, type EntryRoute, LEVEL_LABELS, LEVELS, MONTHS } from "../constants/university.constants";
+import { COUNTRY_NAMES, ENTRY_ROUTE_LABELS, ENTRY_ROUTES, type EntryRoute, HESA_CREDIT, HESA_LICENCE_URL, LEVEL_LABELS, LEVELS, MONTHS } from "../constants/university.constants";
 import { NO_GRADE_REASON, SUBJECT_KEYS, SUBJECTS } from "../matching";
 import { addFavourite, explainUniversityResults, removeFavourite, searchUniversities } from "../server/actions";
 import type { SearchResult } from "../server/universities";
 import { CourseCard } from "./course-card";
 
 type Criteria = Parameters<typeof searchUniversities>[0];
+type Paging = { total: number; page: number; pageSize: number };
+
+const count = (value: number) => value.toLocaleString("en-GB", { maximumFractionDigits: 0 });
+
+/** CC BY 4.0 credit under the results (never on course cards or shortlists). */
+export function FinderDataCredit() {
+  return (
+    <p className="text-xs text-ink-muted">
+      {HESA_CREDIT}{" "}
+      <a href={HESA_LICENCE_URL} className="underline" rel="noopener noreferrer" target="_blank">
+        Licence
+      </a>
+    </p>
+  );
+}
+
+/** "Showing 51–100 of 25,842 courses", or the plain count when it fits on one page. */
+export function resultsHeading({ total, page, pageSize }: Paging, shown: number): string {
+  if (total === 0) return "No courses matched";
+  const noun = `course${total === 1 ? "" : "s"}`;
+  if (total <= pageSize && page === 1) return `${count(total)} ${noun} found`;
+  const first = (page - 1) * pageSize + 1;
+  return `Showing ${count(first)}–${count(first + Math.max(shown, 1) - 1)} of ${count(total)} ${noun}`;
+}
 type Level = (typeof LEVELS)[number];
 
 const LEVEL_MESSAGE = "Choose a study level.";
@@ -68,6 +92,7 @@ export function FinderSearch({ countries, savedIds, profileLevel = null, initial
   const [alert, setAlert] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [criteria, setCriteria] = useState<Criteria | null>(null);
+  const [paging, setPaging] = useState<Paging>({ total: 0, page: 1, pageSize: 50 });
   const [filled, setFilled] = useState<string[]>([]);
   const [summary, setSummary] = useState<string | null>(null);
   const [saved, setSaved] = useState<Set<string>>(() => new Set(savedIds));
@@ -81,23 +106,31 @@ export function FinderSearch({ countries, savedIds, profileLevel = null, initial
     setAlert(null);
     setSummary(null);
     if (Object.keys(read.errors).length > 0) return;
+    search(read.criteria, 1);
+  }
+
+  /** Every match is ranked on the server; this asks for one page of 50. */
+  function search(next: Criteria, page: number) {
     startTransition(async () => {
-      const result = await searchUniversities(read.criteria);
+      const result = await searchUniversities({ ...next, page });
       if (!result.ok) {
         setErrors(fieldErrors(result.error));
         setAlert({ tone: "error", text: result.error.details[0]?.message ?? result.error.message });
         return;
       }
-      setCriteria(read.criteria);
+      setSummary(null);
+      setCriteria(next);
       setResults(result.data.results);
+      setPaging({ total: result.data.total, page: result.data.page, pageSize: result.data.pageSize });
       setFilled(result.data.criteria.fromProfile);
+      if (page > 1) document.getElementById("results-heading")?.scrollIntoView({ block: "start" });
     });
   }
 
   function onExplain() {
     if (!criteria) return;
     startExplaining(async () => {
-      const result = await explainUniversityResults(criteria);
+      const result = await explainUniversityResults({ ...criteria, page: paging.page });
       setSummary(result.ok ? result.data.summary : result.error.message);
     });
   }
@@ -261,7 +294,7 @@ export function FinderSearch({ countries, savedIds, profileLevel = null, initial
         <section aria-labelledby="results-heading" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="results-heading" className="text-lg font-extrabold text-brand">
-              {results.length === 0 ? "No courses matched" : `${results.length} course${results.length === 1 ? "" : "s"} found`}
+              {resultsHeading(paging, results.length)}
             </h2>
             {results.length > 0 ? (
               <Button type="button" variant="secondary" onClick={onExplain} disabled={explaining}>
@@ -300,7 +333,21 @@ export function FinderSearch({ countries, savedIds, profileLevel = null, initial
               </li>
             ))}
           </ul>
+          {paging.total > paging.pageSize && criteria ? (
+            <nav aria-label="Result pages" className="flex flex-wrap items-center gap-3">
+              <Button type="button" variant="secondary" onClick={() => search(criteria, paging.page - 1)} disabled={pending || paging.page <= 1}>
+                Previous 50
+              </Button>
+              <span className="text-sm text-ink-muted">
+                Page {count(paging.page)} of {count(Math.ceil(paging.total / paging.pageSize))}
+              </span>
+              <Button type="button" variant="secondary" onClick={() => search(criteria, paging.page + 1)} disabled={pending || paging.page * paging.pageSize >= paging.total}>
+                Next 50
+              </Button>
+            </nav>
+          ) : null}
           <p className="text-xs text-ink-muted">Fees change. Always check the current fee with the university before you apply.</p>
+          <FinderDataCredit />
         </section>
       ) : null}
     </div>

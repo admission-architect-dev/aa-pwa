@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../server/actions", () => ({ searchUniversities: vi.fn(), explainUniversityResults: vi.fn(), addFavourite: vi.fn(), removeFavourite: vi.fn() }));
 
-import { FinderSearch, gradeCompared } from "./finder-search";
+import { HESA_CREDIT } from "../constants/university.constants";
+import { FinderDataCredit, FinderSearch, gradeCompared, resultsHeading } from "./finder-search";
 
 const render = (profileLevel: "masters" | null) => renderToStaticMarkup(<FinderSearch countries={["GB", "CA"]} savedIds={[]} profileLevel={profileLevel} />);
 
@@ -30,5 +31,22 @@ describe("FinderSearch", () => {
   it("treats a result as having no fit when grades couldn't be compared", () => {
     expect(gradeCompared({ fit: "unknown" })).toBe(false);
     expect(gradeCompared({ fit: "target" })).toBe(true);
+  });
+});
+
+describe("FinderSearch at catalogue scale", () => {
+  it("heads results with the total across every page", () => {
+    expect(resultsHeading({ total: 0, page: 1, pageSize: 50 }, 0)).toBe("No courses matched");
+    expect(resultsHeading({ total: 1, page: 1, pageSize: 50 }, 1)).toBe("1 course found");
+    expect(resultsHeading({ total: 37, page: 1, pageSize: 50 }, 37)).toBe("37 courses found");
+    expect(resultsHeading({ total: 25_842, page: 1, pageSize: 50 }, 50)).toBe("Showing 1–50 of 25,842 courses");
+    expect(resultsHeading({ total: 25_842, page: 517, pageSize: 50 }, 42)).toBe("Showing 25,801–25,842 of 25,842 courses");
+  });
+
+  it("credits HESA (CC BY 4.0) under the results with the exact wording and a licence link", () => {
+    const html = renderToStaticMarkup(<FinderDataCredit />);
+    expect(HESA_CREDIT).toBe("Course information contains data from HESA (Discover Uni), licensed under CC BY 4.0. We have selected, reformatted and added to this data.");
+    expect(html).toContain("Course information contains data from HESA (Discover Uni), licensed under CC BY 4.0.");
+    expect(html).toContain('href="https://creativecommons.org/licenses/by/4.0/"');
   });
 });

@@ -54,6 +54,27 @@ export const COURSE_COLUMNS = [
   { header: "x_ucas_code", required: false },
 ] as const satisfies readonly ImportColumn[];
 
+/**
+ * Working columns from the fee collector (catalogue-collector). Not part of the template; read only
+ * to decide whether a row's fee may reach students: `x_status` is "ok" or "needs review: …" (e.g.
+ * "fee for an earlier year", "fee year not stated"), `x_fee_verified` is "yes" only for a checked
+ * fee for the current year.
+ */
+export const COLLECTOR_COLUMNS = [
+  { header: "x_status", required: false },
+  { header: "x_fee_verified", required: false },
+] as const satisfies readonly ImportColumn[];
+
+/** The collector's list of rows a person should look at; a row listed here never gets a student-facing fee. */
+export const NEEDS_REVIEW_SHEET = "NeedsReview";
+export const NEEDS_REVIEW_COLUMNS = [
+  { header: "University name", required: true },
+  { header: "Course name", required: true },
+  { header: "Course URL", required: false },
+  { header: "Issue", required: true },
+  { header: "x_course_id", required: false },
+] as const satisfies readonly ImportColumn[];
+
 export type UniversityHeader = (typeof UNIVERSITY_COLUMNS)[number]["header"];
 export type CourseHeader = (typeof COURSE_COLUMNS)[number]["header"];
 

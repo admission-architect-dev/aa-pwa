@@ -26,9 +26,14 @@ export async function CatalogueList({ basePath, canImport = false }: { basePath:
           Fees to re-check (older than 12 months)
         </Link>
         {canImport ? (
-          <Link href={`${basePath}/import`} className={linkClass}>
-            Import catalogue
-          </Link>
+          <>
+            <Link href={`${basePath}/import`} className={linkClass}>
+              Import catalogue
+            </Link>
+            <Link href={`${basePath}/visibility`} className={linkClass}>
+              Show to students
+            </Link>
+          </>
         ) : null}
       </p>
       {universities.length === 0 ? (
@@ -117,6 +122,12 @@ export async function UniversityEditor({ universityId, basePath, editCourseId }:
                 </Link>
                 {!course.active ? <span className="text-sm text-ink-muted">Hidden</span> : null}
               </CourseCard>
+              {course.feeReviewNote ? (
+                <p className="mt-1 rounded-control border border-line bg-canvas px-3 py-2 text-sm">
+                  <span className="font-semibold">Staff only: </span>
+                  {course.feeReviewNote}
+                </p>
+              ) : null}
             </li>
           ))}
         </ul>

@@ -125,6 +125,8 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   "universities.course_updated": "Course updated",
   "universities.catalogue_import_started": "Catalogue import started",
   "universities.catalogue_imported": "Catalogue imported",
+  "universities.visibility_changed": "Courses shown to / hidden from students",
+  "universities.visibility_started": "Bulk show / hide started",
   "universities.created": "University added",
   "universities.shortlist_removed": "Removed from a shortlist",
   "universities.shortlist_saved": "Added to a shortlist",
