@@ -2,6 +2,16 @@
 
 Production is the live app at `https://theadmissionarchitect.com`, launching 3 December 2026. **Set up and live since 29 November 2026** (database, settings, indexes, Super Admin, scheduler and domain all done); this file is the record of how, and the guide to rebuild it. It runs on Vercel's free **Hobby** plan (owner's decision 2026-11-29, risk **R108**). Vercel's rules limit Hobby to non-commercial use, so move to **Pro** at the first paid client or any warning from Vercel. Staging on Netlify stays as the fallback.
 
+## 17 December 2026: the old Vercel account was closed down (R144)
+
+Vercel paused the old account (`muhammad-ibrahim-sohails-projects`, project `aa-pwa`) for going over the Hobby limit on **Fluid Active CPU** (6h 19m of 4h). Its CPU chart showed about 6–8 minutes a day from 29 Nov to 13 Dec (mostly the scheduler's ~2,350 job calls a day), then ~25 min on 14 Dec, ~2h 15m on 15 Dec and ~1h 50m on 16 Dec (catalogue imports, index jobs and testing; per-route detail had expired). The owner decided to stay on Hobby under a new account. Done on 17 Dec:
+
+- Removed `theadmissionarchitect.com`, `www.` and the `aa-pwa.vercel.app` redirect from the old project, and deleted the domain (with its `staging.` alias) from the old account. DNS stays at Namecheap and was not touched.
+- Deleted the old deploy token (`aa-production-github-deploy`) in Vercel and the `VERCEL_TOKEN` secret in GitHub. The old project was not linked to the repository. The old project itself was kept (not deleted).
+- Still to do by the owner: uninstall the **Vercel** GitHub App from the `admission-architect-dev` organisation (Settings → GitHub Apps).
+
+Settings the old project had, to recreate in the new project (names only; values were never read): `APP_ENV`, `APP_URL`, `TRUST_PROXY_HOPS`, `MONGODB_URI`, `MONGODB_DB`, `AUTH_SECRET`, `JOB_SECRET`, `GROQ_API_KEY`, `TURNSTILE_SECRET_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `STUDENT_SIGN_UP`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `DAILY_API_KEY`, `DAILY_DOMAIN`, and for staging previews `STAGING_PASSWORD`. Secret values can't be read back from Vercel: make new `AUTH_SECRET` (everyone signs in again), `JOB_SECRET` (also update the Cloudflare scheduler) and Atlas password; take the other keys from each service's dashboard.
+
 **GitHub builds the app and uploads it to Vercel** (`.github/workflows/deploy-production.yml`). Vercel never gets access to the private repository.
 
 Rules:
