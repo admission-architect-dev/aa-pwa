@@ -25,6 +25,7 @@ import {
   ENTRY_ROUTES,
   type EntryRoute,
   FEE_CURRENCIES,
+  type FeeCurrency,
   FEE_STALE_MONTHS,
   FIT_LABELS,
   LEVEL_LABELS,
@@ -176,14 +177,14 @@ export function toStaffCourse(course: CourseRecord, university: UniversityRecord
   };
 }
 
-async function universitiesById(ids: readonly string[]): Promise<Map<string, UniversityRecord>> {
+export async function universitiesById(ids: readonly string[]): Promise<Map<string, UniversityRecord>> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return new Map();
   const records = await UniversityModel.find({ _id: op({ $in: unique }) }).lean<UniversityRecord[]>();
   return new Map(records.map((record) => [record._id, record]));
 }
 
-async function coursesById(ids: readonly string[]): Promise<Map<string, CourseRecord>> {
+export async function coursesById(ids: readonly string[]): Promise<Map<string, CourseRecord>> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return new Map();
   const records = await CourseModel.find({ _id: op({ $in: unique }) }).lean<CourseRecord[]>();
@@ -517,7 +518,7 @@ export type SearchPage = { results: SearchResult[]; total: number; page: number;
  * Courses saved before the university copies existed (universityActive / bestRank) are filled
  * in on the next search. Uses the search index, so it costs one quick lookup when nothing is missing.
  */
-async function healCourseCopies(): Promise<void> {
+export async function healCourseCopies(): Promise<void> {
   const missing: string[] = await CourseModel.distinct("universityId", { active: true, universityActive: op({ $exists: false }) });
   if (missing.length > 0) await syncCourseCopies(missing);
 }
@@ -529,15 +530,14 @@ const clamp = (value: unknown) => ({ $max: [0, { $min: [1, value] }] });
  * same weighted score as matchCourses (matching.ts), computed in MongoDB so every match is ranked.
  * Kept in step with matchCourses by a test that compares the two over thousands of courses.
  */
-export function searchPipeline(criteria: Pick<AppliedCriteria, "countries" | "level" | "subjects" | "percent" | "budget" | "ielts" | "intakeMonth" | "entryRoutes"> & { titleQuery?: string }, rates: Rates, weights: Weights, page: number, pageSize: number): object[] {
-  const match: Record<string, unknown> = { active: true, universityActive: true, level: criteria.level };
-  if (criteria.countries.length > 0) match.country = { $in: criteria.countries };
-  if (criteria.subjects.length > 0) match.subject = { $in: criteria.subjects };
-  if (criteria.entryRoutes.length > 0) match.entryRoute = { $in: criteria.entryRoutes };
-  // An IELTS requirement above the student's score rules the course out; no stated requirement doesn't.
-  if (criteria.ielts !== null) match.$or = [{ "english.ielts": null }, { "english.ielts": { $lte: criteria.ielts } }];
+type ScoreCriteria = Pick<AppliedCriteria, "subjects" | "percent" | "intakeMonth"> & { budget: { currency: FeeCurrency; maxMinor: number | null } | null; titleQuery?: string };
 
-  const budgetMax = criteria.budget ? toPkr(criteria.budget.maxMinor, criteria.budget.currency, rates) : null;
+/**
+ * The score, title rule and fee in PKR as MongoDB expressions, shared by the finder search and the
+ * "Find my right fit" results so both rank exactly like matchCourses (matching.ts).
+ */
+export function scoreParts(criteria: ScoreCriteria, rates: Rates, weights: Weights) {
+  const budgetMax = criteria.budget && criteria.budget.maxMinor !== null ? toPkr(criteria.budget.maxMinor, criteria.budget.currency, rates) : null;
   const total = weights.academic + weights.budget + weights.ranking + weights.intake || 1;
   const feePkr = {
     $cond: [
@@ -556,12 +556,24 @@ export function searchPipeline(criteria: Pick<AppliedCriteria, "countries" | "le
   const titleMatch = (regex: string | null) => (regex ? { $regexMatch: { input: "$name", regex, options: "i" } } : false);
   const titleTier = { $cond: [titleMatch(patterns.phrase), 2, { $cond: [titleMatch(patterns.keyword), 1, 0] }] };
   const raw = { $divide: [{ $add: [{ $multiply: [academic, weights.academic] }, { $multiply: [budget, weights.budget] }, { $multiply: [ranking, weights.ranking] }, { $multiply: [intake, weights.intake] }] }, total] };
+  // Same rounding as matchCourses: Math.round(score * 10_000) / 10_000.
+  const score = { $divide: [{ $floor: { $add: [{ $multiply: [raw, 10_000] }, 0.5] } }, 10_000] };
+  return { budgetMax, feePkr, score, titleTier };
+}
+
+export function searchPipeline(criteria: Pick<AppliedCriteria, "countries" | "level" | "subjects" | "percent" | "budget" | "ielts" | "intakeMonth" | "entryRoutes"> & { titleQuery?: string }, rates: Rates, weights: Weights, page: number, pageSize: number): object[] {
+  const match: Record<string, unknown> = { active: true, universityActive: true, level: criteria.level };
+  if (criteria.countries.length > 0) match.country = { $in: criteria.countries };
+  if (criteria.subjects.length > 0) match.subject = { $in: criteria.subjects };
+  if (criteria.entryRoutes.length > 0) match.entryRoute = { $in: criteria.entryRoutes };
+  // An IELTS requirement above the student's score rules the course out; no stated requirement doesn't.
+  if (criteria.ielts !== null) match.$or = [{ "english.ielts": null }, { "english.ielts": { $lte: criteria.ielts } }];
+  const { budgetMax, feePkr, score, titleTier } = scoreParts(criteria, rates, weights);
 
   return [
     { $match: match },
     ...(budgetMax !== null ? [{ $addFields: { feePkr } }, { $match: { $or: [{ feePkr: null }, { feePkr: { $lte: budgetMax } }] } }] : []),
-    // Same rounding as matchCourses: Math.round(score * 10_000) / 10_000.
-    { $project: { score: { $divide: [{ $floor: { $add: [{ $multiply: [raw, 10_000] }, 0.5] } }, 10_000] }, titleTier } },
+    { $project: { score, titleTier } },
     { $facet: { total: [{ $count: "n" }], page: [{ $sort: { titleTier: -1, score: -1, _id: 1 } }, { $skip: (page - 1) * pageSize }, { $limit: pageSize }] } },
   ];
 }
@@ -737,7 +749,7 @@ export async function favouriteIds(userId: string): Promise<string[]> {
 }
 
 /** Students never see a course that is inactive, or whose university is inactive. */
-function visibleToStudents(course: CourseRecord, university: UniversityRecord | undefined): boolean {
+export function visibleToStudents(course: CourseRecord, university: UniversityRecord | undefined): boolean {
   return course.active && university?.active === true;
 }
 

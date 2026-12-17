@@ -97,3 +97,11 @@ export const INTEGRATED_MASTERS_QUALIFICATION = /^\s*(?:M(?:Eng|Sci|Pharm|Chem|P
 export function isIntegratedMasters(level: Level, qualificationType: string | null | undefined): boolean {
   return (level === "bachelors" || level === "masters") && INTEGRATED_MASTERS_QUALIFICATION.test(qualificationType ?? "");
 }
+
+/**
+ * A course has a placement year when its features say so (catalogue "Course features" column).
+ * Read at search time, so no stored field or backfill is needed.
+ */
+export const PLACEMENT_FEATURE = /placement|sandwich|year in industry|industrial (?:training|year)|work placement/i;
+/** Entry routes that include or offer a foundation year. */
+export const FOUNDATION_ROUTES = ["includes_foundation", "foundation_available"] as const;
