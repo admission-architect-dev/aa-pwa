@@ -52,6 +52,25 @@ describe("xlsx reader and writer", () => {
 });
 
 describe("catalogue import: parse", () => {
+  it("files MEng, MSci and MPharm courses as Integrated Master's, never MPhil or a plain BSc (QA 17 Dec)", () => {
+    const parsed = parseCatalogue(
+      workbook(
+        [uniRow()],
+        [
+          courseRow({ "Course name": "MEng Civil Engineering", "Qualification type": "MEng", x_course_id: "EX-MENG" }),
+          courseRow({ "Course name": "MSci Chemistry", Level: "Master's", "Qualification type": "MSci (Hons)", x_course_id: "EX-MSCI" }),
+          courseRow({ "Course name": "MPharm Pharmacy", Level: "Integrated Master's", "Qualification type": "MPharm", x_course_id: "EX-MPHARM" }),
+          courseRow({ "Course name": "MPhil Economics", Level: "Master's", "Qualification type": "MPhil", x_course_id: "EX-MPHIL" }),
+          courseRow({ "Course name": "BSc Mathematics", "Qualification type": "BSc", x_course_id: "EX-BSC" }),
+          courseRow({ "Course name": "Foundation Engineering", Level: "Foundation year", "Entry route": null, "Qualification type": "MEng", x_course_id: "EX-FY" }),
+        ],
+      ),
+      TODAY,
+    );
+    expect(parsed.issues).toEqual([]);
+    expect(parsed.courses.map((course) => course.level)).toEqual(["integrated_masters", "integrated_masters", "integrated_masters", "masters", "bachelors", "foundation"]);
+  });
+
   it("the template's example rows are valid, with the new levels, entry route and optional fields", () => {
     const parsed = parseCatalogue(
       workbook(

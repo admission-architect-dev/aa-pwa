@@ -3,12 +3,14 @@
  * "foundation" is an International Foundation Year (pre-degree); "diploma" is an HND or a
  * Foundation Degree. Together with "Entry route" they cover students not eligible for direct entry.
  */
-export const LEVELS = ["foundation", "diploma", "bachelors", "masters", "phd"] as const;
+export const LEVELS = ["foundation", "diploma", "bachelors", "integrated_masters", "masters", "phd"] as const;
 export type Level = (typeof LEVELS)[number];
 export const LEVEL_LABELS: Record<Level, string> = {
   foundation: "Foundation year",
   diploma: "HND / Foundation degree",
   bachelors: "Bachelor's",
+  // QA 17 Dec: 4–5 year undergraduate master's (MEng, MSci, MPharm…), entered after school like a bachelor's.
+  integrated_masters: "Integrated Master's",
   masters: "Master's",
   phd: "PhD",
 };
@@ -84,3 +86,14 @@ export const FIT_LABELS = { reach: "Reach", target: "Target", safe: "Safe", unkn
  */
 export const HESA_CREDIT = "Course information contains data from HESA (Discover Uni), licensed under CC BY 4.0. We have selected, reformatted and added to this data.";
 export const HESA_LICENCE_URL = "https://creativecommons.org/licenses/by/4.0/";
+
+/**
+ * Integrated master's qualifications (QA 17 Dec). A course filed as a bachelor's or master's with one
+ * of these qualification types is an "Integrated Master's" (catalogue import, one-time relabel script).
+ * Not MPhil or MRes: those are postgraduate research degrees.
+ */
+export const INTEGRATED_MASTERS_QUALIFICATION = /^\s*(?:M(?:Eng|Sci|Pharm|Chem|Phys|Math|Maths|Comp|Biol|Biochem|Geog|Geol|EnvSci|Nurs|Optom|Psych|Arch|Des)\b|integrated master)/i;
+
+export function isIntegratedMasters(level: Level, qualificationType: string | null | undefined): boolean {
+  return (level === "bachelors" || level === "masters") && INTEGRATED_MASTERS_QUALIFICATION.test(qualificationType ?? "");
+}
