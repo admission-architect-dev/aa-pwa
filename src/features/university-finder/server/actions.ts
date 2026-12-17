@@ -17,6 +17,7 @@ import { applyCatalogueImportDefinition, prepareCataloguePreviewDefinition, star
 import { previewVisibilityDefinition, startVisibilityDefinition, stepVisibilityDefinition } from "./catalogue-visibility";
 import { getFinderQuizDefinition, saveFinderQuizDefinition, studentFinderQuizDefinition } from "./finder-quiz";
 import { rightFitDefinition } from "./right-fit";
+import { costGuideDefinition } from "./cost-guide";
 
 /** Catalogue import (Admin and Super Admin only, R140): announce the file, then its parts go to the parts route. */
 export const startCatalogueUpload = defineAction(startCatalogueUploadDefinition);
@@ -47,3 +48,5 @@ export const saveFinderQuiz = defineAction(saveFinderQuizDefinition);
 export const getStudentFinderQuiz = defineAction(studentFinderQuizDefinition);
 /** "Find my right fit" results from the saved answers: rated and "Can't rate yet" groups with counts. */
 export const getRightFitResults = defineAction(rightFitDefinition);
+/** Typical yearly tuition per country, for the quiz's "Don't know" budget answer. */
+export const getCostGuide = defineAction(costGuideDefinition);
