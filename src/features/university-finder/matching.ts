@@ -79,7 +79,7 @@ export type Rates = Record<FeeCurrency, number>;
 export type Fit = "reach" | "target" | "safe" | "unknown";
 export type Match = { id: string; score: number; fit: Fit; reasons: string[]; /** 2 title has the typed words, 1 title has a subject word, 0 neither. */ titleTier: number };
 
-const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * QA 17 Dec: "Computer science" put "BA Concept Art…" first. Titles containing the typed words rank

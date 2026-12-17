@@ -16,6 +16,7 @@ import {
 import { applyCatalogueImportDefinition, prepareCataloguePreviewDefinition, startCatalogueUploadDefinition } from "./catalogue-import";
 import { previewVisibilityDefinition, startVisibilityDefinition, stepVisibilityDefinition } from "./catalogue-visibility";
 import { getFinderQuizDefinition, saveFinderQuizDefinition, studentFinderQuizDefinition } from "./finder-quiz";
+import { rightFitDefinition } from "./right-fit";
 
 /** Catalogue import (Admin and Super Admin only, R140): announce the file, then its parts go to the parts route. */
 export const startCatalogueUpload = defineAction(startCatalogueUploadDefinition);
@@ -44,3 +45,5 @@ export const getFinderQuiz = defineAction(getFinderQuizDefinition);
 export const saveFinderQuiz = defineAction(saveFinderQuizDefinition);
 /** Staff and the assigned mentor: a student's quiz answers. */
 export const getStudentFinderQuiz = defineAction(studentFinderQuizDefinition);
+/** "Find my right fit" results from the saved answers: rated and "Can't rate yet" groups with counts. */
+export const getRightFitResults = defineAction(rightFitDefinition);
