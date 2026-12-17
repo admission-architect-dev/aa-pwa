@@ -15,6 +15,7 @@ import {
 
 import { applyCatalogueImportDefinition, prepareCataloguePreviewDefinition, startCatalogueUploadDefinition } from "./catalogue-import";
 import { previewVisibilityDefinition, startVisibilityDefinition, stepVisibilityDefinition } from "./catalogue-visibility";
+import { getFinderQuizDefinition, saveFinderQuizDefinition, studentFinderQuizDefinition } from "./finder-quiz";
 
 /** Catalogue import (Admin and Super Admin only, R140): announce the file, then its parts go to the parts route. */
 export const startCatalogueUpload = defineAction(startCatalogueUploadDefinition);
@@ -37,3 +38,9 @@ export const saveShortlistItem = defineAction(saveShortlistItemDefinition);
 export const removeShortlistItem = defineAction(removeShortlistItemDefinition);
 export const saveUniversity = defineAction(saveUniversityDefinition);
 export const saveCourse = defineAction(saveCourseDefinition);
+
+/** "Find my right fit" quiz: the student's own answers (save also handles "Edit my answers"). */
+export const getFinderQuiz = defineAction(getFinderQuizDefinition);
+export const saveFinderQuiz = defineAction(saveFinderQuizDefinition);
+/** Staff and the assigned mentor: a student's quiz answers. */
+export const getStudentFinderQuiz = defineAction(studentFinderQuizDefinition);
