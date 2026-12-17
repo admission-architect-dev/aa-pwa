@@ -36,7 +36,11 @@ export const LEVELS_FOR_QUALIFICATION: Record<NonNullable<QuizAnswers["qualifica
 };
 
 const LAKH = 100_000;
-/** Band edges in PKR (per year, including living). "Over 1 crore" has no ceiling; "Don't know" no filter. */
+/**
+ * Band edges in PKR (per year, including living). "Over 1 crore" has no ceiling; "Don't know" no filter.
+ * R145: courses only have a tuition fee, so the ceiling is compared with tuition alone, and the
+ * budget reason says so ("tuition_only"). Only the ceiling filters; cheaper courses always show.
+ */
 export const BUDGET_FOR_BAND: Record<NonNullable<QuizAnswers["budgetBand"]>, { min: number; max: number | null } | null> = {
   under_30_lakh: { min: 0, max: 30 * LAKH },
   "30_60_lakh": { min: 30 * LAKH, max: 60 * LAKH },

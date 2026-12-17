@@ -10,7 +10,16 @@ export type ReasonResult = "met" | "close" | "missing" | "not_met" | "unknown" |
 
 export type FitReason =
   | { type: "grades"; result: Exclude<ReasonResult, "feature">; values: { studentPercent: number | null; minimumPercent: number | null } }
-  | { type: "budget"; result: "met" | "not_met" | "unknown"; values: { feePkr: number | null; budgetMaxPkr: number } }
+  | {
+      type: "budget";
+      result: "met" | "not_met" | "unknown";
+      /**
+       * R145: the quiz budget is per year *including living costs*, but we only know tuition, so
+       * "met" means tuition alone fits under the whole budget. The screen must say so; we never
+       * guess a living cost.
+       */
+      values: { feePkr: number | null; budgetMaxPkr: number; compares: "tuition_only"; budgetIncludesLiving: true };
+    }
   | { type: "english"; result: "met" | "missing" | "not_met" | "unknown"; values: { requiredIelts: number | null; studentIelts: number | null } }
   | { type: "placement_year"; result: "feature"; values: Record<string, never> }
   | { type: "foundation_route"; result: "feature"; values: { entryRoute: EntryRoute } };
@@ -34,7 +43,7 @@ export function fitReasons(course: ReasonCourse, student: ReasonStudent): FitRea
   }
 
   if (student.budgetMaxPkr !== null) {
-    const values = { feePkr: course.feePkr, budgetMaxPkr: student.budgetMaxPkr };
+    const values = { feePkr: course.feePkr, budgetMaxPkr: student.budgetMaxPkr, compares: "tuition_only" as const, budgetIncludesLiving: true as const };
     reasons.push({ type: "budget", result: course.feePkr === null ? "unknown" : course.feePkr <= student.budgetMaxPkr ? "met" : "not_met", values });
   }
 
