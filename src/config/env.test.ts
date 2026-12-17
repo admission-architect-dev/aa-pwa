@@ -86,6 +86,14 @@ describe("loadEnv (SRD 2.4: secrets server-only, validated with Zod)", () => {
     expect(() => loadEnv({ ...masked, EMAIL_FROM: undefined, NEXT_PHASE: "phase-production-build" })).toThrow(/EMAIL_FROM/);
   });
 
+  it("R139: a Sensitive MONGODB_DB (a placeholder in GitHub builds) doesn't block the build; at run time it is still checked", () => {
+    const placeholder = { ...productionSecrets, MONGODB_DB: "[sensitive value hidden]" };
+    const built = loadEnv({ ...placeholder, NEXT_PHASE: "phase-production-build" });
+    expect(built.mongodbDb ?? null).toBeNull();
+    expect(() => loadEnv(placeholder)).toThrow(/MONGODB_DB/);
+    expect(loadEnv({ ...productionSecrets, MONGODB_DB: "aa_production" }).mongodbDb).toBe("aa_production");
+  });
+
   it("requires TRUST_PROXY_HOPS of at least 1 in staging and production (otherwise everyone shares one rate limit)", () => {
     expect(() => loadEnv({ ...productionSecrets, TRUST_PROXY_HOPS: undefined })).toThrow(/TRUST_PROXY_HOPS/);
     expect(() => loadEnv({ ...productionSecrets, TRUST_PROXY_HOPS: "0" })).toThrow(/TRUST_PROXY_HOPS/);

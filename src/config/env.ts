@@ -196,7 +196,9 @@ function fail(problems: string[]): never {
  * in full, and with them unset during the build any accidental build-time use
  * fails loudly (no database link, job endpoints refuse every call).
  */
-const NOT_NEEDED_TO_BUILD = ["MONGODB_URI", "AUTH_SECRET", "JOB_SECRET", "DAILY_API_KEY"] as const;
+// MONGODB_DB too: Vercel gives GitHub builds a placeholder for any Sensitive setting (R139),
+// and twice on 17 Dec 2026 that placeholder failed the database-name check.
+const NOT_NEEDED_TO_BUILD = ["MONGODB_URI", "MONGODB_DB", "AUTH_SECRET", "JOB_SECRET", "DAILY_API_KEY"] as const;
 
 /**
  * Parses and checks environment variables. Throws a readable list of problems
