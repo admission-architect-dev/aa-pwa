@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BookingModel } from "@/features/bookings/server/booking.model";
 import { eraseUser } from "@/features/profiles/server/privacy";
@@ -18,6 +18,7 @@ import {
   staleFeeReport,
   studentShortlist,
 } from "@/features/university-finder/server/universities";
+import { AiInvalidOutputError, AiUnavailableError } from "@/lib/ai/ai-errors";
 import type { AiGateway } from "@/lib/ai/gateway";
 import type { SessionUser } from "@/lib/auth/session";
 
@@ -251,6 +252,33 @@ describe("UNI university finder", () => {
 
     deps = { ...baseDeps, ai: { completeJson: async (request) => request.schema.parse({ summary: "Consider Stanford University.", universitiesMentioned: [] }) } };
     expect(expectOk(await runAs(explainDefinition, search, student, deps))).toEqual({ summary: EXPLANATION_FALLBACK, grounded: false });
+  });
+
+  it("QA 17 Dec: a badly shaped AI reply is retried and logged; a provider failure is logged with its reason", async () => {
+    await course(await university("Retry Uni"), "MSc Retry");
+    const student = await makeUser("student");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    let call = 0;
+    deps = {
+      ...baseDeps,
+      ai: {
+        completeJson: async (request) => {
+          call += 1;
+          if (call === 1) throw new AiInvalidOutputError();
+          return request.schema.parse({ summary: "Retry Uni is listed.", universitiesMentioned: ["Retry Uni"] });
+        },
+      },
+    };
+    expect(expectOk(await runAs(explainDefinition, search, student, deps))).toEqual({ summary: "Retry Uni is listed.", grounded: true });
+    expect(call).toBe(2);
+
+    deps = { ...baseDeps, ai: { completeJson: async () => Promise.reject(new AiUnavailableError("status 429")) } };
+    const failed = await runAs(explainDefinition, search, student, deps);
+    expect(failed.ok).toBe(false);
+    const logged = errors.mock.calls.map(([line]) => String(line)).filter((line) => line.includes("uni.explanation_failed"));
+    expect(logged.some((line) => line.includes("invalid_output"))).toBe(true);
+    expect(logged.some((line) => line.includes("status 429"))).toBe(true);
+    errors.mockRestore();
   });
 
   it("deleting an account removes favourites and the shortlist", async () => {

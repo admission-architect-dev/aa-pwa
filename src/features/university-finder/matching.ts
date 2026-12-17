@@ -41,6 +41,8 @@ export function subjectsFor(major: string): SubjectKey[] {
 
 export type MatchCourse = {
   id: string;
+  /** Course title, used only to put title matches first. */
+  name: string;
   universityName: string;
   country: string;
   level: Level;
@@ -66,6 +68,8 @@ export type MatchInput = {
   budget: { minMinor: number; maxMinor: number; currency: FeeCurrency } | null;
   ielts: number | null;
   intakeMonth: number | null;
+  /** What the student typed as their subject; titles containing it come first. */
+  titleQuery?: string;
 };
 
 export type Weights = { academic: number; budget: number; ranking: number; intake: number };
@@ -73,13 +77,31 @@ export type Weights = { academic: number; budget: number; ranking: number; intak
 export type Rates = Record<FeeCurrency, number>;
 /** "unknown" when grades can't be compared (QA #39): never a guessed "target". */
 export type Fit = "reach" | "target" | "safe" | "unknown";
-export type Match = { id: string; score: number; fit: Fit; reasons: string[] };
+export type Match = { id: string; score: number; fit: Fit; reasons: string[]; /** 2 title has the typed words, 1 title has a subject word, 0 neither. */ titleTier: number };
+
+const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * QA 17 Dec: "Computer science" put "BA Concept Art…" first. Titles containing the typed words rank
+ * first, then titles with a word from the searched subjects, then the rest. Returned as regex sources
+ * (letters, digits and spaces only, escaped) so MongoDB and matchCourses apply exactly the same rule.
+ */
+export function titlePatterns(titleQuery: string | undefined, subjects: readonly SubjectKey[]): { phrase: string | null; keyword: string | null } {
+  const words = (titleQuery ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const phrase = words.length >= 3 ? `\\b${words.split(" ").map(escapeRegex).join("\\s+")}` : null;
+  const keywords = [...new Set(subjects.flatMap((key) => SUBJECTS[key].keywords))].map((keyword) => keyword.split(" ").map(escapeRegex).join("\\s+"));
+  const keyword = keywords.length > 0 ? `\\b(?:${keywords.join("|")})s?\\b` : null;
+  return { phrase, keyword };
+}
+
+export function titleTier(name: string, patterns: { phrase: string | null; keyword: string | null }): number {
+  if (patterns.phrase && new RegExp(patterns.phrase, "i").test(name)) return 2;
+  if (patterns.keyword && new RegExp(patterns.keyword, "i").test(name)) return 1;
+  return 0;
+}
 
 /** The reason given when grades can't be compared; the fit is then "unknown". */
 export const NO_GRADE_REASON = "No grade comparison possible: the requirement or your grade isn't known.";
-
-/** Given when a budget is set but the course's fee isn't known yet (it isn't filtered out). */
-export const FEE_UNKNOWN_REASON = "The fee isn't confirmed yet: check the current fee before you apply.";
 
 /** CGPA on any scale → percentage. */
 export function toPercent(score: number, scale: "cgpa_4" | "cgpa_5" | "cgpa_10" | "percentage"): number {
@@ -94,6 +116,7 @@ export function toPkr(minor: number, currency: FeeCurrency, rates: Rates): numbe
 export function matchCourses(courses: readonly MatchCourse[], input: MatchInput, weights: Weights, rates: Rates, limit = 50): Match[] {
   const total = weights.academic + weights.budget + weights.ranking + weights.intake || 1;
   const results: Match[] = [];
+  const patterns = titlePatterns(input.titleQuery, input.subjects);
   for (const course of courses) {
     if (input.countries.length > 0 && !input.countries.includes(course.country)) continue;
     if (course.level !== input.level) continue;
@@ -121,13 +144,13 @@ export function matchCourses(courses: readonly MatchCourse[], input: MatchInput,
       }
     } else reasons.push(NO_GRADE_REASON);
     const budget = budgetMax && fee !== null ? Math.max(0, Math.min(1, 1 - fee / budgetMax + 0.5)) : 0.5;
+    // No reason when the fee is unknown: the card already says "Fee not listed yet" (QA, 17 Dec).
     if (budgetMax && fee !== null) reasons.push("The yearly tuition fits your budget.");
-    else if (budgetMax) reasons.push(FEE_UNKNOWN_REASON);
     const ranking = course.bestRank ? Math.max(0, 1 - Math.log10(course.bestRank) / 3) : 0.3;
     const intake = input.intakeMonth === null ? 0.5 : course.intakes.includes(input.intakeMonth) ? 1 : 0;
     if (input.intakeMonth !== null) reasons.push(intake ? "It has an intake when you want to start." : "It doesn't list an intake in your chosen month.");
     const score = (academic * weights.academic + budget * weights.budget + ranking * weights.ranking + intake * weights.intake) / total;
-    results.push({ id: course.id, score: Math.round(score * 10_000) / 10_000, fit, reasons });
+    results.push({ id: course.id, score: Math.round(score * 10_000) / 10_000, fit, reasons, titleTier: titleTier(course.name, patterns) });
   }
-  return results.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).slice(0, limit);
+  return results.sort((a, b) => b.titleTier - a.titleTier || b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).slice(0, limit);
 }

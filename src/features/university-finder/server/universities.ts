@@ -10,6 +10,7 @@ import { ProfileModel, TestScoreModel } from "@/features/profiles/server/profile
 import { getSettings } from "@/features/settings/server/settings";
 import type { GuardDefinition } from "@/lib/access/guard";
 import { aiGatewayFor } from "@/lib/ai/gateway";
+import { AiInvalidOutputError, AiUnavailableError } from "@/lib/ai/ai-errors";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import type { SessionUser } from "@/lib/auth/session";
 import { op } from "@/lib/db/connect";
@@ -37,7 +38,7 @@ import {
 } from "../constants/university.constants";
 import { isGrounded } from "../grounding";
 import { academicYear, countryCode, httpsUrl, isoDate, isUniversitySource, MAX_TUITION_MINOR, siteHost, webUrl } from "../schemas/catalogue.schema";
-import { type Fit, type MatchCourse, matchCourses, type Rates, SUBJECT_KEYS, type SubjectKey, subjectsFor, toPercent, toPkr, type Weights } from "../matching";
+import { type Fit, type MatchCourse, matchCourses, type Rates, SUBJECT_KEYS, type SubjectKey, subjectsFor, titlePatterns, toPercent, toPkr, type Weights } from "../matching";
 import { CourseModel, type CourseRecord, FavouriteModel, ShortlistModel, type ShortlistRecord, UniversityModel, type UniversityRecord } from "./university.model";
 
 type UniDeps = Pick<ServerDeps, "env" | "clock" | "email"> & { ai?: ServerDeps["ai"] };
@@ -425,6 +426,8 @@ export type AppliedCriteria = {
   ielts: number | null;
   intakeMonth: number | null;
   entryRoutes: EntryRoute[];
+  /** The subject the student typed (titles containing it come first). */
+  titleQuery: string;
   fromProfile: string[];
 };
 
@@ -481,7 +484,7 @@ async function criteriaFor(input: SearchInput, userId: string): Promise<AppliedC
   }
   // Profile countries outside the configured list are simply ignored.
   countries = countries.filter((country) => !unknown.includes(country));
-  return { countries, level, subjects, percent, budget, ielts, intakeMonth, entryRoutes: input.entryRoutes, fromProfile };
+  return { countries, level, subjects, percent, budget, ielts, intakeMonth, entryRoutes: input.entryRoutes, titleQuery: input.major, fromProfile };
 }
 
 export async function ratesAndWeights(): Promise<{ rates: Rates; weights: { academic: number; budget: number; ranking: number; intake: number } }> {
@@ -526,7 +529,7 @@ const clamp = (value: unknown) => ({ $max: [0, { $min: [1, value] }] });
  * same weighted score as matchCourses (matching.ts), computed in MongoDB so every match is ranked.
  * Kept in step with matchCourses by a test that compares the two over thousands of courses.
  */
-export function searchPipeline(criteria: Pick<AppliedCriteria, "countries" | "level" | "subjects" | "percent" | "budget" | "ielts" | "intakeMonth" | "entryRoutes">, rates: Rates, weights: Weights, page: number, pageSize: number): object[] {
+export function searchPipeline(criteria: Pick<AppliedCriteria, "countries" | "level" | "subjects" | "percent" | "budget" | "ielts" | "intakeMonth" | "entryRoutes"> & { titleQuery?: string }, rates: Rates, weights: Weights, page: number, pageSize: number): object[] {
   const match: Record<string, unknown> = { active: true, universityActive: true, level: criteria.level };
   if (criteria.countries.length > 0) match.country = { $in: criteria.countries };
   if (criteria.subjects.length > 0) match.subject = { $in: criteria.subjects };
@@ -548,14 +551,18 @@ export function searchPipeline(criteria: Pick<AppliedCriteria, "countries" | "le
   const budget = budgetMax ? { $cond: [{ $ne: ["$feePkr", null] }, clamp({ $add: [{ $subtract: [1, { $divide: ["$feePkr", budgetMax] }] }, 0.5] }), 0.5] } : 0.5;
   const ranking = { $cond: [{ $and: [{ $isNumber: "$bestRank" }, { $gt: ["$bestRank", 0] }] }, { $max: [0, { $subtract: [1, { $divide: [{ $log10: "$bestRank" }, 3] }] }] }, 0.3] };
   const intake = criteria.intakeMonth === null ? 0.5 : { $cond: [{ $in: [criteria.intakeMonth, { $ifNull: ["$intakes", []] }] }, 1, 0] };
+  // Same title rule as matchCourses (titlePatterns): typed words, then a subject word, then the rest.
+  const patterns = titlePatterns(criteria.titleQuery, criteria.subjects);
+  const titleMatch = (regex: string | null) => (regex ? { $regexMatch: { input: "$name", regex, options: "i" } } : false);
+  const titleTier = { $cond: [titleMatch(patterns.phrase), 2, { $cond: [titleMatch(patterns.keyword), 1, 0] }] };
   const raw = { $divide: [{ $add: [{ $multiply: [academic, weights.academic] }, { $multiply: [budget, weights.budget] }, { $multiply: [ranking, weights.ranking] }, { $multiply: [intake, weights.intake] }] }, total] };
 
   return [
     { $match: match },
     ...(budgetMax !== null ? [{ $addFields: { feePkr } }, { $match: { $or: [{ feePkr: null }, { feePkr: { $lte: budgetMax } }] } }] : []),
     // Same rounding as matchCourses: Math.round(score * 10_000) / 10_000.
-    { $project: { score: { $divide: [{ $floor: { $add: [{ $multiply: [raw, 10_000] }, 0.5] } }, 10_000] } } },
-    { $facet: { total: [{ $count: "n" }], page: [{ $sort: { score: -1, _id: 1 } }, { $skip: (page - 1) * pageSize }, { $limit: pageSize }] } },
+    { $project: { score: { $divide: [{ $floor: { $add: [{ $multiply: [raw, 10_000] }, 0.5] } }, 10_000] }, titleTier } },
+    { $facet: { total: [{ $count: "n" }], page: [{ $sort: { titleTier: -1, score: -1, _id: 1 } }, { $skip: (page - 1) * pageSize }, { $limit: pageSize }] } },
   ];
 }
 
@@ -570,6 +577,7 @@ export async function runSearch(criteria: AppliedCriteria, now: Date, page = 1):
   // Reasons and fit for the page come from matchCourses itself, on the same records.
   const candidates: MatchCourse[] = [...courses.values()].map((course) => ({
     id: course._id,
+    name: course.name,
     universityName: course.universityName,
     country: course.country,
     level: course.level,
@@ -672,7 +680,11 @@ export const explainDefinition = {
           requestId: `uni-explain-${user.id}-${attempt}`,
           userId: user.id,
         });
-      } catch {
+      } catch (error) {
+        // QA 17 Dec: a reply in the wrong shape is worth another try; say why in the logs either way (no content logged).
+        const reason = error instanceof AiInvalidOutputError ? "invalid_output" : error instanceof AiUnavailableError ? error.message : "unexpected";
+        console.error(JSON.stringify({ level: "error", event: "uni.explanation_failed", attempt, reason }));
+        if (error instanceof AiInvalidOutputError) continue;
         throw new AppError("DEPENDENCY_UNAVAILABLE", "The summary isn't available right now. Please try again later.");
       }
       if (isGrounded(reply.summary, reply.universitiesMentioned, allowed)) return { summary: reply.summary.trim(), grounded: true };

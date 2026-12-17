@@ -28,7 +28,8 @@ type CourseCardProps = {
 export function CourseCard({ course, fit, reasons, showFeeSource = false, children }: CourseCardProps) {
   const months = course.durationMonths;
   const length = months % 12 === 0 ? `${months / 12} year${months === 12 ? "" : "s"}` : `${months} months`;
-  const intakes = course.intakes.length ? course.intakes.map((month) => MONTHS[month - 1]).join(", ") : "Start dates not listed";
+  // No start dates yet: leave the line out rather than say "not listed" on every card (QA, 17 Dec).
+  const intakes = course.intakes.length ? ` · ${course.intakes.map((month) => MONTHS[month - 1]).join(", ")}` : "";
   return (
     <article className="grid gap-4 rounded-[22px] border border-line bg-surface p-5 sm:grid-cols-[1fr_auto]">
       <div className="flex min-w-0 flex-col gap-2">
@@ -38,7 +39,8 @@ export function CourseCard({ course, fit, reasons, showFeeSource = false, childr
         </header>
         <p className="text-sm text-ink-muted">
           {course.universityName} · {course.city ? `${course.city}, ` : ""}
-          {COUNTRY_NAMES[course.country] ?? course.country} · {LEVEL_LABELS[course.level]}, {length} · {intakes}
+          {COUNTRY_NAMES[course.country] ?? course.country} · {LEVEL_LABELS[course.level]}, {length}
+          {intakes}
         </p>
         {reasons && reasons.length > 0 ? (
           <ul className="flex flex-col gap-1 text-sm text-ink">
