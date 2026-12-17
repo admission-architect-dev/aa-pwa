@@ -63,12 +63,15 @@ describe("catalogue import: parse", () => {
           courseRow({ "Course name": "MPhil Economics", Level: "Master's", "Qualification type": "MPhil", x_course_id: "EX-MPHIL" }),
           courseRow({ "Course name": "BSc Mathematics", "Qualification type": "BSc", x_course_id: "EX-BSC" }),
           courseRow({ "Course name": "Foundation Engineering", Level: "Foundation year", "Entry route": null, "Qualification type": "MEng", x_course_id: "EX-FY" }),
+          // Discover Uni rows (18 Dec): "Degree", with the marker only in the features.
+          courseRow({ "Course name": "MEng Mechanical Engineering", "Qualification type": "Degree", "Course features": "placement year option; integrated master's (undergraduate)", x_course_id: "EX-DU-MENG" }),
+          courseRow({ "Course name": "BEng Mechanical Engineering", "Qualification type": "Degree", "Course features": "includes foundation year", x_course_id: "EX-DU-BENG" }),
         ],
       ),
       TODAY,
     );
     expect(parsed.issues).toEqual([]);
-    expect(parsed.courses.map((course) => course.level)).toEqual(["integrated_masters", "integrated_masters", "integrated_masters", "masters", "bachelors", "foundation"]);
+    expect(parsed.courses.map((course) => course.level)).toEqual(["integrated_masters", "integrated_masters", "integrated_masters", "masters", "bachelors", "foundation", "integrated_masters", "bachelors"]);
   });
 
   it("the template's example rows are valid, with the new levels, entry route and optional fields", () => {

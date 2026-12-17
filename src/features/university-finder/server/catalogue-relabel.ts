@@ -6,7 +6,7 @@ import type { GuardDefinition } from "@/lib/access/guard";
 import { recordAudit } from "@/lib/audit/record-audit";
 import { op } from "@/lib/db/connect";
 
-import { INTEGRATED_MASTERS_QUALIFICATION, type Level } from "../constants/university.constants";
+import { INTEGRATED_MASTERS_FEATURE, INTEGRATED_MASTERS_QUALIFICATION, type Level } from "../constants/university.constants";
 import { CourseModel } from "./university.model";
 
 const relabelInput = z.object({ apply: z.enum(["yes"]).optional() });
@@ -21,7 +21,11 @@ export const catalogueRelabelJobDefinition = {
   access: { kind: "job" },
   input: relabelInput,
   handler: async (input) => {
-    const filter = { level: op({ $in: ["bachelors", "masters"] as Level[] }), qualificationType: op({ $regex: INTEGRATED_MASTERS_QUALIFICATION }) };
+    // 18 Dec: production courses say "Degree", so the features marker is what finds them.
+    const filter = {
+      level: op({ $in: ["bachelors", "masters"] as Level[] }),
+      $or: [{ qualificationType: op({ $regex: INTEGRATED_MASTERS_QUALIFICATION }) }, { features: op({ $regex: INTEGRATED_MASTERS_FEATURE }) }],
+    };
     const [fromBachelors, fromMasters] = await Promise.all([
       CourseModel.countDocuments({ ...filter, level: "bachelors" }),
       CourseModel.countDocuments({ ...filter, level: "masters" }),

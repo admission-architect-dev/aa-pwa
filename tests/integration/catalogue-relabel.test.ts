@@ -15,7 +15,7 @@ vi.mock("next/cache", () => ({ cacheLife: () => undefined, cacheTag: () => undef
 
 const JOB = { authorization: "Bearer test-job-secret-that-is-long-enough-000" };
 
-async function addCourse(name: string, level: string, qualificationType: string | null) {
+async function addCourse(name: string, level: string, qualificationType: string | null, features: string[] = []) {
   await CourseModel.collection.insertOne({
     _id: newId() as never,
     universityId: "u1",
@@ -30,6 +30,7 @@ async function addCourse(name: string, level: string, qualificationType: string 
     tuition: null,
     active: true,
     qualificationType,
+    features,
   });
 }
 
@@ -49,6 +50,9 @@ describe("one-time Integrated Master's relabel (QA 17 Dec)", () => {
     await addCourse("BEng Civil Engineering", "bachelors", "BEng");
     await addCourse("Engineering foundation", "foundation", "MEng");
     await addCourse("No type", "bachelors", null);
+    // As on production (18 Dec): Discover Uni rows say "Degree" and carry the marker in features.
+    await addCourse("MPharm Pharmacy", "bachelors", "Degree", ["year abroad option", "integrated master's (undergraduate)"]);
+    await addCourse("BEng Mechanical Engineering (with integrated Foundation Year)", "bachelors", "Degree", ["includes foundation year"]);
   });
 
   it("needs the job secret", async () => {
@@ -58,13 +62,13 @@ describe("one-time Integrated Master's relabel (QA 17 Dec)", () => {
 
   it("only counts by default and changes nothing", async () => {
     const outcome = await call(catalogueRelabelJobDefinition, {}, deps, { headers: JOB });
-    expect(outcome).toMatchObject({ ok: true, data: { applied: false, fromBachelors: 1, fromMasters: 1, changed: 0 } });
+    expect(outcome).toMatchObject({ ok: true, data: { applied: false, fromBachelors: 2, fromMasters: 1, changed: 0 } });
     expect(await CourseModel.countDocuments({ level: "integrated_masters" })).toBe(0);
   });
 
   it("with apply=yes relabels just those courses, records it, and finds nothing the second time", async () => {
     const outcome = await call(catalogueRelabelJobDefinition, { apply: "yes" }, deps, { headers: JOB });
-    expect(outcome).toMatchObject({ ok: true, data: { applied: true, changed: 2 } });
+    expect(outcome).toMatchObject({ ok: true, data: { applied: true, changed: 3 } });
     const levels = Object.fromEntries((await CourseModel.find({}, { name: 1, level: 1 }).lean()).map((course) => [course.name, course.level]));
     expect(levels).toEqual({
       "MEng Civil Engineering": "integrated_masters",
@@ -73,6 +77,8 @@ describe("one-time Integrated Master's relabel (QA 17 Dec)", () => {
       "BEng Civil Engineering": "bachelors",
       "Engineering foundation": "foundation",
       "No type": "bachelors",
+      "MPharm Pharmacy": "integrated_masters",
+      "BEng Mechanical Engineering (with integrated Foundation Year)": "bachelors",
     });
     expect(await AuditEntryModel.countDocuments({ action: "catalogue.relabel_integrated_masters" })).toBe(1);
     const again = await call(catalogueRelabelJobDefinition, { apply: "yes" }, deps, { headers: JOB });
