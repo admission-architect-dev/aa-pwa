@@ -42,8 +42,9 @@ jobs:
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       # Vercel account (team) and project "aa-pwa". Identifiers, not secrets.
-      VERCEL_ORG_ID: team_oIAJVPVXRqviOERnH5A6OtHB
-      VERCEL_PROJECT_ID: prj_nt32cLLn9Jh3SYzOYsNUpWOHQ1Ln
+      # New Hobby account from 17 Dec 2026 (R144); made by ops/vercel/new-project.ps1.
+      VERCEL_ORG_ID: team_5V8V6P6fwqhQT7bMwSk59X4X
+      VERCEL_PROJECT_ID: prj_fOJm1NTbeti1c8TJhR5D3cA4fAfC
       VERCEL_TELEMETRY_DISABLED: "1"
       DO_NOT_TRACK: "1"
       NEXT_TELEMETRY_DISABLED: "1"
