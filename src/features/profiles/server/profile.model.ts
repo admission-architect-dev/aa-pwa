@@ -15,6 +15,16 @@ import {
   type ScoreSource,
   TARGET_LEVELS,
 } from "../constants/profile.constants";
+import {
+  type FinderQuizRecord,
+  QUIZ_BUDGET_BANDS,
+  QUIZ_ENGLISH_TESTS,
+  QUIZ_INTERESTS,
+  QUIZ_PRIORITIES,
+  QUIZ_QUALIFICATIONS,
+  QUIZ_SCHOLARSHIP_NEEDS,
+  QUIZ_STARTS,
+} from "../constants/finder-quiz.constants";
 
 /**
  * PROF-01/02: everything about a person beyond the account itself (name, email,
@@ -38,6 +48,8 @@ export type ProfileRecord = {
     /** Money in minor units (paisa, cents, pence). */
     budget: { currency: (typeof BUDGET_CURRENCIES)[number]; minMinor: number; maxMinor: number } | null;
   };
+  /** University Finder "Find my right fit" answers. Absent on profiles saved before the quiz. */
+  finderQuiz?: FinderQuizRecord | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -68,6 +80,26 @@ const profileSchema = new Schema<ProfileRecord>(
         { _id: false },
       ),
       default: () => ({ targetCountries: [], majors: [] }),
+    },
+    finderQuiz: {
+      type: new Schema<FinderQuizRecord>(
+        {
+          qualification: { type: String, enum: [...Object.keys(QUIZ_QUALIFICATIONS), null], default: null },
+          result: { type: String, default: null },
+          interests: { type: [String], enum: Object.keys(QUIZ_INTERESTS), default: [] },
+          budgetBand: { type: String, enum: [...Object.keys(QUIZ_BUDGET_BANDS), null], default: null },
+          scholarshipNeed: { type: String, enum: [...Object.keys(QUIZ_SCHOLARSHIP_NEEDS), null], default: null },
+          englishTest: { type: String, enum: [...Object.keys(QUIZ_ENGLISH_TESTS), null], default: null },
+          anyCountry: { type: Boolean, default: false },
+          countries: { type: [String], default: [] },
+          priorities: { type: [String], enum: Object.keys(QUIZ_PRIORITIES), default: [] },
+          preferredStart: { type: String, enum: [...Object.keys(QUIZ_STARTS), null], default: null },
+          completedAt: { type: Date, default: null },
+          updatedAt: { type: Date, required: true },
+        },
+        { _id: false },
+      ),
+      default: undefined,
     },
     createdAt: { type: Date, required: true },
     updatedAt: { type: Date, required: true },
