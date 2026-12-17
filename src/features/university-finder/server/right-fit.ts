@@ -10,7 +10,8 @@ import { AppError } from "@/lib/errors/app-error";
 import { HOUR_MS } from "@/lib/time/clock";
 
 import { FOUNDATION_ROUTES, PLACEMENT_FEATURE } from "../constants/university.constants";
-import { escapeRegex, type Fit, type Rates, type Weights } from "../matching";
+import { type FitReason, fitReasons } from "../fit-reasons";
+import { escapeRegex, type Fit, type Rates, toPkr, type Weights } from "../matching";
 import { type QuizSearch, type QuizSort, quizToSearch } from "../quiz-to-search";
 import { coursesById, healCourseCopies, ratesAndWeights, scoreParts, type StudentCourse, toStudentCourse, universitiesById, visibleToStudents } from "./universities";
 import { CourseModel } from "./university.model";
@@ -43,7 +44,7 @@ const rightFitInput = z.object({
 export type RightFitCriteria = Omit<QuizSearch, "sort"> & { sort: QuizSort; ielts: number | null; filters: RightFitFilters };
 
 export type RightFitCounts = { rated: number; unrated: number; safe: number; target: number; reach: number };
-export type RightFitResult = StudentCourse & { fit: Fit; score: number };
+export type RightFitResult = StudentCourse & { fit: Fit; score: number; reasons: FitReason[] };
 export type RightFitPage = { quizDone: true; group: RightFitGroup; page: number; pageSize: number; counts: RightFitCounts; results: RightFitResult[] } | { quizDone: false };
 
 /**
@@ -120,7 +121,12 @@ export async function runRightFit(criteria: RightFitCriteria, now: Date, group: 
     const course = courses.get(item._id);
     const university = course ? universities.get(course.universityId) : undefined;
     if (!course || !visibleToStudents(course, university)) return [];
-    return [{ ...toStudentCourse(course, university, now), fit: item.fit === "unrated" ? ("unknown" as const) : item.fit, score: item.score }];
+    const feePkr = course.tuition ? Math.round(toPkr(course.tuition.amountMinor, course.tuition.currency, rates) / 100) : null;
+    const reasons = fitReasons(
+      { minPercent: course.academic?.minPercent ?? null, minIelts: course.english?.ielts ?? null, feePkr, features: course.features ?? [], entryRoute: course.entryRoute ?? null },
+      { percent: criteria.percent, ielts: criteria.ielts, budgetMaxPkr: criteria.budget && criteria.budget.maxMinor !== null ? Math.round(criteria.budget.maxMinor / 100) : null },
+    );
+    return [{ ...toStudentCourse(course, university, now), fit: item.fit === "unrated" ? ("unknown" as const) : item.fit, score: item.score, reasons }];
   });
   return { counts: countsFrom(facet?.counts ?? []), results };
 }

@@ -115,6 +115,15 @@ describe("Find my right fit: filters, sorts and groups (Phase 1, step 3)", () =>
       ["BSc Computer Science Target", "target"],
       ["BSc Computer Science Reach", "reach"],
     ]);
+    // Step 4: every rated course has 2–4 reasons, and the grade reason matches its label.
+    const gradeFor = { safe: "met", target: "met", reach: ["close", "not_met"] } as const;
+    for (const result of rated.results) {
+      expect(result.reasons.length).toBeGreaterThanOrEqual(2);
+      expect(result.reasons.length).toBeLessThanOrEqual(4);
+      const grade = result.reasons.find((reason) => reason.type === "grades");
+      expect([gradeFor[result.fit as keyof typeof gradeFor]].flat()).toContain(grade?.result);
+      expect(result.reasons.find((reason) => reason.type === "english")?.result).toBe("missing");
+    }
     const unrated = await results({ group: "unrated" });
     expect(unrated.results.every((result) => result.fit === "unknown")).toBe(true);
     expect(names(unrated.results).sort()).toEqual(["BSc Computing No Fee", "BSc Computing No IELTS", "BSc Computing No Minimum"]);
