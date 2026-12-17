@@ -1,7 +1,7 @@
 /**
  * Admission Architect job scheduler: a free Cloudflare Worker that calls the
- * app's job endpoints on time (docs/SCHEDULED_JOBS.md). It runs every minute
- * and decides which jobs are due from the minute of the hour.
+ * app's job endpoint on time (docs/SCHEDULED_JOBS.md). It runs every minute
+ * and calls the app's tick endpoint at each quarter hour.
  *
  * Set in the Worker's settings (never in this file):
  *   APP_URL     e.g. https://aa-pwa-staging.netlify.app  (variable)
@@ -10,22 +10,11 @@
  * Every job is safe to call twice and takes a lock (GUARD-10), so a late or
  * repeated call does no harm. A job answering 409 is already running: fine.
  */
-const SCHEDULE = [
-  { path: "mock-engine", every: 2 },
-  { path: "speaking", every: 2 },
-  { path: "notifications", every: 5 },
-  { path: "bookings", every: 5 },
-  { path: "lead-sla", every: 15 },
-  { path: "payments", every: 15, offset: 1 },
-  { path: "privacy", every: 60, offset: 7 },
-  { path: "applications", every: 60, offset: 9 },
-  { path: "internships", every: 60, offset: 11 },
-  { path: "support", every: 60, offset: 13 },
-  { path: "guard", every: 60, offset: 17 },
-  // Daily jobs at 03:20 and 03:25 UTC (08:20 and 08:25 in Pakistan).
-  { path: "audit-export", daily: { hour: 3, minute: 20 } },
-  { path: "mock-sample-cleanup", daily: { hour: 3, minute: 25 } },
-];
+// R144: one call every 15 minutes. The app decides which jobs are due
+// (src/features/scheduler/server/tick.ts), so the site is started ~96 times
+// a day instead of ~2,350. The Worker's own cron can stay "* * * * *" (it is
+// free on Cloudflare) or be set to "*/15 * * * *".
+const SCHEDULE = [{ path: "tick", every: 15 }];
 
 export function dueJobs(date) {
   const minuteOfDay = date.getUTCHours() * 60 + date.getUTCMinutes();
