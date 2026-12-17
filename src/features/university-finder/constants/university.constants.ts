@@ -94,8 +94,16 @@ export const HESA_LICENCE_URL = "https://creativecommons.org/licenses/by/4.0/";
  */
 export const INTEGRATED_MASTERS_QUALIFICATION = /^\s*(?:M(?:Eng|Sci|Pharm|Chem|Phys|Math|Maths|Comp|Biol|Biochem|Geog|Geol|EnvSci|Nurs|Optom|Psych|Arch|Des)\b|integrated master)/i;
 
-export function isIntegratedMasters(level: Level, qualificationType: string | null | undefined): boolean {
-  return (level === "bachelors" || level === "masters") && INTEGRATED_MASTERS_QUALIFICATION.test(qualificationType ?? "");
+/**
+ * The catalogue feature that marks an integrated master's ("integrated master's (undergraduate)").
+ * Discover Uni rows give "Degree" as the qualification type, so on production (18 Dec) this
+ * feature, not the qualification, is what marks MEng, MPharm and the others.
+ */
+export const INTEGRATED_MASTERS_FEATURE = /\bintegrated master/i;
+
+export function isIntegratedMasters(level: Level, qualificationType: string | null | undefined, features: readonly string[] = []): boolean {
+  if (level !== "bachelors" && level !== "masters") return false;
+  return INTEGRATED_MASTERS_QUALIFICATION.test(qualificationType ?? "") || features.some((feature) => INTEGRATED_MASTERS_FEATURE.test(feature));
 }
 
 /**
