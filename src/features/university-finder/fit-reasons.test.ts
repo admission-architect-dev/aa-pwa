@@ -11,7 +11,7 @@ describe("Why this fits you (Phase 1, step 4)", () => {
     const reasons = fitReasons(course(), student());
     expect(results(reasons)).toEqual(["grades:met", "budget:met", "english:met"]);
     expect(reasons[0]).toEqual({ type: "grades", result: "met", values: { studentPercent: 78, minimumPercent: 60 } });
-    expect(reasons[1]).toEqual({ type: "budget", result: "met", values: { feePkr: 5_000_000, budgetMaxPkr: 6_000_000 } });
+    expect(reasons[1]).toEqual({ type: "budget", result: "met", values: { feePkr: 5_000_000, budgetMaxPkr: 6_000_000, compares: "tuition_only", budgetIncludesLiving: true } });
   });
 
   it("⚠ when close or missing on the student's side, ✖ when not met", () => {
@@ -25,6 +25,13 @@ describe("Why this fits you (Phase 1, step 4)", () => {
 
   it("says unknown when the course value is missing, never guesses", () => {
     expect(results(fitReasons(course({ minPercent: null, minIelts: null, feePkr: null }), student()))).toEqual(["grades:unknown", "budget:unknown", "english:unknown"]);
+  });
+
+  it("R145: the budget reason says it compares tuition only, because the quiz budget also has to cover living costs", () => {
+    for (const feePkr of [5_000_000, 7_000_000, null]) {
+      const budget = fitReasons(course({ feePkr }), student()).find((reason) => reason.type === "budget");
+      expect(budget?.values).toMatchObject({ compares: "tuition_only", budgetIncludesLiving: true });
+    }
   });
 
   it("no budget reason when the student chose Don't know", () => {
