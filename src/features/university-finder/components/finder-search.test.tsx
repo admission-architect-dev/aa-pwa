@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../server/actions", () => ({ searchUniversities: vi.fn(), explainUniversityResults: vi.fn(), addFavourite: vi.fn(), removeFavourite: vi.fn() }));
 
 import { HESA_CREDIT } from "../constants/university.constants";
-import { FinderDataCredit, FinderSearch, gradeCompared, resultsHeading } from "./finder-search";
+import { FinderDataCredit, FinderSearch, fitHint, gradeCompared, resultsHeading } from "./finder-search";
 
 const render = (profileLevel: "masters" | null) => renderToStaticMarkup(<FinderSearch countries={["GB", "CA"]} savedIds={[]} profileLevel={profileLevel} />);
 
@@ -26,6 +26,14 @@ describe("FinderSearch", () => {
     const html = render(null);
     expect(html).toMatch(/<label class="[^"]*min-h-11[^"]*rounded-full[^"]*"><input type="checkbox" class="sr-only" name="countries" value="GB"\/>United Kingdom<\/label>/);
     expect(html.match(/name="countries"/g)).toHaveLength(2);
+  });
+
+  it("asks for grades only when the search had none; otherwise says entry details are missing (QA 17 Dec)", () => {
+    const unrated = [{ fit: "unknown" as const }, { fit: "unknown" as const }];
+    expect(fitHint(unrated, false)).toBe("add-grades");
+    expect(fitHint(unrated, true)).toBe("no-entry-details");
+    expect(fitHint([{ fit: "unknown" }, { fit: "safe" }], true)).toBeNull();
+    expect(fitHint([], false)).toBeNull();
   });
 
   it("treats a result as having no fit when grades couldn't be compared", () => {

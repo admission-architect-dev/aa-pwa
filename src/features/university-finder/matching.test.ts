@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { FEE_UNKNOWN_REASON, type MatchCourse, matchCourses, NO_GRADE_REASON, type Rates, subjectsFor, toPercent } from "./matching";
+import { type MatchCourse, matchCourses, titlePatterns, titleTier, NO_GRADE_REASON, type Rates, subjectsFor, toPercent } from "./matching";
 
 const rates: Rates = { PKR: 1, USD: 280, GBP: 355, EUR: 300, CAD: 205, AUD: 185, AED: 76, HUF: 0.78, CHF: 350, SEK: 29, NOK: 27, DKK: 43, PLN: 76, CZK: 12.9 };
 const weights = { academic: 40, budget: 30, ranking: 20, intake: 10 };
 const course = (id: string, extra: Partial<MatchCourse> = {}): MatchCourse => ({
   id,
+  name: `Course ${id}`,
   universityName: `Uni ${id}`,
   country: "GB",
   level: "masters",
@@ -76,9 +77,10 @@ describe("UNI-01 matching", () => {
 
     const budget = { minMinor: 0, maxMinor: 2_000_000_00, currency: "PKR" as const };
     const withBudget = matchCourses(courses, { ...base, level: "foundation", subjects: ["computer-science"], budget }, weights, rates);
-    // 3,000,000 HUF ≈ 2,340,000 PKR is over the budget; the unknown fee stays in with a reason; no subject → left out.
+    // 3,000,000 HUF ≈ 2,340,000 PKR is over the budget; the unknown fee stays in; no subject → left out.
     expect(withBudget.map((result) => result.id).sort()).toEqual(["nofee"]);
-    expect(withBudget[0]?.reasons).toContain(FEE_UNKNOWN_REASON);
+    // QA 17 Dec: no fee reason when the fee is unknown (the card already says "Fee not listed yet").
+    expect(withBudget[0]?.reasons.some((reason) => /fee/i.test(reason))).toBe(false);
   });
 
   it("acceptance: the same data and input give the same order every run", () => {
@@ -87,5 +89,34 @@ describe("UNI-01 matching", () => {
     const first = matchCourses(courses, input, weights, rates).map((result) => result.id);
     for (let run = 0; run < 5; run += 1) expect(matchCourses([...courses].reverse(), input, weights, rates).map((result) => result.id)).toEqual(first);
     expect(first).toHaveLength(50);
+  });
+});
+
+describe("title-first order (QA 17 Dec)", () => {
+  const base = { countries: [], level: "bachelors" as const, subjects: ["computer-science" as const], percent: 60, budget: null, ielts: null, intakeMonth: null };
+  const weights = { academic: 40, budget: 30, ranking: 20, intake: 10 };
+  const rates = { PKR: 1, GBP: 350 } as unknown as Rates;
+
+  it("puts titles with the typed words first, then titles with a subject word, then the rest", () => {
+    const courses = [
+      // The art course has the best score, so score alone would put it first.
+      course("art", { name: "BA Concept Art and Experience Design", level: "bachelors", bestRank: 1, minPercent: 40 }),
+      course("cs", { name: "BSc (Hons) Computer Science", level: "bachelors", bestRank: 900, minPercent: 59 }),
+      course("swe", { name: "BSc Software Engineering", level: "bachelors", bestRank: 500 }),
+    ];
+    const order = matchCourses(courses, { ...base, titleQuery: "Computer science" }, weights, rates).map((match) => match.id);
+    expect(order).toEqual(["cs", "swe", "art"]);
+    // Without typed words, subject words in the title still beat the rest.
+    // (Both computing titles tie on the title rule, so the higher score, swe, comes first.)
+    expect(matchCourses(courses, base, weights, rates).map((match) => match.id)).toEqual(["swe", "cs", "art"]);
+  });
+
+  it("treats typed text as plain words, never as a pattern", () => {
+    const patterns = titlePatterns("c++ (.*) [a-z]+ computer", []);
+    expect(titleTier("BSc Computer Games", patterns)).toBe(0);
+    expect(titleTier("C a z computer", patterns)).toBe(2);
+    expect(titlePatterns("ai", []).phrase).toBeNull();
+    expect(titleTier("BSc Fine Art", titlePatterns("", ["computer-science"]))).toBe(0);
+    expect(titleTier("BSc Information Technology", titlePatterns("", ["computer-science"]))).toBe(1);
   });
 });

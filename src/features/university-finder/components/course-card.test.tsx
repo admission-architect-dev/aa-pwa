@@ -27,6 +27,13 @@ const course = {
 } as unknown as StudentCourse;
 
 describe("CourseCard", () => {
+  it("lists start dates when known and leaves the line out when there are none (QA, 17 Dec)", () => {
+    expect(renderToStaticMarkup(<CourseCard course={course} />)).toContain("Sep, Jan");
+    const html = renderToStaticMarkup(<CourseCard course={{ ...course, intakes: [] }} />);
+    expect(html).not.toMatch(/start dates/i);
+    expect(html).not.toMatch(/·\s*<\/p>/);
+  });
+
   it("never shows students the fee source or the date it was checked (QA #13)", () => {
     const html = renderToStaticMarkup(<CourseCard course={course} fit="target" />);
     expect(html).not.toContain("/fees/msc-data");

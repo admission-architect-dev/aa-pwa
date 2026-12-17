@@ -16,7 +16,7 @@ import {
   UNIVERSITY_COLUMNS,
   type UniversityHeader,
 } from "./constants/catalogue-import.constants";
-import { COUNTRY_NAMES, ENTRY_ROUTE_LABELS, ENTRY_ROUTES, type EntryRoute, FEE_CURRENCIES, type FeeCurrency, LEVEL_LABELS, LEVELS, type Level, MONTHS } from "./constants/university.constants";
+import { COUNTRY_NAMES, ENTRY_ROUTE_LABELS, ENTRY_ROUTES, type EntryRoute, FEE_CURRENCIES, type FeeCurrency, isIntegratedMasters, LEVEL_LABELS, LEVELS, type Level, MONTHS } from "./constants/university.constants";
 import { SUBJECT_KEYS, SUBJECTS, type SubjectKey } from "./matching";
 import { academicYear, httpsUrl, ielts, isoDate, isUniversitySource, MAX_TUITION_MINOR, siteHost, webUrl } from "./schemas/catalogue.schema";
 
@@ -133,6 +133,7 @@ const LEVEL_NAMES: Record<Level, readonly string[]> = {
   foundation: [LEVEL_LABELS.foundation, "International foundation year", "Foundation", "IFY", "Pre-degree", "Pathway"],
   diploma: [LEVEL_LABELS.diploma, "HND", "Foundation degree", "Higher National Diploma", "Diploma"],
   bachelors: [LEVEL_LABELS.bachelors, "Bachelor", "Bachelors", "Undergraduate", "Degree"],
+  integrated_masters: [LEVEL_LABELS.integrated_masters, "Integrated Masters", "Integrated Master", "Undergraduate Masters"],
   masters: [LEVEL_LABELS.masters, "Master", "Masters", "Postgraduate"],
   phd: [LEVEL_LABELS.phd, "Doctorate", "Doctoral"],
 };
@@ -503,7 +504,8 @@ export function parseCatalogue(workbook: Workbook, today: string): ParsedCatalog
           universityName: data["University name"],
           country: data.Country,
           name: data["Course name"],
-          level: data.Level,
+          // QA 17 Dec: an MEng, MSci, MPharm… filed as a bachelor's or master's is an integrated master's.
+          level: isIntegratedMasters(data.Level, data["Qualification type"]) ? "integrated_masters" : data.Level,
           subject: data.Subject,
           durationMonths: data["Duration (months)"],
           intakes: data["Intakes (months, e.g. 9)"],

@@ -48,6 +48,15 @@ const CHIP =
   "inline-flex min-h-11 cursor-pointer items-center rounded-full border border-line bg-surface px-4 text-sm font-bold text-brand hover:border-brand has-checked:border-brand has-checked:bg-brand has-checked:text-on-brand has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand";
 
 /** Whether grades could be compared for this result (otherwise its fit is "unknown", QA #39). */
+/**
+ * QA 17 Dec: when no course could be rated, say why. Ask for grades only when the search had none;
+ * if it had them, the courses are missing their entry details.
+ */
+export function fitHint(results: readonly Pick<SearchResult, "fit">[], gradesGiven: boolean): "add-grades" | "no-entry-details" | null {
+  if (results.length === 0 || results.some(gradeCompared)) return null;
+  return gradesGiven ? "no-entry-details" : "add-grades";
+}
+
 export function gradeCompared(result: Pick<SearchResult, "fit">): boolean {
   return result.fit !== "unknown";
 }
@@ -94,6 +103,8 @@ export function FinderSearch({ countries, savedIds, profileLevel = null, initial
   const [criteria, setCriteria] = useState<Criteria | null>(null);
   const [paging, setPaging] = useState<Paging>({ total: 0, page: 1, pageSize: 50 });
   const [filled, setFilled] = useState<string[]>([]);
+  /** Whether the search had the student's grades (typed or from the profile). */
+  const [gradesGiven, setGradesGiven] = useState(false);
   const [summary, setSummary] = useState<string | null>(null);
   const [saved, setSaved] = useState<Set<string>>(() => new Set(savedIds));
   const [pending, startTransition] = useTransition();
@@ -123,6 +134,7 @@ export function FinderSearch({ countries, savedIds, profileLevel = null, initial
       setResults(result.data.results);
       setPaging({ total: result.data.total, page: result.data.page, pageSize: result.data.pageSize });
       setFilled(result.data.criteria.fromProfile);
+      setGradesGiven(result.data.criteria.percent !== null);
       if (page > 1) document.getElementById("results-heading")?.scrollIntoView({ block: "start" });
     });
   }
@@ -310,7 +322,9 @@ export function FinderSearch({ countries, savedIds, profileLevel = null, initial
             </div>
           ) : null}
           {results.length === 0 ? <p className="text-ink-muted">Try a bigger budget, more countries or a broader subject.</p> : null}
-          {results.length > 0 && !results.some(gradeCompared) ? (
+          {fitHint(results, gradesGiven) === "no-entry-details" ? (
+            <p className="rounded-[18px] border border-line bg-canvas p-4 text-sm">We don&apos;t have these courses&apos; entry details yet, so we can&apos;t rate your chances.</p>
+          ) : fitHint(results, gradesGiven) === "add-grades" ? (
             <p className="rounded-[18px] border border-line bg-canvas p-4 text-sm">
               Add your grades to your profile to see Reach, Target or Safe.{" "}
               <Link href="/profile" className="font-semibold text-link underline">

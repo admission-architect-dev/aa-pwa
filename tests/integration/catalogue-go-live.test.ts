@@ -38,6 +38,8 @@ function random(seed: number) {
 
 type SeedOptions = { universities: number; courses: number; seed?: number; country?: string; levels?: Level[]; active?: boolean; universitiesActive?: boolean; copies?: boolean };
 
+const SEED_TITLES = ["BSc Computer Science", "BA Concept Art and Experience Design", "BSc Software Engineering", "MBA Business", "BSc Computing and IT", "Course"];
+
 /**
  * Raw inserts (as a large import would leave them): universities with rankings, courses with
  * a mix of fees (some missing), English and grade requirements, intakes, subjects and routes.
@@ -75,7 +77,8 @@ async function seedCatalogue(options: SeedOptions) {
       universityName: university.name,
       country: university.country,
       city: university.city,
-      name: `Course ${index}`,
+      // Index-based (no draw from the random sequence), so the seeded data is otherwise unchanged.
+      name: `${SEED_TITLES[index % SEED_TITLES.length]} ${index}`,
       level: pick(levels),
       subject: next() < 0.1 ? null : pick(SUBJECT_KEYS),
       durationMonths: 36,
@@ -116,6 +119,7 @@ async function referenceRanking(criteria: Criteria) {
     .filter((course) => criteria.entryRoutes.length === 0 || (course.entryRoute !== null && criteria.entryRoutes.includes(course.entryRoute)))
     .map((course) => ({
       id: course._id,
+      name: course.name,
       universityName: course.universityName,
       country: course.country,
       level: course.level,
@@ -135,6 +139,9 @@ const CRITERIA_SETS: Criteria[] = [
   { countries: ["GB"], level: "masters", subjects: ["computer-science", "business"], percent: null, budget: null, ielts: null, intakeMonth: null, entryRoutes: [] },
   { countries: [], level: "bachelors", subjects: ["engineering"], percent: 55, budget: { minMinor: 0, maxMinor: 25_000_00, currency: "USD" }, ielts: 7, intakeMonth: 1, entryRoutes: ["includes_foundation", "foundation_available"] },
   { countries: ["GB"], level: "masters", subjects: [], percent: 90, budget: { minMinor: 0, maxMinor: 0, currency: "PKR" }, ielts: 5.5, intakeMonth: null, entryRoutes: ["direct"] },
+  // QA 17 Dec: typed words first, then a subject word in the title, then the rest.
+  { countries: [], level: "bachelors", subjects: ["computer-science"], percent: 60, budget: null, ielts: null, intakeMonth: null, entryRoutes: [], titleQuery: "Computer science" },
+  { countries: [], level: "bachelors", subjects: [], percent: null, budget: null, ielts: null, intakeMonth: null, entryRoutes: [], titleQuery: "Computer science" },
 ];
 
 function clearAll() {
