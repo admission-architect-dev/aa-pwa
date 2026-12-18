@@ -66,12 +66,15 @@ describe("catalogue import: parse", () => {
           // Discover Uni rows (18 Dec): "Degree", with the marker only in the features.
           courseRow({ "Course name": "MEng Mechanical Engineering", "Qualification type": "Degree", "Course features": "placement year option; integrated master's (undergraduate)", x_course_id: "EX-DU-MENG" }),
           courseRow({ "Course name": "BEng Mechanical Engineering", "Qualification type": "Degree", "Course features": "includes foundation year", x_course_id: "EX-DU-BENG" }),
+          // Irtaza, 18 Dec: a Scottish MA is a first degree, marker or not. MArch is not an MA.
+          courseRow({ "Course name": "MA(SocSci) Politics", "Qualification type": "Degree", "Course features": "integrated master's (undergraduate)", x_course_id: "EX-DU-MASOC" }),
+          courseRow({ "Course name": "MArch Architecture", "Qualification type": "Degree", "Course features": "integrated master's (undergraduate)", x_course_id: "EX-DU-MARCH" }),
         ],
       ),
       TODAY,
     );
     expect(parsed.issues).toEqual([]);
-    expect(parsed.courses.map((course) => course.level)).toEqual(["integrated_masters", "integrated_masters", "integrated_masters", "masters", "bachelors", "foundation", "integrated_masters", "bachelors"]);
+    expect(parsed.courses.map((course) => course.level)).toEqual(["integrated_masters", "integrated_masters", "integrated_masters", "masters", "bachelors", "foundation", "integrated_masters", "bachelors", "bachelors", "integrated_masters"]);
   });
 
   it("the template's example rows are valid, with the new levels, entry route and optional fields", () => {

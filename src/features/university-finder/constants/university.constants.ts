@@ -101,8 +101,16 @@ export const INTEGRATED_MASTERS_QUALIFICATION = /^\s*(?:M(?:Eng|Sci|Pharm|Chem|P
  */
 export const INTEGRATED_MASTERS_FEATURE = /\bintegrated master/i;
 
-export function isIntegratedMasters(level: Level, qualificationType: string | null | undefined, features: readonly string[] = []): boolean {
+/**
+ * Irtaza, 18 Dec: Scottish MAs ("MA(SocSci)", "MA (Hons)") are first degrees at bachelor's level,
+ * even when the source data marks them as integrated master's. Matches a title starting with "MA",
+ * never MArch, MSc or MAcc.
+ */
+export const SCOTTISH_UNDERGRADUATE_MA = /^\s*MA\b/i;
+
+export function isIntegratedMasters(level: Level, qualificationType: string | null | undefined, features: readonly string[] = [], courseName = ""): boolean {
   if (level !== "bachelors" && level !== "masters") return false;
+  if (SCOTTISH_UNDERGRADUATE_MA.test(courseName)) return false;
   return INTEGRATED_MASTERS_QUALIFICATION.test(qualificationType ?? "") || features.some((feature) => INTEGRATED_MASTERS_FEATURE.test(feature));
 }
 

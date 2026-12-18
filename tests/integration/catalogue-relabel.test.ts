@@ -53,6 +53,9 @@ describe("one-time Integrated Master's relabel (QA 17 Dec)", () => {
     // As on production (18 Dec): Discover Uni rows say "Degree" and carry the marker in features.
     await addCourse("MPharm Pharmacy", "bachelors", "Degree", ["year abroad option", "integrated master's (undergraduate)"]);
     await addCourse("BEng Mechanical Engineering (with integrated Foundation Year)", "bachelors", "Degree", ["includes foundation year"]);
+    // Irtaza, 18 Dec: Scottish MAs are first degrees, so they stay Bachelor's even with the marker.
+    await addCourse("MA(SocSci) Politics", "bachelors", "Degree", ["integrated master's (undergraduate)"]);
+    await addCourse("MA (Hons) History", "bachelors", "Degree", ["integrated master's (undergraduate)"]);
   });
 
   it("needs the job secret", async () => {
@@ -79,6 +82,8 @@ describe("one-time Integrated Master's relabel (QA 17 Dec)", () => {
       "No type": "bachelors",
       "MPharm Pharmacy": "integrated_masters",
       "BEng Mechanical Engineering (with integrated Foundation Year)": "bachelors",
+      "MA(SocSci) Politics": "bachelors",
+      "MA (Hons) History": "bachelors",
     });
     expect(await AuditEntryModel.countDocuments({ action: "catalogue.relabel_integrated_masters" })).toBe(1);
     const again = await call(catalogueRelabelJobDefinition, { apply: "yes" }, deps, { headers: JOB });
