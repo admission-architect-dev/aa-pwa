@@ -636,6 +636,11 @@ const explanationJsonSchema = {
   additionalProperties: false,
 };
 const EXPLAIN_TRIES = 3;
+/**
+ * R141: 700 was too few. The model reasons before it answers and that counts too, so a
+ * 120–220 word summary plus the list of universities ran out and Groq refused it (400).
+ */
+export const EXPLAIN_MAX_TOKENS = 2000;
 export const EXPLANATION_FALLBACK = "We couldn't write a summary for these results just now. The labels and reasons next to each course explain each match.";
 
 export const EXPLANATION_SYSTEM_PROMPT = [
@@ -688,13 +693,13 @@ export const explainDefinition = {
           user: explanationPayload(results),
           schema: explanationSchema,
           jsonSchema: explanationJsonSchema,
-          maxTokens: 700,
+          maxTokens: EXPLAIN_MAX_TOKENS,
           requestId: `uni-explain-${user.id}-${attempt}`,
           userId: user.id,
         });
       } catch (error) {
         // QA 17 Dec: a reply in the wrong shape is worth another try; say why in the logs either way (no content logged).
-        const reason = error instanceof AiInvalidOutputError ? "invalid_output" : error instanceof AiUnavailableError ? error.message : "unexpected";
+        const reason = error instanceof AiInvalidOutputError ? (error.code ? `invalid_output (${error.code})` : "invalid_output") : error instanceof AiUnavailableError ? error.message : "unexpected";
         console.error(JSON.stringify({ level: "error", event: "uni.explanation_failed", attempt, reason }));
         if (error instanceof AiInvalidOutputError) continue;
         throw new AppError("DEPENDENCY_UNAVAILABLE", "The summary isn't available right now. Please try again later.");

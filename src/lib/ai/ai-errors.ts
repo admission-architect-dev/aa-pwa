@@ -19,8 +19,11 @@ export function isPermanentAiError(error: unknown): boolean {
 
 /** The provider replied, but not with JSON matching the requested schema. */
 export class AiInvalidOutputError extends Error {
-  constructor() {
+  /** The provider's short error code when it refused the output itself (R141), e.g. "json_validate_failed". */
+  readonly code: string | null;
+  constructor(code: string | null = null) {
     super("AI output did not match the schema");
     this.name = "AiInvalidOutputError";
+    this.code = code;
   }
 }
