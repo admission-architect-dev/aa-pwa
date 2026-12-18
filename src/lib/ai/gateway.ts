@@ -46,7 +46,7 @@ export function createAiGateway(env: Pick<AppEnvConfig, "groqApiKey" | "aiModel"
       try {
         reply = await groqComplete(request, { apiKey: env.groqApiKey, model, fetchImpl });
       } catch (error) {
-        const kind = error instanceof AiUnavailableError ? error.message : "invalid_output";
+        const kind = error instanceof AiUnavailableError ? error.message : error instanceof AiInvalidOutputError && error.code ? `invalid_output (${error.code})` : "invalid_output";
         console.error(JSON.stringify({ level: "error", event: "ai.completion_failed", provider: "groq", model, requestId: request.requestId, reason: kind }));
         throw error;
       }

@@ -15,7 +15,15 @@ const responseSchema = z.object({
 export type ProviderRequest = { system: string; user: string; jsonSchema: object; maxTokens: number };
 export type ProviderReply = { content: string; promptTokens: number; completionTokens: number };
 
-/** Never includes the provider's response body in an error: it can echo the prompt. */
+const errorBodySchema = z.object({ error: z.object({ code: z.string().regex(/^[a-z0-9_]{1,60}$/) }) });
+
+/** The provider's error code ("json_validate_failed"), or null. Anything that isn't a plain code is dropped. */
+function errorCodeOf(body: unknown): string | null {
+  const parsed = errorBodySchema.safeParse(body);
+  return parsed.success ? parsed.data.error.code : null;
+}
+
+/** Never includes the provider's response body in an error, only its error code: the rest can echo the prompt. */
 export async function groqComplete(request: ProviderRequest, options: { apiKey: string | null; model: string; fetchImpl: typeof fetch }): Promise<ProviderReply> {
   if (!options.apiKey) throw new AiUnavailableError("no key");
   let response: Response;
@@ -39,8 +47,14 @@ export async function groqComplete(request: ProviderRequest, options: { apiKey: 
   } catch {
     throw new AiUnavailableError("network or timeout");
   }
-  // Strict mode doesn't return schema errors, so a 400 means a bad request or retired model.
-  if (!response.ok) throw new AiUnavailableError(`status ${response.status}`, [400, 401, 403, 404, 422].includes(response.status));
+  if (!response.ok) {
+    // R141: only the short error code is kept (the message and failed_generation can echo the prompt).
+    const code = errorCodeOf(await response.json().catch(() => null));
+    // Groq answers 400 json_validate_failed when the reply didn't come out as valid JSON, e.g. when a
+    // reasoning model runs out of tokens first. That is bad output, which a caller may retry.
+    if (code === "json_validate_failed") throw new AiInvalidOutputError(code);
+    throw new AiUnavailableError(`status ${response.status}${code ? ` (${code})` : ""}`, [400, 401, 403, 404, 422].includes(response.status));
+  }
   const parsed = responseSchema.safeParse(await response.json().catch(() => null));
   const content = parsed.success ? parsed.data.choices[0]?.message.content : null;
   if (!parsed.success || !content) throw new AiInvalidOutputError();

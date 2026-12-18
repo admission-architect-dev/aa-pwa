@@ -75,6 +75,36 @@ describe("AI gateway (KB-10)", () => {
     await expect(gateway(vi.fn<typeof fetch>(async () => retired)).completeJson(request)).rejects.toBeInstanceOf(AiUnavailableError);
   });
 
+  it("R141 logs the provider's error code for a 400, never its message or the student's text", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const retired = Response.json({ error: { message: "FAKE USER QUESTION echoed", type: "invalid_request_error", code: "model_decommissioned" } }, { status: 400 });
+    const failure = gateway(vi.fn<typeof fetch>(async () => retired)).completeJson(request);
+    await expect(failure).rejects.toBeInstanceOf(AiUnavailableError);
+    await expect(failure).rejects.toMatchObject({ message: "AI provider unavailable: status 400 (model_decommissioned)", permanent: true });
+    const logged = error.mock.calls.flat().join(" ");
+    expect(logged).toContain("model_decommissioned");
+    expect(logged).not.toContain("FAKE USER QUESTION");
+  });
+
+  it("R141 treats Groq's json_validate_failed 400 as bad output worth another try, without logging the failed text", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const cutOff = Response.json(
+      { error: { message: "max completion tokens reached before generating a valid document", type: "invalid_request_error", code: "json_validate_failed", failed_generation: "FAKE USER QUESTION" } },
+      { status: 400 },
+    );
+    await expect(gateway(vi.fn<typeof fetch>(async () => cutOff)).completeJson(request)).rejects.toBeInstanceOf(AiInvalidOutputError);
+    const logged = error.mock.calls.flat().join(" ");
+    expect(logged).toContain("json_validate_failed");
+    expect(logged).not.toContain("FAKE USER QUESTION");
+    expect(logged).not.toContain("max completion tokens");
+  });
+
+  it("R141 ignores an error code that doesn't look like a code", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const odd = Response.json({ error: { code: "FAKE USER QUESTION" } }, { status: 400 });
+    await expect(gateway(vi.fn<typeof fetch>(async () => odd)).completeJson(request)).rejects.toMatchObject({ message: "AI provider unavailable: status 400" });
+  });
+
   it.each(["not json", '{"wrong":1}'])("rejects output that doesn't match the schema: %s", async (content) => {
     vi.spyOn(console, "info").mockImplementation(() => undefined);
     await expect(gateway(vi.fn<typeof fetch>(async () => reply(content))).completeJson(request)).rejects.toBeInstanceOf(AiInvalidOutputError);

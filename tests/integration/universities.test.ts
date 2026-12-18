@@ -264,7 +264,10 @@ describe("UNI university finder", () => {
       ai: {
         completeJson: async (request) => {
           call += 1;
-          if (call === 1) throw new AiInvalidOutputError();
+          // R141: room for the model's reasoning plus a 120–220 word summary (700 ran out on production).
+          expect(request.maxTokens).toBeGreaterThanOrEqual(2000);
+          // R141: Groq's "ran out before valid JSON" 400 comes through as bad output and is retried.
+          if (call === 1) throw new AiInvalidOutputError("json_validate_failed");
           return request.schema.parse({ summary: "Retry Uni is listed.", universitiesMentioned: ["Retry Uni"] });
         },
       },
@@ -276,7 +279,7 @@ describe("UNI university finder", () => {
     const failed = await runAs(explainDefinition, search, student, deps);
     expect(failed.ok).toBe(false);
     const logged = errors.mock.calls.map(([line]) => String(line)).filter((line) => line.includes("uni.explanation_failed"));
-    expect(logged.some((line) => line.includes("invalid_output"))).toBe(true);
+    expect(logged.some((line) => line.includes("invalid_output (json_validate_failed)"))).toBe(true);
     expect(logged.some((line) => line.includes("status 429"))).toBe(true);
     errors.mockRestore();
   });
