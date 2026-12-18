@@ -505,8 +505,9 @@ export function parseCatalogue(workbook: Workbook, today: string): ParsedCatalog
           country: data.Country,
           name: data["Course name"],
           // QA 17 Dec: an MEng, MSci, MPharm… filed as a bachelor's or master's is an integrated master's
-          // (by its qualification type, or the "integrated master's" feature on Discover Uni rows).
-          level: isIntegratedMasters(data.Level, data["Qualification type"], data["Course features"]) ? "integrated_masters" : data.Level,
+          // (by its qualification type, or the "integrated master's" feature on Discover Uni rows),
+          // except a Scottish MA, which is a first degree.
+          level: isIntegratedMasters(data.Level, data["Qualification type"], data["Course features"], data["Course name"]) ? "integrated_masters" : data.Level,
           subject: data.Subject,
           durationMonths: data["Duration (months)"],
           intakes: data["Intakes (months, e.g. 9)"],
