@@ -33,7 +33,23 @@ const RECOVERY_CODE_COUNT = 10;
 const ISSUER = "Admission Architect";
 const WRONG_CODE = "That code isn't right. Check your authenticator app and try again.";
 
+const KEY_UNREADABLE = "Your authenticator app needs setting up again after a change on our side. Choose \"use a recovery code\" below to do that. No recovery codes? Ask a Super Admin to reset your two-step login.";
+
 const codeSchema = z.string().trim().min(6).max(12);
+
+/**
+ * The saved authenticator key, or null when it can't be read: AUTH_SECRET isn't the
+ * one it was sealed with (R40; this happened with the new Vercel account, 17 Dec 2026).
+ */
+function openKey(secretSealed: string, user: SessionUser, ctx: GuardContext): Buffer | null {
+  const appSecret = appSecretFor(ctx.deps.env);
+  try {
+    return openSecret(secretSealed, appSecret);
+  } catch {
+    console.error(JSON.stringify({ level: "error", event: "auth.mfa_key_unreadable", userId: user.id }));
+    return null;
+  }
+}
 
 function pendingUser(ctx: GuardContext): SessionUser {
   if (!ctx.user) throw new AppError("UNAUTHENTICATED", "Sign in again to continue.");
@@ -95,8 +111,10 @@ export const startMfaEnrollmentDefinition = {
     if (existing?.enabledAt) throw new AppError("FORBIDDEN", "Two-step login is already on for this account.");
     const account = await emailOf(user.id);
     // Reloading the page must not change a key the person may already have typed into their app.
-    if (existing) {
-      const secret = openSecret(existing.secretSealed, appSecretFor(ctx.deps.env));
+    // An unreadable one (R40) can't be shown again, so the set-up starts over with a new key.
+    const saved = existing ? openKey(existing.secretSealed, user, ctx) : null;
+    if (saved) {
+      const secret = saved;
       return { setupKey: base32Encode(secret), otpauthUri: otpauthUri({ secret, account: account.email, issuer: ISSUER }) };
     }
     const now = ctx.deps.clock.now();
@@ -125,7 +143,9 @@ export const confirmMfaEnrollmentDefinition = {
     const now = ctx.deps.clock.now();
     const factor = await MfaFactorModel.findById(user.id).lean();
     if (!factor || factor.enabledAt) throw new AppError("FORBIDDEN", "Start setting up two-step login first.");
-    const step = verifyTotp(openSecret(factor.secretSealed, appSecretFor(ctx.deps.env)), input.code, now, null);
+    const key = openKey(factor.secretSealed, user, ctx);
+    if (!key) throw new AppError("INVALID_STATE", "This set-up can't be finished. Reload the page to start again with a new key.");
+    const step = verifyTotp(key, input.code, now, null);
     if (step === null) return wrongCode(user, ctx, "code");
 
     const recoveryCodes = Array.from({ length: RECOVERY_CODE_COUNT }, newRecoveryCode);
@@ -177,7 +197,10 @@ export const verifyMfaDefinition = {
     if (!factor?.enabledAt) throw new AppError("FORBIDDEN", "Set up two-step login first.");
 
     if (input.code !== undefined) {
-      const step = verifyTotp(openSecret(factor.secretSealed, appSecretFor(ctx.deps.env)), input.code, now, factor.lastUsedStep);
+      const key = openKey(factor.secretSealed, user, ctx);
+      // Not a wrong code, so it doesn't count toward the lock.
+      if (!key) throw new AppError("BUSINESS_RULE_VIOLATION", KEY_UNREADABLE);
+      const step = verifyTotp(key, input.code, now, factor.lastUsedStep);
       if (step === null) return wrongCode(user, ctx, "code");
       // Conditional on the step we read, so two requests can't both spend one code.
       const used = await MfaFactorModel.updateOne({ _id: user.id, lastUsedStep: factor.lastUsedStep }, { $set: { lastUsedStep: step, updatedAt: now } });
@@ -205,6 +228,13 @@ export const verifyMfaDefinition = {
           ].join("\n"),
         });
       });
+      // R40: the recovery code proved the second step, but the app's key can't be read any more.
+      // Remove it and go to the set-up; this login stays pending until the new app code is confirmed.
+      if (!openKey(factor.secretSealed, user, ctx)) {
+        await MfaFactorModel.deleteOne({ _id: user.id, secretSealed: factor.secretSealed });
+        await recordAudit({ actor: actorOf(user), action: "auth.mfa_setup_restarted", targetType: "user", targetId: user.id, meta: ctx.meta });
+        return { home: "/two-step" };
+      }
     }
 
     await markVerified(user, now);

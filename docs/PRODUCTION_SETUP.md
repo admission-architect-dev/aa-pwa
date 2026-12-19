@@ -54,7 +54,7 @@ In Vercel → project `aa-pwa` → **Settings → Environment Variables**, add t
 | `TRUST_PROXY_HOPS` | `1` |
 | `MONGODB_URI` | The `aa_production` link from step 1 |
 | `MONGODB_DB` | `aa_production`. Not secret. The app refuses to start on MongoDB's default `test` database (R109) |
-| `AUTH_SECRET` | A new random value (command below). Never the staging one |
+| `AUTH_SECRET` | First set-up only: a new random value (command below), never the staging one. **Save it in the password manager.** Moving hosts or accounts: reuse the same value. A new one makes every two-step login key, saved chat, support ticket and certificate code unreadable (R40) |
 | `JOB_SECRET` | A different new random value. You'll also give it to the scheduler in step 7 |
 | `GROQ_API_KEY` | A new production key from console.groq.com |
 | `TURNSTILE_SECRET_KEY` | From a Cloudflare Turnstile widget for `theadmissionarchitect.com` (not the test key) |
