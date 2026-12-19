@@ -113,6 +113,18 @@ The same as staging step 6, but named `aa-production-scheduler`, with `APP_URL` 
 1. **Make yourself Super Admin**, as in staging step 5.2, but in the `aa_production` database.
 2. **Google sign-in**: a separate OAuth client `aa-production` (Google Cloud → APIs & Services → Credentials → Create credentials → OAuth client ID → Web application). Origins: `https://theadmissionarchitect.com`, `https://aa-pwa.vercel.app`. Redirect URIs: the same two addresses followed by `/api/auth/callback/google`. The consent screen must be **In production**, not Testing, or only listed testers can sign in.
 
+### Locked out of two-step login
+
+Try these in order:
+
+1. Use a recovery code on the two-step page. If the saved key can't be read (R40), this restarts the set-up.
+2. Another Super Admin: Admin, Users, the person, "Reset two-step sign-in".
+3. Last resort, only for the owner's own account when nobody else can reset it. In Atlas, Browse Collections, `aa_production`:
+   1. `users`: filter `{ "email": "<your email, lower case>" }` and copy the `_id`. Change nothing here.
+   2. `mfaFactors`: filter `{ "_id": "<that id>" }`. Exactly one record must show. Delete that one record.
+   3. Sign in **straight away** and finish the set-up. Until then the password alone is enough to start it.
+   4. Save the new recovery codes, and note the date and reason in the risk register (R147): this step isn't in the app's audit log.
+
 ## 8b. File storage (Cloudflare R2, QA #29)
 
 Without this, files are stored inside the database (512 MB in total on the free tier) and uploads are limited to 4 MB by Vercel. With it, new files go to R2 (free up to 10 GB) and documents up to their own limit (10 MB) upload straight from the browser. Files already in the database keep working.
