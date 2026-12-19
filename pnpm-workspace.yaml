@@ -7,3 +7,6 @@ ignoredBuiltDependencies:
 overrides:
   "cross-spawn@>=7.0.0 <7.1.1": "^7.1.1"
   "minimatch@>=11.0.6 <11.0.10": "^11.0.10"
+  # R135: one MongoDB driver everywhere, with the fixes up to 7.9.1 (the test database tool asks for
+  # 7.5). Remove once mongodb-memory-server asks for 7.9.1 or newer itself.
+  "mongodb@<7.9.1": "~7.9.1"
