@@ -118,15 +118,14 @@ export const startMfaEnrollmentDefinition = {
       return { setupKey: base32Encode(secret), otpauthUri: otpauthUri({ secret, account: account.email, issuer: ISSUER }) };
     }
     const now = ctx.deps.clock.now();
-    const secret = newTotpSecret();
-    await MfaFactorModel.updateOne(
-      { _id: user.id, enabledAt: null },
-      {
-        $set: { secretSealed: sealSecret(secret, appSecretFor(ctx.deps.env)), lastUsedStep: null, recoveryCodes: [], updatedAt: now },
-        $setOnInsert: { createdAt: now },
-      },
-      { upsert: true },
-    );
+    const fresh = { secretSealed: sealSecret(newTotpSecret(), appSecretFor(ctx.deps.env)), lastUsedStep: null, recoveryCodes: [], updatedAt: now };
+    // R148: two requests at once (two tabs, a double load) must not replace each other's key, or
+    // one page shows a key that never works. Only the first write counts; both then read it back.
+    if (existing) await MfaFactorModel.updateOne({ _id: user.id, enabledAt: null, secretSealed: existing.secretSealed }, { $set: fresh });
+    else await MfaFactorModel.updateOne({ _id: user.id }, { $setOnInsert: { ...fresh, enabledAt: null, createdAt: now } }, { upsert: true });
+    const stored = await MfaFactorModel.findById(user.id).select({ enabledAt: 1, secretSealed: 1 }).lean();
+    const secret = stored && !stored.enabledAt ? openKey(stored.secretSealed, user, ctx) : null;
+    if (!secret) throw new AppError("INVALID_STATE", "Two-step login couldn't be set up. Reload the page and try again.");
     return { setupKey: base32Encode(secret), otpauthUri: otpauthUri({ secret, account: account.email, issuer: ISSUER }) };
   },
 } satisfies GuardDefinition<typeof noInput, { setupKey: string; otpauthUri: string }>;

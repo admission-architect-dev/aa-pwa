@@ -353,6 +353,15 @@ describe("RBAC-04 two-step login for Admin and Super Admin", () => {
     expect(first.outcome.ok && second.outcome.ok && first.outcome.data.setupKey === second.outcome.data.setupKey).toBe(true);
   });
 
+  it("R148: two set-up requests at the same moment show the same key, and it works", async () => {
+    await createStaff("admin");
+    const { cookie } = await passwordStep();
+    const starts = await Promise.all(Array.from({ length: 4 }, () => call(startMfaEnrollmentDefinition, {}, cookie)));
+    const keys = starts.map(({ outcome }) => (outcome.ok ? outcome.data.setupKey : `failed: ${outcome.error.message}`));
+    expect(new Set(keys).size).toBe(1);
+    expect((await call(confirmMfaEnrollmentDefinition, { code: codeFor(keys[0]!) }, cookie)).outcome).toMatchObject({ ok: true });
+  });
+
   it("review fix: wrong two-step codes are audited as such and the email says the password was right", async () => {
     await createStaff("admin");
     await enrol();
