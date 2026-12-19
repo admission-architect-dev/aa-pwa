@@ -262,6 +262,24 @@ describe("RBAC-04 two-step login for Admin and Super Admin", () => {
       expect((await call(verifyMfaDefinition, { code: codeFor(setupKey) }, next.cookie)).outcome).toMatchObject({ ok: true });
     });
 
+    it("owner lockout (no recovery codes): removing the mfaFactors record by hand leads to a fresh set-up", async () => {
+      withSecret("old-secret-old-secret-old-secret-1");
+      await createStaff("super_admin");
+      await enrol();
+      withSecret("new-secret-new-secret-new-secret-2");
+      now = new Date(now.getTime() + 5 * MINUTE_MS);
+      const user = await UserModel.findOne({ email: admin.email }).lean();
+      const removed = await UserModel.db.collection<{ _id: string }>("mfaFactors").deleteOne({ _id: user!._id });
+      expect(removed.deletedCount).toBe(1);
+
+      const { data, cookie } = await passwordStep();
+      expect(data).toMatchObject({ status: "mfa_required", step: "enroll" });
+      const start = await call(startMfaEnrollmentDefinition, {}, cookie);
+      if (!start.outcome.ok) throw new Error(start.outcome.error.message);
+      expect((await call(confirmMfaEnrollmentDefinition, { code: codeFor(start.outcome.data.setupKey) }, cookie)).outcome).toMatchObject({ ok: true });
+      expect((await call(probe({ kind: "authenticated" }), {}, cookie)).outcome).toMatchObject({ ok: true });
+    });
+
     it("a half-finished set-up starts over with a new key", async () => {
       withSecret("old-secret-old-secret-old-secret-1");
       await createStaff("admin");
