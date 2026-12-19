@@ -14,6 +14,7 @@ import { AuditEntryModel } from "@/lib/audit/audit-entry.model";
 import { UserModel } from "@/lib/auth/user.model";
 import { op } from "@/lib/db/connect";
 import { AppError } from "@/lib/errors/app-error";
+import { csvCell } from "@/lib/files/csv";
 import type { ServerDeps } from "@/lib/server-deps";
 import { putFile, readFile } from "@/lib/storage/file-store";
 import { DAY_MS } from "@/lib/time/clock";
@@ -65,13 +66,6 @@ export async function computeReports(now: Date): Promise<Reports> {
 }
 
 // ─── CSV exports (ADM-03) ──────────────────────────────────────────────────
-
-/** Quotes a CSV cell and stops spreadsheet formula injection (=, +, -, @ at the start). */
-export function csvCell(value: unknown): string {
-  let text = value === null || value === undefined ? "" : value instanceof Date ? value.toISOString() : String(value);
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return `"${text.replace(/"/g, '""')}"`;
-}
 
 export const EXPORT_ROW_LIMIT = 10_000;
 const EXPORT_KINDS = ["users", "leads", "orders"] as const;

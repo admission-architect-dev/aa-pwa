@@ -10,12 +10,10 @@ import { op } from "@/lib/db/connect";
 import { AppError } from "@/lib/errors/app-error";
 import { HOUR_MS } from "@/lib/time/clock";
 
-import { LEVELS, type Level } from "../constants/university.constants";
-import { countryCode } from "../schemas/catalogue.schema";
 import { catalogueImportTuning } from "./catalogue-import";
 import { VisibilityJobModel, type VisibilityJobRecord } from "./catalogue-visibility.model";
-import { syncCourseCopies } from "./universities";
-import { CourseModel, UniversityModel } from "./university.model";
+import { countVisibility, switchNextBatch, type VisibilityPreview, type VisibilitySelection, visibilitySelection } from "./catalogue-visibility-batch";
+import { CourseModel } from "./university.model";
 
 /**
  * Admin → Universities → Show to students: switch every course of a country (and optionally a
@@ -24,7 +22,6 @@ import { CourseModel, UniversityModel } from "./university.model";
  * only ("catalogue:import"), audit-logged at the start and the end.
  */
 
-const BATCH = 1_000;
 /** A step lock this old belongs to a request that died. */
 const STALE_STEP_MS = 2 * 60 * 1000;
 /** A job that made no progress for this long no longer blocks other bulk changes. */
@@ -36,56 +33,16 @@ function signedIn(user: SessionUser | null): SessionUser {
   return user;
 }
 
-const selectionInput = z.object({
-  country: countryCode,
-  level: z.enum(LEVELS).nullable().default(null),
-  /** true = show to students, false = hide from students. */
-  active: z.boolean(),
-});
-type Selection = z.output<typeof selectionInput>;
-
-/** Courses the change would touch: those of the country (and level) not already in the wanted state. */
-function toChange(selection: Selection, afterId: string | null = null): Record<string, unknown> {
-  return {
-    country: selection.country,
-    ...(selection.level ? { level: selection.level } : {}),
-    active: !selection.active,
-    ...(afterId ? { _id: op({ $gt: afterId }) } : {}),
-  };
-}
-
-export type VisibilityPreview = {
-  country: string;
-  level: Level | null;
-  active: boolean;
-  /** Courses that would change, and those already shown (or hidden). */
-  courses: number;
-  alreadyThere: number;
-  /** Showing only: universities still switched off whose courses would otherwise stay hidden. */
-  universitiesToSwitchOn: number;
-};
-
-async function preview(selection: Selection): Promise<VisibilityPreview> {
-  const scope = { country: selection.country, ...(selection.level ? { level: selection.level } : {}) };
-  const [courses, alreadyThere] = await Promise.all([CourseModel.countDocuments(toChange(selection)), CourseModel.countDocuments({ ...scope, active: selection.active })]);
-  let universitiesToSwitchOn = 0;
-  if (selection.active && courses > 0) {
-    const universityIds: string[] = await CourseModel.distinct("universityId", toChange(selection));
-    universitiesToSwitchOn = await UniversityModel.countDocuments({ _id: op({ $in: universityIds }), active: false });
-  }
-  return { country: selection.country, level: selection.level, active: selection.active, courses, alreadyThere, universitiesToSwitchOn };
-}
-
 export const previewVisibilityDefinition = {
   name: "universities.visibility-preview",
   access: { kind: "permission", permission: "catalogue:import" },
-  input: selectionInput,
+  input: visibilitySelection,
   rateLimit: { limit: 300, windowMs: HOUR_MS },
   handler: async (input, ctx) => {
     signedIn(ctx.user);
-    return preview(input);
+    return countVisibility(input);
   },
-} satisfies GuardDefinition<typeof selectionInput, VisibilityPreview>;
+} satisfies GuardDefinition<typeof visibilitySelection, VisibilityPreview>;
 
 export type VisibilityProgress = { jobId: string; status: VisibilityJobRecord["status"]; total: number; done: number; universitiesSwitchedOn: number; busy: boolean };
 
@@ -100,12 +57,12 @@ const BUSY_MESSAGE = "Another bulk change is running. Try again when it has fini
 export const startVisibilityDefinition = {
   name: "universities.visibility-start",
   access: { kind: "permission", permission: "catalogue:import" },
-  input: selectionInput,
+  input: visibilitySelection,
   rateLimit: { limit: 60, windowMs: HOUR_MS },
   handler: async (input, ctx) => {
     const user = signedIn(ctx.user);
     const now = ctx.deps.clock.now();
-    const counts = await preview(input);
+    const counts = await countVisibility(input);
     const job: VisibilityJobRecord = {
       _id: newId(),
       country: input.country,
@@ -140,7 +97,7 @@ export const startVisibilityDefinition = {
     await recordAudit({ actor: actorOf(user), action: "universities.visibility_started", targetType: "catalogue_visibility", targetId: job._id, meta: ctx.meta, after: counts });
     return progressOf(job);
   },
-} satisfies GuardDefinition<typeof selectionInput, VisibilityProgress>;
+} satisfies GuardDefinition<typeof visibilitySelection, VisibilityProgress>;
 
 const jobInput = z.object({ jobId: z.uuid() });
 
@@ -161,31 +118,21 @@ export const stepVisibilityDefinition = {
     const free = { $or: [{ stepLockAt: null }, { stepLockAt: op({ $lt: new Date(lockedAt.getTime() - STALE_STEP_MS) }) }] };
     if ((await VisibilityJobModel.updateOne({ _id: job._id, status: "running", ...free }, { $set: { stepLockAt: lockedAt } })).modifiedCount !== 1) return progressOf(job, true);
 
-    const selection: Selection = { country: job.country, level: job.level, active: job.active };
+    const selection: VisibilitySelection = { country: job.country, level: job.level, active: job.active };
     let { lastId, done, universitiesSwitchedOn } = job;
     let finished = false;
     const started = performance.now();
     try {
       // At least one batch per call, then more while the call has time left.
       for (let first = true; first || performance.now() - started < catalogueImportTuning.stepBudgetMs; first = false) {
-        const batch = await CourseModel.find(toChange(selection, lastId), { _id: 1, universityId: 1 }).sort({ _id: 1 }).limit(BATCH).lean<{ _id: string; universityId: string }[]>();
-        if (batch.length === 0) {
+        const batch = await switchNextBatch(selection, lastId, user.id, () => clock.now());
+        if (!batch) {
           finished = true;
           break;
         }
-        if (selection.active) {
-          // A course only shows when its university is on too.
-          const universityIds = [...new Set(batch.map((course) => course.universityId))];
-          const switchOn = (await UniversityModel.find({ _id: op({ $in: universityIds }), active: false }, { _id: 1 }).lean<{ _id: string }[]>()).map((university) => university._id);
-          if (switchOn.length > 0) {
-            const result = await UniversityModel.updateMany({ _id: op({ $in: switchOn }), active: false }, { $set: { active: true, updatedAt: clock.now(), updatedBy: user.id } });
-            universitiesSwitchedOn += result.modifiedCount;
-            await syncCourseCopies(switchOn);
-          }
-        }
-        const changed = await CourseModel.updateMany({ _id: op({ $in: batch.map((course) => course._id) }), active: !selection.active }, { $set: { active: selection.active, updatedAt: clock.now(), updatedBy: user.id } });
-        done += changed.modifiedCount;
-        lastId = batch[batch.length - 1]!._id;
+        ({ lastId } = batch);
+        done += batch.courses;
+        universitiesSwitchedOn += batch.universities;
         await VisibilityJobModel.updateOne({ _id: job._id }, { $set: { lastId, done, universitiesSwitchedOn, lastProgressAt: clock.now() } });
       }
       if (finished) {

@@ -2,7 +2,6 @@ import "server-only";
 
 import { z } from "zod";
 
-import { csvCell } from "@/features/admin/server/reports";
 import { isAssignedMentor } from "@/features/document-vault/server/documents";
 import { notify, sendQueuedEmails } from "@/features/notifications/server/notify";
 import { BUDGET_CURRENCIES, GRADING_SYSTEMS, type GradingSystem } from "@/features/profiles/constants/profile.constants";
@@ -15,6 +14,7 @@ import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import type { SessionUser } from "@/lib/auth/session";
 import { op } from "@/lib/db/connect";
 import { AppError } from "@/lib/errors/app-error";
+import { csvCell } from "@/lib/files/csv";
 import { createTextPdf, type PdfLine } from "@/lib/files/pdf";
 import type { ServerDeps } from "@/lib/server-deps";
 import { HOUR_MS } from "@/lib/time/clock";
@@ -40,6 +40,7 @@ import {
 import { isGrounded } from "../grounding";
 import { academicYear, countryCode, httpsUrl, isoDate, isUniversitySource, MAX_TUITION_MINOR, siteHost, webUrl } from "../schemas/catalogue.schema";
 import { type Fit, type MatchCourse, matchCourses, type Rates, SUBJECT_KEYS, type SubjectKey, subjectsFor, titlePatterns, toPercent, toPkr, type Weights } from "../matching";
+import { bestRanking, copiesOf, syncCourseCopies } from "./course-copies";
 import { CourseModel, type CourseRecord, FavouriteModel, ShortlistModel, type ShortlistRecord, UniversityModel, type UniversityRecord } from "./university.model";
 
 type UniDeps = Pick<ServerDeps, "env" | "clock" | "email"> & { ai?: ServerDeps["ai"] };
@@ -101,27 +102,6 @@ export function feeIsStale(verifiedOn: Date, now: Date): boolean {
   const cutoff = new Date(now);
   cutoff.setUTCMonth(cutoff.getUTCMonth() - FEE_STALE_MONTHS);
   return verifiedOn.getTime() < cutoff.getTime();
-}
-
-function bestRanking(university: Pick<UniversityRecord, "rankings"> | undefined): StudentCourse["ranking"] {
-  const sorted = [...(university?.rankings ?? [])].sort((a, b) => a.rank - b.rank || b.year - a.year);
-  const best = sorted[0];
-  return best ? { source: best.source, year: best.year, rank: best.rank } : null;
-}
-
-/** The fields a course copies from its university (search reads courses alone). */
-export function copiesOf(university: Pick<UniversityRecord, "name" | "country" | "city" | "active" | "rankings">): Pick<CourseRecord, "universityName" | "country" | "city" | "universityActive" | "bestRank"> {
-  return { universityName: university.name, country: university.country, city: university.city ?? "", universityActive: university.active, bestRank: bestRanking(university)?.rank ?? null };
-}
-
-/** Brings the copies on these universities' courses up to date (after a save, an import or a bulk switch). */
-export async function syncCourseCopies(universityIds: readonly string[]): Promise<void> {
-  const unique = [...new Set(universityIds)];
-  for (let index = 0; index < unique.length; index += 500) {
-    const universities = await UniversityModel.find({ _id: op({ $in: unique.slice(index, index + 500) }) }, { name: 1, country: 1, city: 1, active: 1, rankings: 1 }).lean<UniversityRecord[]>();
-    if (universities.length === 0) continue;
-    await CourseModel.bulkWrite(universities.map((university) => ({ updateMany: { filter: { universityId: university._id }, update: { $set: copiesOf(university) } } })), { ordered: false });
-  }
 }
 
 export function toStudentCourse(course: CourseRecord, university: UniversityRecord | undefined, now: Date): StudentCourse {
