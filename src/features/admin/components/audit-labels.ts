@@ -27,6 +27,7 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   "auth.logout": "Signed out",
   "auth.mfa_enabled": "Two-step login turned on",
   "auth.mfa_verified": "Two-step code accepted",
+  "auth.mfa_setup_restarted": "Two-step login set-up restarted with a recovery code",
   "auth.password_changed": "Password changed",
   "auth.password_reset": "Password reset",
   "auth.signed_out_everywhere": "Signed out everywhere",

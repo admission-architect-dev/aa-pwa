@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { signInDefinition, signUpDefinition, verifyEmailDefinition } from "@/features/auth/server/auth-flows";
@@ -211,6 +211,69 @@ describe("RBAC-04 two-step login for Admin and Super Admin", () => {
 
     const second = await passwordStep();
     expect((await call(verifyMfaDefinition, { recoveryCode: code }, second.cookie)).outcome).toMatchObject({ ok: false, status: 400 });
+  });
+
+  describe("R40: AUTH_SECRET changed, so saved authenticator keys can't be read (new Vercel account, 17 Dec 2026)", () => {
+    const withSecret = (authSecret: string | null) => {
+      deps = { ...deps, env: { ...deps.env, authSecret } };
+    };
+    afterEach(() => withSecret(null));
+
+    it("a code gets a clear next step instead of 'Something went wrong', and isn't counted as a wrong code", async () => {
+      const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      withSecret("old-secret-old-secret-old-secret-1");
+      await createStaff("super_admin");
+      const { setupKey } = await enrol();
+      withSecret("new-secret-new-secret-new-secret-2");
+      now = new Date(now.getTime() + 5 * MINUTE_MS);
+
+      const { cookie } = await passwordStep();
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const { outcome } = await call(verifyMfaDefinition, { code: codeFor(setupKey) }, cookie);
+        expect(outcome).toMatchObject({ ok: false, status: 422, error: { message: expect.stringContaining("recovery code") } });
+      }
+      // Never a way in: the password alone must not reset the second step.
+      expect((await call(startMfaEnrollmentDefinition, {}, cookie)).outcome).toMatchObject({ ok: false });
+      expect((await call(probe({ kind: "authenticated" }), {}, cookie)).outcome).toMatchObject({ ok: false });
+      expect(errors.mock.calls.flat().join(" ")).toContain("auth.mfa_key_unreadable");
+      errors.mockRestore();
+    });
+
+    it("a recovery code leads to setting up again: the old key goes, and the new one works", async () => {
+      withSecret("old-secret-old-secret-old-secret-1");
+      await createStaff("super_admin");
+      const { recoveryCodes } = await enrol();
+      withSecret("new-secret-new-secret-new-secret-2");
+      now = new Date(now.getTime() + 5 * MINUTE_MS);
+
+      const { cookie } = await passwordStep();
+      expect((await call(verifyMfaDefinition, { recoveryCode: "WRONG-CODES" }, cookie)).outcome).toMatchObject({ ok: false, status: 400 });
+      expect((await call(verifyMfaDefinition, { recoveryCode: recoveryCodes[0] }, cookie)).outcome).toEqual({ ok: true, data: { home: "/two-step" } });
+      // Not signed in until the new app code is confirmed.
+      expect((await call(probe({ kind: "authenticated" }), {}, cookie)).outcome).toMatchObject({ ok: false });
+      const start = await call(startMfaEnrollmentDefinition, {}, cookie);
+      if (!start.outcome.ok) throw new Error(start.outcome.error.message);
+      const { setupKey } = start.outcome.data;
+      expect((await call(confirmMfaEnrollmentDefinition, { code: codeFor(setupKey) }, cookie)).outcome).toMatchObject({ ok: true });
+      expect((await call(probe({ kind: "authenticated" }), {}, cookie)).outcome).toMatchObject({ ok: true });
+
+      now = new Date(now.getTime() + 5 * MINUTE_MS);
+      const next = await passwordStep();
+      expect((await call(verifyMfaDefinition, { code: codeFor(setupKey) }, next.cookie)).outcome).toMatchObject({ ok: true });
+    });
+
+    it("a half-finished set-up starts over with a new key", async () => {
+      withSecret("old-secret-old-secret-old-secret-1");
+      await createStaff("admin");
+      const before = await passwordStep();
+      const first = await call(startMfaEnrollmentDefinition, {}, before.cookie);
+      withSecret("new-secret-new-secret-new-secret-2");
+      const { cookie } = await passwordStep();
+      const again = await call(startMfaEnrollmentDefinition, {}, cookie);
+      if (!first.outcome.ok || !again.outcome.ok) throw new Error("set-up didn't start");
+      expect(again.outcome.data.setupKey).not.toBe(first.outcome.data.setupKey);
+      expect((await call(confirmMfaEnrollmentDefinition, { code: codeFor(again.outcome.data.setupKey) }, cookie)).outcome).toMatchObject({ ok: true });
+    });
   });
 
   it("needs exactly one of code or recovery code", async () => {
