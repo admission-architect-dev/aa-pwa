@@ -60,7 +60,10 @@ function centralDirectory(zip: Uint8Array): Map<string, ZipEntry> {
 class ZipReader {
   private readonly entries: Map<string, ZipEntry>;
   private inflated = 0;
-  constructor(private readonly zip: Uint8Array) {
+  private readonly zip: Uint8Array;
+  // Spelled out (no parameter property) so plain Node can run this file for the laptop script.
+  constructor(zip: Uint8Array) {
+    this.zip = zip;
     this.entries = centralDirectory(zip);
   }
 

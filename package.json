@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "make-admin": "node --env-file=.env.local scripts/make-admin.mts",
     "dev-minor-waiting": "node --env-file=.env.local scripts/dev-minor-waiting.mts",
-    "load-ielts-sample": "node --env-file=.env.local scripts/load-ielts-sample.mts"
+    "load-ielts-sample": "node --env-file=.env.local scripts/load-ielts-sample.mts",
+    "catalogue": "node --env-file-if-exists=.env.catalogue --import ./scripts/app-imports.mjs scripts/catalogue.mts"
   },
   "dependencies": {
     "@better-auth/mongo-adapter": "1.7.16",

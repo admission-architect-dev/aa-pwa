@@ -5,7 +5,6 @@ import { createHash } from "node:crypto";
 import { v7 as uuidv7 } from "uuid";
 import { z } from "zod";
 
-import { csvCell } from "@/features/admin/server/reports";
 import { getSettings } from "@/features/settings/server/settings";
 import type { GuardDefinition } from "@/lib/access/guard";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
@@ -18,15 +17,10 @@ import { HOUR_MS } from "@/lib/time/clock";
 
 import {
   type CourseOp,
-  type ExistingCourse,
-  type ExistingUniversity,
   type ImportIssue,
   type ImportPlan,
-  parseCatalogue,
-  planImport,
   type RowResult,
   type UniversityOp,
-  universityKey,
 } from "../catalogue-import";
 import {
   COURSE_COLUMNS,
@@ -34,13 +28,13 @@ import {
   COURSES_SHEET,
   IMPORT_PART_BYTES,
   MAX_IMPORT_BYTES,
-  NEEDS_REVIEW_SHEET,
   UNIVERSITIES_SHEET,
   UNIVERSITY_COLUMNS,
   UNIVERSITY_EXAMPLE,
 } from "../constants/catalogue-import.constants";
 import { COUNTRY_NAMES, ENTRY_ROUTE_LABELS, ENTRY_ROUTES, FEE_CURRENCIES, LEVEL_LABELS, LEVELS } from "../constants/university.constants";
 import { SUBJECT_KEYS } from "../matching";
+import { applyCourses, applyUniversities, CATALOGUE_SHEETS, chunk, issuesCsv, OPS_PER_CHUNK, planCatalogue } from "./catalogue-apply";
 import {
   CatalogueImportModel,
   type CatalogueImportRecord,
@@ -50,8 +44,6 @@ import {
   ImportPartModel,
   type ImportPartRecord,
 } from "./catalogue-import.model";
-import { CourseModel, UniversityModel, type UniversityRecord } from "./university.model";
-import { copiesOf, syncCourseCopies } from "./universities";
 
 /**
  * Admin → Universities → Import catalogue. Upload in parts of at most 3 MB → preview built a
@@ -60,7 +52,6 @@ import { copiesOf, syncCourseCopies } from "./universities";
  * Admin and Super Admin only ("catalogue:import").
  */
 
-const OPS_PER_CHUNK = 500;
 const ISSUES_PER_CHUNK = 2_000;
 /** A preview can be confirmed for a day; its chunks are deleted after a week. */
 const PREVIEW_TTL_MS = 24 * HOUR_MS;
@@ -77,27 +68,6 @@ export const IMPORT_LOCK = "catalogue";
 function signedIn(user: SessionUser | null): SessionUser {
   if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
   return user;
-}
-
-function chunk<T>(items: readonly T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let index = 0; index < items.length; index += size) chunks.push(items.slice(index, index + size));
-  return chunks;
-}
-
-const UNIVERSITY_PROJECTION = { name: 1, country: 1, city: 1, website: 1, rankings: 1, internal: 1, active: 1 } as const;
-
-/** The records the plan compares with: universities in the file's countries and their courses. */
-async function loadExisting(plan: { countries: string[]; keys: Set<string>; externalKeys: string[] }): Promise<{ universities: ExistingUniversity[]; courses: ExistingCourse[] }> {
-  const universities = plan.countries.length ? await UniversityModel.find({ country: op({ $in: plan.countries }) }, UNIVERSITY_PROJECTION).sort({ _id: 1 }).lean<ExistingUniversity[]>() : [];
-  const matchedIds = universities.filter((university) => plan.keys.has(universityKey(university.name, university.country))).map((university) => university._id);
-  const courses: ExistingCourse[] = [];
-  for (const ids of chunk(matchedIds, 1_000)) courses.push(...(await CourseModel.find({ universityId: op({ $in: ids }) }).sort({ _id: 1 }).lean<ExistingCourse[]>()));
-  // A course ID can already be on a course at a university not named in the file.
-  const known = new Set(courses.map((course) => course.externalKey).filter(Boolean));
-  const missing = plan.externalKeys.filter((key) => !known.has(key));
-  for (const keys of chunk(missing, 5_000)) courses.push(...(await CourseModel.find({ externalKey: op({ $in: keys }) }).sort({ _id: 1 }).lean<ExistingCourse[]>()));
-  return { universities, courses };
 }
 
 // ─── Upload in parts (R140) ────────────────────────────────────────────────
@@ -267,7 +237,7 @@ function stableIds(record: CatalogueImportRecord): () => string {
 async function buildPlan(record: CatalogueImportRecord, bytes: Uint8Array): Promise<BuiltPlan> {
   let workbook: ReturnType<typeof readXlsx>;
   try {
-    workbook = readXlsx(bytes, [UNIVERSITIES_SHEET, COURSES_SHEET, NEEDS_REVIEW_SHEET]);
+    workbook = readXlsx(bytes, CATALOGUE_SHEETS);
   } catch (error) {
     if (error instanceof XlsxError) {
       await CatalogueImportModel.updateOne({ _id: record._id }, { $set: { status: "failed", stepLockAt: null } });
@@ -275,11 +245,7 @@ async function buildPlan(record: CatalogueImportRecord, bytes: Uint8Array): Prom
     }
     throw error;
   }
-  const parsed = parseCatalogue(workbook, record.parseDate);
-  const countries = [...new Set([...parsed.universities.map((university) => university.country), ...parsed.courses.map((course) => course.country)])];
-  const keys = new Set([...parsed.universities.map((university) => university.key), ...parsed.courses.map((course) => course.universityKey)]);
-  const externalKeys = parsed.courses.flatMap((course) => (course.externalKey ? [course.externalKey] : []));
-  const plan = planImport(parsed, await loadExisting({ countries, keys, externalKeys }), stableIds(record));
+  const { plan, countries } = await planCatalogue(workbook, record.parseDate, stableIds(record));
 
   const finderCountries = (await getSettings())["uni.countries"];
   const outside = countries.filter((code) => !finderCountries.includes(code));
@@ -444,73 +410,6 @@ async function claimChunk(importId: string, now: Date): Promise<ImportChunkRecor
   return (await claim("courses")) ?? null;
 }
 
-type Place = { id: string; copies: ReturnType<typeof copiesOf> };
-
-async function placesByKey(countries: readonly string[]): Promise<Map<string, Place>> {
-  const universities = await UniversityModel.find({ country: op({ $in: [...countries] }) }, { name: 1, country: 1, city: 1, active: 1, rankings: 1 }).lean<UniversityRecord[]>();
-  // Oldest first, so a key shared by two records resolves the same way every time.
-  return new Map(universities.reverse().map((university) => [universityKey(university.name, university.country), { id: university._id, copies: copiesOf(university) }]));
-}
-
-async function bulk(model: typeof CourseModel | typeof UniversityModel, operations: Parameters<typeof CourseModel.bulkWrite>[0]): Promise<number> {
-  if (operations.length === 0) return 0;
-  try {
-    await (model as typeof CourseModel).bulkWrite(operations, { ordered: false });
-    return 0;
-  } catch (error) {
-    const writeErrors = (error as { writeErrors?: unknown[] }).writeErrors;
-    if (!Array.isArray(writeErrors)) throw error;
-    console.warn(JSON.stringify({ level: "warn", event: "catalogue_import.write_errors", count: writeErrors.length }));
-    return writeErrors.length;
-  }
-}
-
-async function applyUniversities(items: UniversityOp[], userId: string, now: Date): Promise<number> {
-  // A university added by hand since the preview is updated rather than duplicated.
-  const places = await placesByKey([...new Set(items.map((item) => item.key.split("|")[0] ?? ""))]);
-  const operations: Parameters<typeof CourseModel.bulkWrite>[0] = [];
-  const touched: string[] = [];
-  for (const item of items) {
-    if (item.kind === "insert") {
-      const existing = places.get(item.key);
-      if (existing) {
-        operations.push({ updateOne: { filter: { _id: existing.id }, update: { $set: { ...item.doc, updatedAt: now, updatedBy: userId } } } });
-        touched.push(existing.id);
-      } else operations.push({ updateOne: { filter: { _id: item.id }, update: { $setOnInsert: { ...item.doc, createdAt: now, updatedAt: now, updatedBy: userId } }, upsert: true } });
-    } else {
-      operations.push({ updateOne: { filter: { _id: item.id }, update: { $set: { ...item.set, updatedAt: now, updatedBy: userId } } } });
-      touched.push(item.id);
-    }
-  }
-  const failed = await bulk(UniversityModel, operations);
-  // Courses carry copies of the name, place, active flag and best rank so search needs one query (as in saveUniversity).
-  await syncCourseCopies(touched);
-  return failed;
-}
-
-async function applyCourses(items: CourseOp[], userId: string, now: Date): Promise<number> {
-  const places = await placesByKey([...new Set(items.map((item) => item.universityKey.split("|")[0] ?? ""))]);
-  const operations: Parameters<typeof CourseModel.bulkWrite>[0] = [];
-  let failed = 0;
-  for (const item of items) {
-    const place = places.get(item.universityKey);
-    if (!place) {
-      failed += 1;
-      continue;
-    }
-    const where = { universityId: place.id, ...place.copies };
-    if (item.kind === "update") {
-      operations.push({ updateOne: { filter: { _id: item.id }, update: { $set: { ...item.set, ...where, updatedAt: now, updatedBy: userId } } } });
-    } else if (item.doc.externalKey) {
-      // Upsert on the external ID: a re-run, or a course created meanwhile, is updated, never duplicated.
-      operations.push({ updateOne: { filter: { externalKey: item.doc.externalKey }, update: { $set: { ...item.doc, ...where, updatedAt: now, updatedBy: userId }, $setOnInsert: { _id: item.id, createdAt: now } }, upsert: true } });
-    } else {
-      operations.push({ updateOne: { filter: { _id: item.id }, update: { $setOnInsert: { ...item.doc, ...where, createdAt: now, updatedAt: now, updatedBy: userId } }, upsert: true } });
-    }
-  }
-  return failed + (await bulk(CourseModel, operations));
-}
-
 export const applyCatalogueImportDefinition = {
   name: "universities.catalogue-import-apply",
   access: { kind: "permission", permission: "catalogue:import" },
@@ -579,11 +478,8 @@ export const catalogueImportReportDefinition = {
     if (record.status === "uploading" || record.status === "preparing") throw new AppError("INVALID_STATE", "The preview isn't ready yet.");
     const chunks = await ImportChunkModel.find({ importId: record._id, kind: "report" }).sort({ seq: 1 }).lean<ImportChunkRecord[]>();
     const issues = chunks.flatMap((item) => item.items as ImportIssue[]);
-    const header = ["Sheet", "Row", "University / course", "Column", "Problem"];
-    const rows = issues.map((issue) => [issue.sheet, issue.row ?? "", issue.label, issue.column ?? "", issue.message]);
-    const csv = [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
     const base = record.fileName.replace(/\.xlsx$/i, "").replace(/[^\w.-]+/g, "-").slice(0, 80) || "catalogue";
-    return { filename: `${base}-errors.csv`, contentType: "text/csv; charset=utf-8", body: `﻿${csv}` };
+    return { filename: `${base}-errors.csv`, contentType: "text/csv; charset=utf-8", body: issuesCsv(issues) };
   },
 } satisfies GuardDefinition<typeof importIdInput, ImportFile>;
 

@@ -2,7 +2,8 @@ import mongoose from "mongoose";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { changeRoleDefinition, getUserForAdmin, isUnder18, resetTwoStepDefinition, searchUsers, setUserStatusDefinition } from "@/features/admin/server/admin-users";
-import { computeReports, csvCell, exportAuditDay, exportCsvDefinition, listAudit } from "@/features/admin/server/reports";
+import { computeReports, exportAuditDay, exportCsvDefinition, listAudit } from "@/features/admin/server/reports";
+import { csvCell } from "@/lib/files/csv";
 import { recordAudit } from "@/lib/audit/record-audit";
 import { AuditEntryModel } from "@/lib/audit/audit-entry.model";
 import { GuardianLinkModel } from "@/lib/auth/guardian.model";

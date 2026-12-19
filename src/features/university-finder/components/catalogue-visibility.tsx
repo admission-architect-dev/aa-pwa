@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 
 import { COUNTRY_NAMES, LEVEL_LABELS, LEVELS, type Level } from "../constants/university.constants";
 import { previewCatalogueVisibility, startCatalogueVisibility, stepCatalogueVisibility } from "../server/actions";
-import type { VisibilityPreview, VisibilityProgress } from "../server/catalogue-visibility";
+import type { VisibilityProgress } from "../server/catalogue-visibility";
+import type { VisibilityPreview } from "../server/catalogue-visibility-batch";
 
 const count = (value: number) => value.toLocaleString("en-GB", { maximumFractionDigits: 0 });
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
