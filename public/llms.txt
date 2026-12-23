@@ -16,7 +16,11 @@
 ## Services
 
 - [Study abroad services](https://theadmissionarchitect.com/study-abroad-services): university shortlisting, personal statements, applications, visa guidance, school mentoring and virtual internships
-- [Virtual internships for school students in Pakistan](https://theadmissionarchitect.com/virtual-internships-for-students)
+- [Virtual internships for students aged 13 to 18](https://theadmissionarchitect.com/virtual-internships-for-students)
+- [Artificial Intelligence virtual internship](https://theadmissionarchitect.com/virtual-internships-for-students/artificial-intelligence)
+- [Data Science virtual internship](https://theadmissionarchitect.com/virtual-internships-for-students/data-science)
+- [Blockchain virtual internship](https://theadmissionarchitect.com/virtual-internships-for-students/blockchain)
+- [Business and Entrepreneurship virtual internship](https://theadmissionarchitect.com/virtual-internships-for-students/business-entrepreneurship)
 - [About us and our co-founder](https://theadmissionarchitect.com/about)
 
 ## Guides and insights

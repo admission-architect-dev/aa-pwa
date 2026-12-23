@@ -11,19 +11,23 @@ export const H2 = "text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em
 
 export { JsonLd } from "@/components/seo/json-ld";
 
-export function Breadcrumbs({ items }: { items: readonly { name: string; href?: string }[] }) {
+/** `onBrand`: light text for a navy header. */
+export function Breadcrumbs({ items, onBrand = false }: { items: readonly { name: string; href?: string }[]; onBrand?: boolean }) {
   return (
-    <nav aria-label="Breadcrumb" className="mb-7 text-sm text-ink-muted">
+    <nav aria-label="Breadcrumb" className={clsx("mb-7 text-sm", onBrand ? "text-on-brand-muted" : "text-ink-muted")}>
       <ol className="flex flex-wrap items-center gap-x-2">
         {items.map((item, index) => (
           <li key={item.name} className="flex items-center gap-x-2">
             {index > 0 ? <span aria-hidden="true">/</span> : null}
             {item.href ? (
-              <Link href={item.href} className="inline-flex min-h-11 items-center text-ink-muted underline-offset-2 hover:text-brand hover:underline">
+              <Link
+                href={item.href}
+                className={clsx("inline-flex min-h-11 items-center underline-offset-2 hover:underline", onBrand ? "text-on-brand focus-visible:outline-accent" : "text-ink-muted hover:text-brand")}
+              >
                 {item.name}
               </Link>
             ) : (
-              <span aria-current="page" className="font-semibold text-brand">
+              <span aria-current="page" className={clsx("font-semibold", onBrand ? "text-on-brand-muted" : "text-brand")}>
                 {item.name}
               </span>
             )}

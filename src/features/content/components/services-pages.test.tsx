@@ -3,20 +3,19 @@ import { describe, expect, it } from "vitest";
 
 import robots from "@/app/robots";
 import { FOOTER_NAV, PUBLIC_NAV } from "@/constants/navigation";
-import { jsonLdFaq, jsonLdNodes, visibleFaq, visibleText } from "@/lib/seo/test-helpers";
+import { jsonLdNodes, visibleText } from "@/lib/seo/test-helpers";
 import { isSignedInArea } from "@/proxy";
 
 import { SERVICES, SERVICES_PATH, VIRTUAL_INTERNSHIPS_PATH } from "../constants/services";
-import { VIRTUAL_INTERNSHIP_FAQ } from "../constants/virtual-internships";
-import { ServicesPage, VirtualInternshipsPage } from "./services-pages";
+import { VirtualInternshipsPage } from "./internship-pages";
+import { ServicesPage } from "./services-pages";
 
 const services = () => renderToStaticMarkup(<ServicesPage />);
 const internships = () => renderToStaticMarkup(<VirtualInternshipsPage />);
 const sentences = (text: string) => text.split(/(?<=[.!?])\s+/).filter(Boolean);
 
-/** Words that would mean we made up a price, a cohort or a start date. */
+/** Words that would mean we made up a price. */
 const NO_PRICES = /£|\$|€|\bPKR\b|\bRs\.?\s?\d|\bprice|\bfee\b|\bcost[s]? from\b/i;
-const NO_INVENTED_SCHEDULE = /\b[Cc]ohort|\b[Ss]tarts? on\b|\b[Nn]ext intake\b|\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d/;
 
 describe("A3 study abroad services page", () => {
   it("lists the six approved services in order", () => {
@@ -57,14 +56,14 @@ describe("A3 study abroad services page", () => {
     expect(nodes.map((node) => node["@type"])).toEqual(expect.arrayContaining(["WebPage", "BreadcrumbList"]));
   });
 
-  it("links to the virtual internships explainer", () => {
+  it("links to the virtual internships page", () => {
     expect(services()).toContain(`href="${VIRTUAL_INTERNSHIPS_PATH}"`);
   });
 
   it("never says mentors studied abroad, and keeps the brand name whole", () => {
     const text = visibleText(services() + internships());
     expect(text).not.toMatch(/mentors? (who )?(have )?studied/i);
-    expect(text).not.toMatch(/guarantee(?!s? a university place)/i);
+    expect(text).not.toMatch(/guarantee(?!s? a university (place|offer))/i);
   });
 
   it("is public and indexable, in the nav and footer; booking and /mentorship stay private", () => {
@@ -78,30 +77,5 @@ describe("A3 study abroad services page", () => {
     expect(PUBLIC_NAV.map((item) => item.href)).toContain(SERVICES_PATH);
     const footer = FOOTER_NAV.flatMap((group) => group.items.map((item) => item.href));
     expect(footer).toEqual(expect.arrayContaining([SERVICES_PATH, VIRTUAL_INTERNSHIPS_PATH]));
-  });
-});
-
-describe("A3b virtual internships explainer", () => {
-  it("targets 'virtual internships for school students in Pakistan' in the h1", () => {
-    expect(internships()).toMatch(/<h1[^>]*>Virtual internships for school students in Pakistan<\/h1>/);
-  });
-
-  it("covers what it is, why universities value it, who it's for and how it works", () => {
-    const text = visibleText(internships());
-    for (const heading of ["What a virtual internship is", "Why universities value it", "Who it's for", "How it works with us"]) expect(text).toContain(heading);
-    expect(text).toContain("grades 9 to 11");
-  });
-
-  it("has a FAQPage that matches the visible FAQ exactly", () => {
-    const html = internships();
-    expect(visibleFaq(html)).toEqual(VIRTUAL_INTERNSHIP_FAQ.map(({ question, answer }) => ({ question, answer })));
-    expect(jsonLdFaq(html)).toEqual(visibleFaq(html));
-  });
-
-  it("asks students to register their interest, and claims no cohorts, partners or start dates", () => {
-    const html = internships();
-    expect(html).toMatch(/<a [^>]*href="\/contact\?utm_source=virtual-internships&amp;utm_medium=website"[^>]*>Register your interest<\/a>/);
-    expect(visibleText(html)).not.toMatch(NO_INVENTED_SCHEDULE);
-    expect(visibleText(html)).not.toMatch(NO_PRICES);
   });
 });

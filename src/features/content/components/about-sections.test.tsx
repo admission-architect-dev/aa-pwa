@@ -36,6 +36,13 @@ describe("About us (Public-About)", () => {
     expect(text()).not.toMatch(/studied abroad|done it before|been there/i);
   });
 
+  it("says our own mentors run the internships, never partner or real organisations", () => {
+    expect(text().replace(/\s+/g, " ")).toContain(
+      "Our mentors have real experience of international admissions. Students can also join supervised online projects that they can write about in their applications.",
+    );
+    expect(text()).not.toMatch(/partner organisations|real organisations/i);
+  });
+
   it("doesn't announce live sessions under 'Where we're going'", () => {
     expect(text()).toContain("More destinations, languages and tests.");
     expect(text()).not.toMatch(/live,? interactive|live sessions/i);

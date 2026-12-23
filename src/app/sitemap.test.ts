@@ -26,9 +26,16 @@ describe("sitemap", () => {
     expect(urls).toContain("/about");
   });
 
-  it("lists the public services page and the virtual internships explainer, never the signed-in /services", async () => {
+  it("lists the public services page, the virtual internships page and its four courses, never the signed-in /services", async () => {
     const urls = (await sitemap()).map((entry) => new URL(entry.url).pathname);
-    expect(urls).toEqual(expect.arrayContaining(["/study-abroad-services", "/virtual-internships-for-students"]));
+    expect(urls).toEqual(expect.arrayContaining([
+        "/study-abroad-services",
+        "/virtual-internships-for-students",
+        "/virtual-internships-for-students/artificial-intelligence",
+        "/virtual-internships-for-students/data-science",
+        "/virtual-internships-for-students/blockchain",
+        "/virtual-internships-for-students/business-entrepreneurship",
+      ]));
     expect(urls).not.toContain("/services");
     expect(urls).not.toContain("/mentorship");
   });

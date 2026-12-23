@@ -3,6 +3,8 @@ import { unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 
 import { allDestinations, bestForHref, destinationHref, eligibleTags, HUB_PATH } from "@/features/destinations/lib";
+import { internshipHref } from "@/features/content/constants/services";
+import { INTERNSHIP_COURSES } from "@/features/content/constants/virtual-internships";
 import { listSitemapArticles } from "@/features/content/server/content-queries";
 
 const PUBLIC_PATHS = [
@@ -10,6 +12,7 @@ const PUBLIC_PATHS = [
   "/about",
   "/study-abroad-services",
   "/virtual-internships-for-students",
+  ...INTERNSHIP_COURSES.map((course) => internshipHref(course.slug)),
   "/guides",
   "/insights",
   "/cost-calculator",
