@@ -8,6 +8,7 @@ import { HomeFaq } from "@/features/content/components/home-faq";
 import { HomeFreeTools, HomeFreeToolsFallback, HomeFreeToolsSection } from "@/features/content/components/home-free-tools";
 import { HomeHero } from "@/features/content/components/home-hero";
 import { HomeHowItWorks } from "@/features/content/components/home-how-it-works";
+import { HomeInternships } from "@/features/content/components/home-internships";
 import { HomeMadeForYou } from "@/features/content/components/home-made-for-you";
 import { HomeMentors } from "@/features/content/components/home-mentors";
 import { HomeServices } from "@/features/content/components/home-services";
@@ -33,6 +34,7 @@ export default function HomePage() {
       <HomeMadeForYou />
       <HomeDestinations />
       <HomeHowItWorks />
+      <HomeInternships />
       <HomeTools>
         <HomeFreeToolsSection>
           <Suspense fallback={<HomeFreeToolsFallback />}>

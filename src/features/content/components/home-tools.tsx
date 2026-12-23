@@ -1,18 +1,21 @@
 import { Briefcase, FileText, type LucideIcon, MessageCircle, Mic, Search } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import clsx from "clsx";
 
 import { Card } from "@/components/ui/card";
 import { SectionHeader } from "@/components/ui/section-header";
 
-type Tool = { title: string; text: string; icon: LucideIcon; tone?: "gold" };
+import { VIRTUAL_INTERNSHIPS_PATH } from "../constants/services";
 
-/** Tools inside a free account (no links: each needs a sign-in). Copy from A-Home. */
+type Tool = { title: string; text: string; icon: LucideIcon; tone?: "gold"; href?: string };
+
+/** Tools inside a free account (no links where a sign-in is needed). Copy from A-Home. */
 const TOOLS: readonly Tool[] = [
   { title: "Archie, your AI guide", text: "Answers from our published guides, with a counsellor one click away.", icon: MessageCircle },
   { title: "IELTS & test prep", text: "Mock tests and Speaking practice with an estimated band and feedback.", icon: Mic },
   { title: "Document vault", text: "Upload once, private by default, approved by your counsellor.", icon: FileText },
-  { title: "Virtual internships", text: "Four-week supervised projects for ages 13 to 18, with a certificate.", icon: Briefcase, tone: "gold" },
+  { title: "Virtual internships", text: "Four-week supervised projects for ages 13 to 18, with a certificate.", icon: Briefcase, tone: "gold", href: VIRTUAL_INTERNSHIPS_PATH },
 ];
 
 /** Example rows in the finder card. Placeholders until real examples are approved. */
@@ -50,10 +53,23 @@ export function HomeTools({ children }: HomeToolsProps) {
               ))}
             </div>
           </Card>
-          {TOOLS.map(({ title, text, icon: Icon, tone }) => (
-            <Card key={title} as="li" tone={tone ?? "default"} className="flex flex-col gap-2.5 rounded-[24px] p-6 sm:p-7">
+          {TOOLS.map(({ title, text, icon: Icon, tone, href }) => (
+            <Card key={title} as="li" tone={tone ?? "default"} className="relative flex flex-col gap-2.5 rounded-[24px] p-6 sm:p-7">
               <Icon aria-hidden="true" className={clsx("size-7", tone === "gold" ? "text-gold-ink" : "text-link")} strokeWidth={1.8} />
-              <h3 className="text-xl font-bold text-brand">{title}</h3>
+              <h3 className="text-xl font-bold text-brand">
+                {href ? (
+                  // The link covers the whole card.
+                  <Link href={href} className="text-brand no-underline after:absolute after:inset-0 after:rounded-[24px] hover:underline">
+                    {title}
+                    <span aria-hidden="true" className="text-gold-ink">
+                      {" "}
+                      →
+                    </span>
+                  </Link>
+                ) : (
+                  title
+                )}
+              </h3>
               <p className="text-[0.9375rem] leading-relaxed text-ink-muted">{text}</p>
             </Card>
           ))}

@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { StudentInternshipsHome } from "@/features/internships/components/internship-views";
 import { requireUser } from "@/lib/auth/require";
 
-export const metadata: Metadata = { title: "Internships", description: "Remote, project-based internships with real organisations, and a certificate universities can check." };
+export const metadata: Metadata = { title: "Internships", description: "Online, project-based internships with a certificate." };
 
 async function Content({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
@@ -17,7 +17,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
 export default function Page(props: PageProps<"/internships">) {
   return (
     <>
-      <PageHeader title="Internships" description="Remote, project-based internships with real organisations, and a certificate universities can check." />
+      <PageHeader title="Internships" description="Online, project-based internships with a certificate." />
       <Suspense fallback={<p className="mt-6 text-ink-muted">Loading…</p>}>
         <Content searchParams={props.searchParams} />
       </Suspense>

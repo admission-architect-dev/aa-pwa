@@ -9,7 +9,7 @@ import type { NavItem } from "@/constants/navigation";
 import { NavLink } from "./nav-link";
 
 const DESKTOP_LINK =
-  "inline-flex min-h-11 items-center rounded-control px-2 text-[0.9375rem] font-semibold whitespace-nowrap text-neutral no-underline hover:text-brand";
+  "inline-flex min-h-11 items-center rounded-control px-1.5 text-[0.9375rem] font-semibold whitespace-nowrap text-neutral no-underline hover:text-brand";
 const MOBILE_LINK =
   "flex min-h-12 items-center rounded-control px-3 text-base font-semibold text-brand no-underline hover:bg-canvas";
 const ACTIVE = "text-brand underline decoration-accent decoration-2 underline-offset-8";

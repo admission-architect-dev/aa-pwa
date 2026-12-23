@@ -8,7 +8,7 @@ vi.mock("@/features/settings/server/settings", () => ({ getSetting: vi.fn() }));
 vi.mock("@/lib/auth/current-user", () => ({ getCurrentUser: vi.fn() }));
 
 import { ArchieMark } from "@/components/brand/archie-mark";
-import { PORTAL_PRIMARY_NAV, PUBLIC_NAV, portalNavFor } from "@/constants/navigation";
+import { FOOTER_NAV, PORTAL_PRIMARY_NAV, PUBLIC_NAV, portalNavFor } from "@/constants/navigation";
 
 import { ARCHIE_POSITION, ArchieButton, archieButtonShownOn } from "./archie-button";
 import { archieChatFor } from "./archie-launcher";
@@ -73,8 +73,9 @@ describe("which chat Archie opens", () => {
 });
 
 describe("navigation", () => {
-  it("says 'Ask Archie' in the public header and the student menu", () => {
-    expect(PUBLIC_NAV.find((item) => item.href === "/assistant")?.label).toBe("Ask Archie");
+  it("says 'Ask Archie' in the footer and the student menu, and isn't in the top menu (owner, 24 Dec 2026)", () => {
+    expect(PUBLIC_NAV.map((item) => item.href)).not.toContain("/assistant");
+    expect(FOOTER_NAV.flatMap((group) => group.items).find((item) => item.href === "/assistant")?.label).toBe("Ask Archie");
     expect(PORTAL_PRIMARY_NAV.find((item) => item.href === "/ai-assistant")?.label).toBe("Ask Archie");
     expect(portalNavFor("student").phoneMore.find((item) => item.href === "/ai-assistant")?.label).toBe("Ask Archie");
   });
