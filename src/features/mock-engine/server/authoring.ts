@@ -4,12 +4,12 @@ import { z } from "zod";
 
 import type { GuardDefinition } from "@/lib/access/guard";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
-import { op } from "@/lib/db/connect";
+import { op, withTransaction } from "@/lib/db/connect";
 import { AppError } from "@/lib/errors/app-error";
 import { detectAudioType } from "@/lib/files/audio";
 import { putFile } from "@/lib/storage/file-store";
 
-import { EXAM_LIST, EXAMS, type ExamKey, ORIGIN_LIST, QUESTION_TYPE_LIST, type QuestionStatus } from "../constants/engine.constants";
+import { AUTHOR_ORIGIN_LIST, EXAM_LIST, EXAMS, type ExamKey, QUESTION_TYPE_LIST, type QuestionStatus } from "../constants/engine.constants";
 import { RUBRICS } from "../rubrics";
 import { type FormSection, QuestionModel, type QuestionRecord, ScaleModel, StimulusModel, TestFormModel } from "./engine.model";
 
@@ -35,7 +35,7 @@ export const questionSchema = z
     stimulusId: z.uuid().nullable(),
     minWords: z.coerce.number().int().min(0).max(2000).nullable(),
     rubric: z.string().trim().max(40).nullable(),
-    origin: z.enum(ORIGIN_LIST),
+    origin: z.enum(AUTHOR_ORIGIN_LIST),
     originNote: z.string().trim().max(500),
   })
   .superRefine((value, ctx) => {
@@ -64,10 +64,10 @@ export const saveQuestionDefinition = {
     const user = ctx.user;
     if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
     const now = ctx.deps.clock.now();
-    if (input.stimulusId && !(await StimulusModel.exists({ _id: input.stimulusId, exam: input.exam }))) throw new AppError("VALIDATION_FAILED", "That passage or audio isn't for this exam.");
+    if (input.stimulusId && !(await StimulusModel.exists({ _id: input.stimulusId, exam: input.exam, ownerFormKey: null }))) throw new AppError("VALIDATION_FAILED", "That passage or audio isn't for this exam.");
     const { questionKey: givenKey, ...fields } = input;
     const latest = givenKey ? await QuestionModel.findOne({ questionKey: givenKey }).sort({ version: -1 }).lean() : null;
-    if (givenKey && !latest) throw new AppError("NOT_FOUND", "Question not found.");
+    if (givenKey && (!latest || latest.ownerFormKey)) throw new AppError("NOT_FOUND", "Question not found.");
     if (latest && latest.status === "draft") {
       await QuestionModel.updateOne({ _id: latest._id, status: "draft" }, { $set: { ...fields, updatedAt: now } });
       return { id: latest._id, questionKey: latest.questionKey, version: latest.version };
@@ -94,7 +94,8 @@ export const transitionQuestionDefinition = {
     const user = ctx.user;
     if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
     const question = await QuestionModel.findById(input.questionId).lean();
-    if (!question) throw new AppError("NOT_FOUND", "Question not found.");
+    // An uploaded test is published and unpublished as a whole.
+    if (!question || question.ownerFormKey) throw new AppError("NOT_FOUND", "Question not found.");
     const allowed: Record<string, string[]> = { draft: ["in_review"], in_review: ["draft", "live"], live: ["retired"], retired: [] };
     if (!allowed[question.status]?.includes(input.to)) throw new AppError("INVALID_STATE", `A ${question.status.replace("_", " ")} question can't move to ${input.to.replace("_", " ")}.`);
     if ((input.to === "live" || input.to === "retired") && !user.permissions.has("mock:publish")) throw new AppError("FORBIDDEN", "Only an Admin can publish or retire questions.");
@@ -113,7 +114,7 @@ const stimulusSchema = z.object({
   title: z.string().trim().min(2).max(200),
   kind: z.enum(["passage", "data"]),
   text: z.string().trim().min(1).max(30_000),
-  origin: z.enum(ORIGIN_LIST),
+  origin: z.enum(AUTHOR_ORIGIN_LIST),
 });
 
 /** A reading passage or data set. Audio is uploaded through its own route. */
@@ -135,7 +136,7 @@ export const MAX_AUDIO_BYTES = 30 * 1024 * 1024;
 const audioSchema = z.object({
   exam: z.enum(EXAM_LIST),
   title: z.string().trim().min(2).max(200),
-  origin: z.enum(ORIGIN_LIST),
+  origin: z.enum(AUTHOR_ORIGIN_LIST),
   transcript: z.string().trim().max(30_000).optional(),
   body: z.instanceof(Uint8Array),
 });
@@ -205,7 +206,7 @@ export const createFormDefinition = {
     }
     const resolve = async (questionKeys: string[], section: string): Promise<string[]> => {
       if (questionKeys.length === 0) return [];
-      const live = await QuestionModel.find({ questionKey: op({ $in: questionKeys }), status: "live", exam: input.exam, section }, { _id: 1, questionKey: 1 }).lean();
+      const live = await QuestionModel.find({ questionKey: op({ $in: questionKeys }), status: "live", exam: input.exam, section, ownerFormKey: null }, { _id: 1, questionKey: 1 }).lean();
       const byKey = new Map(live.map((question) => [question.questionKey, question._id]));
       const missing = questionKeys.filter((key) => !byKey.has(key));
       if (missing.length > 0) throw new AppError("VALIDATION_FAILED", `These aren't live ${section} questions: ${missing.slice(0, 5).join(", ")}`);
@@ -238,8 +239,13 @@ export const setFormStatusDefinition = {
   access: { kind: "permission", permission: "mock:publish" },
   input: formStatusSchema,
   handler: async (input, ctx) => {
-    const result = await TestFormModel.updateOne({ _id: input.formId }, { $set: { status: input.status, updatedAt: ctx.deps.clock.now() } });
-    if (result.matchedCount === 0) throw new AppError("NOT_FOUND", "Form not found.");
+    const now = ctx.deps.clock.now();
+    await withTransaction(async (session) => {
+      const form = await TestFormModel.findOneAndUpdate({ _id: input.formId }, { $set: { status: input.status, updatedAt: now } }, { session, projection: { formKey: 1, beta: 1 } }).lean();
+      if (!form) throw new AppError("NOT_FOUND", "Form not found.");
+      // Published by an Admin, but nobody has reviewed them: reviewedBy stays empty.
+      if (form.beta) await QuestionModel.updateMany({ ownerFormKey: form.formKey }, { $set: { status: input.status, updatedAt: now } }, { session });
+    });
     await recordAudit({ actor: actorOf(ctx.user), action: "mock.form_status", targetType: "testForm", targetId: input.formId, meta: ctx.meta, after: { status: input.status } });
     return { ok: true as const };
   },
@@ -277,24 +283,24 @@ export const setScaleDefinition = {
 export type QuestionListItem = Pick<QuestionRecord, "_id" | "questionKey" | "version" | "status" | "exam" | "section" | "type" | "stem" | "origin">;
 
 export async function listQuestionsForAuthors(filter: { exam?: ExamKey; status?: string }): Promise<QuestionListItem[]> {
-  const query: Record<string, unknown> = {};
+  const query: Record<string, unknown> = { ownerFormKey: null };
   if (filter.exam) query.exam = filter.exam;
   if (filter.status) query.status = filter.status;
   return QuestionModel.find(query, { questionKey: 1, version: 1, status: 1, exam: 1, section: 1, type: 1, stem: 1, origin: 1 }).sort({ updatedAt: -1 }).limit(300).lean();
 }
 
 export async function getQuestionForAuthors(questionId: string): Promise<QuestionRecord | null> {
-  return QuestionModel.findById(questionId).lean();
+  return QuestionModel.findOne({ _id: questionId, ownerFormKey: null }).lean();
 }
 
 export async function listStimuli(exam?: ExamKey): Promise<{ id: string; title: string; kind: string; exam: ExamKey }[]> {
-  const records = await StimulusModel.find(exam ? { exam } : {}, { title: 1, kind: 1, exam: 1 }).sort({ createdAt: -1 }).limit(200).lean();
+  const records = await StimulusModel.find({ ownerFormKey: null, ...(exam ? { exam } : {}) }, { title: 1, kind: 1, exam: 1 }).sort({ createdAt: -1 }).limit(200).lean();
   return records.map((record) => ({ id: record._id, title: record.title, kind: record.kind, exam: record.exam }));
 }
 
-export async function listFormsForAdmin(): Promise<{ id: string; formKey: string; title: string; exam: ExamKey; mode: string; status: string; free: boolean; sections: number }[]> {
+export async function listFormsForAdmin(): Promise<{ id: string; formKey: string; title: string; exam: ExamKey; mode: string; status: string; free: boolean; beta: boolean; sections: number }[]> {
   const forms = await TestFormModel.find({}).sort({ createdAt: -1 }).limit(200).lean();
-  return forms.map((form) => ({ id: form._id, formKey: form.formKey, title: form.title, exam: form.exam, mode: form.mode, status: form.status, free: form.free, sections: form.sections.length }));
+  return forms.map((form) => ({ id: form._id, formKey: form.formKey, title: form.title, exam: form.exam, mode: form.mode, status: form.status, free: form.free, beta: Boolean(form.beta), sections: form.sections.length }));
 }
 
 export async function listScales(): Promise<{ exam: ExamKey; section: string; version: number; rows: number; sourceNote: string }[]> {

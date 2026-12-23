@@ -27,8 +27,8 @@ describe("Archie's mark", () => {
 
 describe("Ask Archie button", () => {
   it("is hidden on the assistant pages and shown elsewhere", () => {
-    for (const path of ["/assistant", "/ai-assistant", "/ai-assistant/history", "/ai-assistant/tickets/new"]) expect(archieButtonShownOn(path), path).toBe(false);
-    for (const path of ["/", "/guides", "/dashboard", "/documents", "/assistants-guide"]) expect(archieButtonShownOn(path), path).toBe(true);
+    for (const path of ["/assistant", "/ai-assistant", "/ai-assistant/history", "/ai-assistant/tickets/new", "/mock-tests/attempts/1"]) expect(archieButtonShownOn(path), path).toBe(false);
+    for (const path of ["/", "/guides", "/dashboard", "/documents", "/mock-tests", "/assistants-guide"]) expect(archieButtonShownOn(path), path).toBe(true);
   });
 
   it("is named 'Ask Archie', gold, 60 px, with a focus ring, and the panel starts closed", () => {

@@ -4,7 +4,10 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { PracticeTestResults } from "@/features/mock-engine/components/practice-test-results";
+import { PracticeTestRunner } from "@/features/mock-engine/components/practice-test-runner";
 import { TestRunner } from "@/features/mock-engine/components/test-runner";
+import { BETA_LABEL } from "@/features/mock-engine/constants/engine.constants";
 import { getCandidateView } from "@/features/mock-engine/server/attempts";
 import { getResult } from "@/features/mock-engine/server/grading";
 import { requireUser } from "@/lib/auth/require";
@@ -21,6 +24,14 @@ async function Attempt({ params }: { params: Promise<{ attemptId: string }> }) {
     if (error instanceof AppError && error.status === 404) notFound();
     throw error;
   });
+  if (view.beta && view.current) {
+    return (
+      <>
+        <PageHeader title={view.title} description={BETA_LABEL} />
+        <PracticeTestRunner key={view.current.key} view={{ ...view, current: view.current }} />
+      </>
+    );
+  }
   if (view.status === "in_progress" && view.current) {
     return (
       <>
@@ -31,6 +42,15 @@ async function Attempt({ params }: { params: Promise<{ attemptId: string }> }) {
   }
   const result = await getResult(user, attemptId);
   if (!result) notFound();
+  if (result.beta) {
+    return (
+      <>
+        <PageHeader title={result.title} description="Your results. These are estimates, not an official score." />
+        <PracticeTestResults result={result} beta={result.beta} />
+        <p className="mt-8"><Link href="/mock-tests">Back to mock tests</Link></p>
+      </>
+    );
+  }
   return (
     <>
       <PageHeader title={result.title} description={`${result.exam} · estimated results, not an official score`} />

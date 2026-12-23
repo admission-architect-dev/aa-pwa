@@ -37,9 +37,14 @@ export const QUESTION_STATUSES = ["draft", "in_review", "live", "retired"] as co
 export type QuestionStatus = (typeof QUESTION_STATUSES)[number];
 
 /** MOCK-14: every item says where it came from. */
-export const ORIGINS = { in_house: "Written in-house", licensed: "Licensed", ai_reviewed: "AI-generated, then human-reviewed" } as const;
+export const ORIGINS = { in_house: "Written in-house", licensed: "Licensed", ai_reviewed: "AI-generated, then human-reviewed", ai_unreviewed: "AI-written, not yet checked by a teacher" } as const;
 export type Origin = keyof typeof ORIGINS;
 export const ORIGIN_LIST = Object.keys(ORIGINS) as [Origin, ...Origin[]];
+/** What an author can choose. Unchecked AI content only comes in with an uploaded beta test (owner, 24 Dec 2026). */
+export const AUTHOR_ORIGIN_LIST = ["in_house", "licensed", "ai_reviewed"] as const satisfies readonly Origin[];
+
+/** Shown to students wherever an uploaded beta test appears. */
+export const BETA_LABEL = "Beta: not yet checked by an IELTS teacher";
 
 export const FORM_MODES = { full: "Full mock", practice: "Practice set" } as const;
 export type FormMode = keyof typeof FORM_MODES;

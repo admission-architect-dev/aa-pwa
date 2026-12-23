@@ -11,7 +11,8 @@ export const ARCHIE_NAME = "Archie, your AI guide";
 
 /** The assistant pages already are the chat, so the button isn't shown there. */
 export function archieButtonShownOn(pathname: string): boolean {
-  return !["/assistant", "/ai-assistant"].some((path) => pathname === path || pathname.startsWith(`${path}/`));
+  // Not during a timed test: the button would cover it, and Archie could help with the answers.
+  return !["/assistant", "/ai-assistant", "/mock-tests/attempts"].some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }
 
 /**

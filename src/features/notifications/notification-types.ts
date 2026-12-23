@@ -185,6 +185,16 @@ export const NOTIFICATION_TYPES = {
       href: `/mock-tests/attempts/${d.attemptId}`,
     }),
   }),
+  "speaking.result_ready": type({
+    channels: ["in_app", "email"],
+    category: null,
+    fields: ["testName", "attemptId"],
+    render: (d) => ({
+      title: "Results ready",
+      body: `Your estimated results for ${d.testName} are ready.`,
+      href: `/speaking/${d.attemptId}`,
+    }),
+  }),
   "internship.offer": type({
     channels: ["in_app", "email"],
     category: null,

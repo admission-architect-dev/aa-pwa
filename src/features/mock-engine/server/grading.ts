@@ -15,8 +15,9 @@ import type { ServerDeps } from "@/lib/server-deps";
 import { MINUTE_MS } from "@/lib/time/clock";
 
 import { ESSAY_AI_TRIES, EXAMS, FAST_ANSWER_SECONDS, sectionLabel } from "../constants/engine.constants";
+import { numberQuestions } from "../practice-test-file";
 import { essayScore, essaySectionScore, RUBRICS } from "../rubrics";
-import { convertRaw, roundIelts, scoreQuestion, wordCount } from "../scoring";
+import { convertRaw, normaliseText, roundIelts, scoreQuestion, wordCount } from "../scoring";
 import {
   type AttemptResult,
   EssayGradeModel,
@@ -27,6 +28,8 @@ import {
   type QuestionRecord,
   ScaleModel,
   type SectionResult,
+  StimulusModel,
+  type StimulusTable,
   TestFormModel,
 } from "./engine.model";
 
@@ -131,13 +134,14 @@ export async function finaliseIfReady(attemptId: string, deps: GradingDeps): Pro
       sections.push({ key: section.key, raw: 0, max: 0, scaled: essaySectionScore(essayParts), scaleVersion: null });
       continue;
     }
-    const scale = await ScaleModel.findOne({ exam: attempt.exam, section: section.key, active: true }).lean();
+    // A beta test shows marks only: no band from questions nobody has checked.
+    const scale = attempt.beta ? null : await ScaleModel.findOne({ exam: attempt.exam, section: section.key, active: true }).lean();
     sections.push({ key: section.key, raw: Math.round(raw * 100) / 100, max, scaled: scale ? convertRaw(raw, scale.rows) : null, scaleVersion: scale?.version ?? null });
   }
 
   const scaled = sections.map((section) => section.scaled).filter((value): value is number => value !== null);
   let overall: number | null = null;
-  if (attempt.mode === "full" && scaled.length === sections.length && scaled.length > 0) {
+  if (attempt.mode === "full" && !attempt.beta && scaled.length === sections.length && scaled.length > 0) {
     if (attempt.exam === "IELTS") overall = roundIelts(scaled.reduce((sum, value) => sum + value, 0) / scaled.length);
     if (attempt.exam === "GRE") overall = sections.filter((section) => section.key !== "analytical_writing").reduce((sum, section) => sum + (section.scaled ?? 0), 0);
     if (attempt.exam === "SAT") overall = scaled.reduce((sum, value) => sum + value, 0);
@@ -150,8 +154,8 @@ export async function finaliseIfReady(attemptId: string, deps: GradingDeps): Pro
   );
   if (done.modifiedCount === 0) return false;
 
-  // PROF-03: estimated scores go on the profile, always marked "mock".
-  if (attempt.mode === "full") {
+  // PROF-03: estimated scores go on the profile, always marked "mock". Never from a beta test.
+  if (attempt.mode === "full" && !attempt.beta) {
     for (const section of sections) {
       if (section.scaled !== null && attempt.exam === "IELTS") await recordMockScore(attempt.userId, "IELTS", section.key, section.scaled, now).catch(() => undefined);
     }
@@ -196,7 +200,7 @@ function gradingSchemas(rubricKey: string) {
   return { rubric, schema, jsonSchema };
 }
 
-function gradingPrompt(rubricKey: string, question: QuestionRecord | null, grade: EssayGradeRecord): { system: string; user: string } {
+function gradingPrompt(rubricKey: string, question: QuestionRecord | null, grade: EssayGradeRecord, data: { title: string; table: StimulusTable } | null): { system: string; user: string } {
   const rubric = RUBRICS[rubricKey]!;
   const criteria = rubric.criteria.map((criterion) => `- "${criterion.name}": ${criterion.min}–${criterion.max} in steps of ${criterion.step}. ${criterion.guidance}`).join("\n");
   return {
@@ -207,7 +211,7 @@ function gradingPrompt(rubricKey: string, question: QuestionRecord | null, grade
       criteria,
       "Feedback: 1–3 sentences per criterion, specific and constructive, addressed to the student. Never claim this is an official score.",
     ].join("\n"),
-    user: [`Task: ${question?.stem ?? "(task not available)"}`, `Word count: ${grade.words}`, "Essay:", '"""', grade.text.slice(0, 20_000), '"""'].join("\n"),
+    user: [`Task: ${question?.stem ?? "(task not available)"}`, ...(data ? ["Data the student was shown:", data.title, data.table.columns.join(" | "), ...data.table.rows.map((row) => row.join(" | "))] : []), `Word count: ${grade.words}`, "Essay:", '"""', grade.text.slice(0, 20_000), '"""'].join("\n"),
   };
 }
 
@@ -229,9 +233,10 @@ export async function processEssayQueue(deps: GradingDeps, limit = 10): Promise<
     ).lean();
     if (!grade) break;
     const question = await QuestionModel.findById(grade.questionId).lean();
+    const stimulus = question?.stimulusId ? await StimulusModel.findById(question.stimulusId, { title: 1, table: 1 }).lean() : null;
     try {
       const { rubric, schema, jsonSchema } = gradingSchemas(grade.rubric);
-      const prompt = gradingPrompt(grade.rubric, question, grade);
+      const prompt = gradingPrompt(grade.rubric, question, grade, stimulus?.table ? { title: stimulus.title, table: stimulus.table } : null);
       const output = await ai.completeJson({ ...prompt, schema, jsonSchema, maxTokens: 1200, requestId: `essay-${grade._id}-${grade.tries}`, userId: grade.userId });
       const scored = essayScore(rubric, output.criteria, grade.words);
       const criteria = scored.criteria.map((criterion, index) => ({ ...criterion, feedback: output.criteria[index]?.feedback ?? "" }));
@@ -311,9 +316,64 @@ export type ResultView = {
   }[];
   essays: { stem: string; words: number; status: string; score: number | null; criteria: { name: string; score: number; feedback: string }[] }[];
   integrity: number;
+  /** A beta test's own results: marks for Reading, numbered as in the exam. */
+  beta: BetaResult | null;
+};
+
+export type BetaResult = {
+  formId: string;
+  reading: { score: number; outOf: number };
+  passages: {
+    title: string;
+    questions: {
+      numbers: string;
+      stem: string;
+      explanation: string;
+      parts: { number: number; prompt: string | null; yours: string; correct: string; right: boolean }[];
+    }[];
+  }[];
 };
 
 const show = (value: unknown) => (Array.isArray(value) ? value.join(", ") : value === undefined || value === null ? "" : String(value));
+
+/** Reading marks for a submitted beta test. Worked out from the answers, so it doesn't wait for the essays. */
+function betaReading(attempt: ExamAttemptRecord, questions: readonly QuestionRecord[]): { score: number; outOf: number } {
+  const ids = new Set(attempt.sections.find((section) => section.key === "reading")?.questionIds ?? []);
+  const answers = new Map(attempt.answers.map((answer) => [answer.questionId, answer.value]));
+  let score = 0;
+  let outOf = 0;
+  for (const question of questions) {
+    if (!ids.has(question._id)) continue;
+    score += scoreQuestion(question, answers.get(question._id));
+    outOf += question.marks;
+  }
+  return { score: Math.round(score), outOf };
+}
+
+async function betaResult(attempt: ExamAttemptRecord, questions: readonly QuestionRecord[]): Promise<BetaResult> {
+  const byId = new Map(questions.map((question) => [question._id, question]));
+  const answers = new Map(attempt.answers.map((answer) => [answer.questionId, answer.value]));
+  const reading = numberQuestions((attempt.sections.find((section) => section.key === "reading")?.questionIds ?? []).map((id) => byId.get(id)).filter((question): question is QuestionRecord => Boolean(question)));
+  const stimuli = await StimulusModel.find({ _id: op({ $in: [...new Set(reading.map((question) => question.stimulusId ?? ""))] }) }, { title: 1 }).lean();
+  const titles = new Map(stimuli.map((stimulus) => [stimulus._id, stimulus.title]));
+  const passages: (BetaResult["passages"][number] & { id: string })[] = [];
+  for (const question of reading) {
+    const id = question.stimulusId ?? "";
+    let passage = passages.find((candidate) => candidate.id === id);
+    if (!passage) passages.push((passage = { id, title: titles.get(id) ?? "", questions: [] }));
+    const value = answers.get(question._id);
+    const parts =
+      question.type === "matching"
+        ? question.prompts.map((prompt, index) => {
+            const yours = Array.isArray(value) ? (value[index] ?? "") : "";
+            const correct = question.answer[index] ?? "";
+            return { number: question.number + index, prompt, yours, correct, right: normaliseText(yours) === normaliseText(correct) };
+          })
+        : [{ number: question.number, prompt: null, yours: show(value), correct: question.answer.join(" / "), right: scoreQuestion(question, value) > 0 }];
+    passage.questions.push({ numbers: question.count > 1 ? `${question.number}–${question.number + question.count - 1}` : String(question.number), stem: question.stem, explanation: question.explanation, parts });
+  }
+  return { formId: attempt.formId, reading: betaReading(attempt, questions), passages: passages.map(({ title, questions: items }) => ({ title, questions: items })) };
+}
 
 /** Correct answers and explanations only after submission, and only to the owner (MOCK-02). */
 export async function getResult(user: SessionUser, attemptId: string): Promise<ResultView | null> {
@@ -328,7 +388,9 @@ export async function getResult(user: SessionUser, attemptId: string): Promise<R
   const byId = new Map(questions.map((question) => [question._id, question]));
   const answers = new Map(attempt.answers.map((answer) => [answer.questionId, answer.value]));
   const results = new Map((attempt.result?.sections ?? []).map((section) => [section.key, section]));
+  const beta = attempt.beta ? await betaResult(attempt, questions) : null;
   return {
+    beta,
     attemptId,
     title: form?.title ?? "Mock test",
     exam: EXAMS[attempt.exam].label,
@@ -368,18 +430,24 @@ export async function getResult(user: SessionUser, attemptId: string): Promise<R
 }
 
 export type MockStats = {
-  attempts: { id: string; exam: string; title: string; date: string; overall: number | null; sections: { key: string; scaled: number | null }[] }[];
+  attempts: { id: string; exam: string; title: string; date: string; overall: number | null; sections: { key: string; scaled: number | null }[]; beta: { score: number; outOf: number } | null }[];
   skills: { tag: string; correct: number; total: number }[];
   pace: { type: string; seconds: number }[];
 };
 
-/** MOCK-11: score trend, accuracy by skill and time per item type, from completed attempts. */
+/**
+ * MOCK-11: score trend, accuracy by skill and time per item type, from completed attempts.
+ * A beta test only adds its Reading marks to the list (shown as soon as it's submitted).
+ */
 export async function getStats(user: SessionUser): Promise<MockStats> {
-  const attempts = await ExamAttemptModel.find({ userId: user.id, status: "completed" }).sort({ submittedAt: 1 }).limit(100).lean<ExamAttemptRecord[]>();
+  const attempts = await ExamAttemptModel.find({ userId: user.id, $or: [{ status: "completed" }, { status: "grading", beta: true }] }).sort({ submittedAt: 1 }).limit(100).lean<ExamAttemptRecord[]>();
   const forms = new Map((await TestFormModel.find({ _id: op({ $in: attempts.map((attempt) => attempt.formId) }) }, { title: 1 }).lean()).map((form) => [form._id, form.title]));
   const skills: Record<string, { correct: number; total: number }> = {};
   const pace: Record<string, { seconds: number; count: number }> = {};
+  const betaIds = attempts.filter((attempt) => attempt.beta).flatMap((attempt) => attempt.sections.flatMap((section) => section.questionIds));
+  const betaQuestions = betaIds.length > 0 ? await QuestionModel.find({ _id: op({ $in: betaIds }) }).lean<QuestionRecord[]>() : [];
   for (const attempt of attempts) {
+    if (attempt.beta) continue;
     for (const [tag, value] of Object.entries(attempt.result?.bySkill ?? {})) {
       const entry = (skills[tag] ??= { correct: 0, total: 0 });
       entry.correct += value.correct;
@@ -399,6 +467,7 @@ export async function getStats(user: SessionUser): Promise<MockStats> {
       date: (attempt.submittedAt ?? attempt.createdAt).toISOString(),
       overall: attempt.result?.overall ?? null,
       sections: (attempt.result?.sections ?? []).map((section) => ({ key: section.key, scaled: section.scaled })),
+      beta: attempt.beta ? betaReading(attempt, betaQuestions) : null,
     })),
     skills: Object.entries(skills).map(([tag, value]) => ({ tag, ...value })).sort((a, b) => a.correct / a.total - b.correct / b.total),
     pace: Object.entries(pace).map(([type, value]) => ({ type, seconds: Math.round(value.seconds / Math.max(1, value.count)) })),

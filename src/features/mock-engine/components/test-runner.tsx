@@ -1,30 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type ClipboardEvent, useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/feedback/form-alert";
-import { inputClassName } from "@/components/forms/field-styles";
 import { Button } from "@/components/ui/button";
 
-import type { CandidateView } from "../server/attempts";
-import { finishMockSection, recordMockIntegrity, saveMockAnswers, startMockAttempt } from "../server/actions";
-
-type Value = string | string[];
-type Current = NonNullable<CandidateView["current"]>;
-
-const TFNG = ["TRUE", "FALSE", "NOT GIVEN"];
-
-function words(text: string): number {
-  return text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
-}
-
-function formatRemaining(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const minutes = Math.floor(total / 60);
-  const seconds = total % 60;
-  return `${minutes}:${String(seconds).padStart(2, "0")}`;
-}
+import { startMockAttempt } from "../server/actions";
+import { QuestionField } from "./question-field";
+import { formatRemaining, type RunningView, useTestSession } from "./use-test-session";
 
 /** Plays a listening track once: fetched a single time, then played from memory. */
 function AudioOnce({ attemptId, stimulusId, title }: { attemptId: string; stimulusId: string; title: string }) {
@@ -43,133 +27,10 @@ function AudioOnce({ attemptId, stimulusId, title }: { attemptId: string; stimul
   return <audio src={url} controls autoPlay className="w-full" />;
 }
 
-/** MOCK-04: sequence numbers grow with time, so a later edit always wins (also across reloads). Only called from input events. */
-const nextSeq = () => Date.now();
-
-/**
- * The timed test (SRD 4.8). The server owns the deadline; this timer only
- * displays it. Answers save on change and every 15 seconds; failed saves are
- * kept and retried when the connection returns (step 8).
- */
-export function TestRunner({ view }: { view: CandidateView & { current: Current } }) {
-  const router = useRouter();
+/** The timed test for every exam except the beta IELTS tests (see practice-test-runner.tsx). */
+export function TestRunner({ view }: { view: RunningView }) {
   const current = view.current;
-  const [answers, setAnswers] = useState<Record<string, Value>>(() => Object.fromEntries(Object.entries(current.answers).map(([id, answer]) => [id, answer.value])));
-  const storageKey = `mock-pending:${view.attemptId}`;
-  const pending = useRef(new Map<string, { value: Value; seq: number }>());
-  const persist = useCallback(() => {
-    try {
-      if (pending.current.size === 0) window.localStorage.removeItem(storageKey);
-      else window.localStorage.setItem(storageKey, JSON.stringify([...pending.current.entries()]));
-    } catch {
-      // Private windows or full storage: the in-memory queue still retries.
-    }
-  }, [storageKey]);
-  const [status, setStatus] = useState<"saved" | "saving" | "offline">("saved");
-  const [error, setError] = useState<string | null>(null);
-  const [finishing, startFinish] = useTransition();
-  const [offset] = useState(() => Date.parse(current.serverNow) - Date.now());
-  const deadline = Date.parse(current.deadlineAt);
-  const [now, setNow] = useState(() => Date.now() + offset);
-
-  const flush = useCallback(async () => {
-    if (pending.current.size === 0) return;
-    setStatus("saving");
-    const batch = [...pending.current.entries()].slice(0, 100);
-    try {
-      const result = await saveMockAnswers({ attemptId: view.attemptId, answers: batch.map(([questionId, entry]) => ({ questionId, value: entry.value, seq: entry.seq })) });
-      if (!result.ok) {
-        if (result.error.code === "SECTION_CLOSED") {
-          pending.current.clear();
-          persist();
-          router.refresh();
-          return;
-        }
-        setError(result.error.message);
-      }
-      // Only drop what was sent and hasn't changed since.
-      for (const [questionId, entry] of batch) if (pending.current.get(questionId)?.seq === entry.seq) pending.current.delete(questionId);
-      persist();
-    } catch {
-      setStatus("offline");
-      return;
-    }
-    setStatus(pending.current.size === 0 ? "saved" : "saving");
-  }, [persist, router, view.attemptId]);
-
-  // Answers left from a closed tab or a lost connection are sent once on load.
-  useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem(storageKey);
-      if (!stored) return;
-      for (const [questionId, entry] of JSON.parse(stored) as [string, { value: Value; seq: number }][]) {
-        if (!pending.current.has(questionId)) pending.current.set(questionId, entry);
-      }
-    } catch {
-      return;
-    }
-    const timer = setTimeout(() => void flush(), 0);
-    return () => clearTimeout(timer);
-  }, [flush, storageKey]);
-
-  // Timer (display only) and the 15-second autosave.
-  useEffect(() => {
-    const tick = setInterval(() => setNow(Date.now() + offset), 1000);
-    const save = setInterval(() => void flush(), 15_000);
-    const online = () => void flush();
-    window.addEventListener("online", online);
-    return () => {
-      clearInterval(tick);
-      clearInterval(save);
-      window.removeEventListener("online", online);
-    };
-  }, [flush, offset]);
-
-  // When time is up, the server has closed the section: reload to get the next one.
-  useEffect(() => {
-    if (now > deadline + 6_000) {
-      void flush().then(() => router.refresh());
-    }
-  }, [now, deadline, flush, router]);
-
-  // MOCK-09: leaving the tab is reported (not blocked).
-  useEffect(() => {
-    let last = 0;
-    const onVisibility = () => {
-      if (document.visibilityState === "hidden" && Date.now() - last > 30_000) {
-        last = Date.now();
-        void recordMockIntegrity({ attemptId: view.attemptId, type: "tab_hidden", detail: current.title });
-      }
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [current.title, view.attemptId]);
-
-  const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
-  function change(questionId: string, value: Value) {
-    setAnswers((previous) => ({ ...previous, [questionId]: value }));
-    pending.current.set(questionId, { value, seq: nextSeq() });
-    persist();
-    setStatus("saving");
-    if (debounce.current) clearTimeout(debounce.current);
-    debounce.current = setTimeout(() => void flush(), 800);
-  }
-
-  function onPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    const length = event.clipboardData.getData("text").length;
-    if (length > 20) void recordMockIntegrity({ attemptId: view.attemptId, type: "paste", detail: `${length} characters pasted` });
-  }
-
-  function finish() {
-    startFinish(async () => {
-      await flush();
-      const result = await finishMockSection({ attemptId: view.attemptId });
-      if (!result.ok) setError(result.error.message);
-      router.refresh();
-    });
-  }
-
-  const remaining = deadline - now;
+  const { answers, change, onPaste, status, error, finish, finishing, remaining } = useTestSession(view);
   const stimuli = new Map(current.stimuli.map((stimulus) => [stimulus.id, stimulus]));
 
   return (
@@ -201,9 +62,6 @@ export function TestRunner({ view }: { view: CandidateView & { current: Current 
         ) : null}
         <ol className="flex flex-col gap-6">
           {current.questions.map((question, index) => {
-            const value = answers[question.id];
-            const text = typeof value === "string" ? value : "";
-            const list = Array.isArray(value) ? value : [];
             const name = `q-${question.id}`;
             return (
               <li key={question.id} className="rounded-card border border-line bg-surface p-4">
@@ -215,72 +73,7 @@ export function TestRunner({ view }: { view: CandidateView & { current: Current 
                   <p className="text-sm text-ink-muted">Uses: {stimuli.get(question.stimulusId)?.title}</p>
                 ) : null}
                 <div className="mt-3" role="group" aria-labelledby={`${name}-stem`}>
-                  {question.type === "single_choice" || question.type === "true_false_not_given" ? (
-                    <div className="flex flex-col gap-2">
-                      {(question.options.length > 0 ? question.options : TFNG).map((option) => (
-                        <label key={option} className="flex items-center gap-2">
-                          <input type="radio" name={name} checked={text === option} onChange={() => change(question.id, option)} />
-                          {option}
-                        </label>
-                      ))}
-                    </div>
-                  ) : question.type === "multiple_choice" ? (
-                    <div className="flex flex-col gap-2">
-                      {question.options.map((option) => (
-                        <label key={option} className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={list.includes(option)}
-                            onChange={(event) => change(question.id, event.target.checked ? [...list, option] : list.filter((item) => item !== option))}
-                          />
-                          {option}
-                        </label>
-                      ))}
-                    </div>
-                  ) : question.type === "matching" ? (
-                    <div className="flex flex-col gap-2">
-                      {question.prompts.map((prompt, promptIndex) => (
-                        <label key={prompt} className="flex flex-wrap items-center gap-2">
-                          <span className="min-w-40">{prompt}</span>
-                          <select
-                            value={list[promptIndex] ?? ""}
-                            onChange={(event) => {
-                              const next = [...list];
-                              while (next.length < question.prompts.length) next.push("");
-                              next[promptIndex] = event.target.value;
-                              change(question.id, next);
-                            }}
-                            className={`${inputClassName()} w-auto`}
-                          >
-                            <option value="">Choose…</option>
-                            {question.options.map((option) => <option key={option} value={option}>{option}</option>)}
-                          </select>
-                        </label>
-                      ))}
-                    </div>
-                  ) : question.type === "essay" ? (
-                    <div className="flex flex-col gap-1">
-                      <textarea
-                        value={text}
-                        onChange={(event) => change(question.id, event.target.value)}
-                        onPaste={onPaste}
-                        rows={14}
-                        spellCheck={false}
-                        aria-label="Your answer"
-                        className={`${inputClassName()} py-2 font-normal`}
-                      />
-                      <span className="text-sm text-ink-muted">{words(text)} words{question.minWords ? ` (at least ${question.minWords})` : ""}</span>
-                    </div>
-                  ) : (
-                    <input
-                      value={text}
-                      onChange={(event) => change(question.id, event.target.value)}
-                      inputMode={question.type === "numeric" ? "decimal" : "text"}
-                      aria-label="Your answer"
-                      maxLength={200}
-                      className={`${inputClassName()} max-w-md`}
-                    />
-                  )}
+                  <QuestionField question={question} value={answers[question.id]} onChange={(value) => change(question.id, value)} onPaste={onPaste} />
                 </div>
               </li>
             );
