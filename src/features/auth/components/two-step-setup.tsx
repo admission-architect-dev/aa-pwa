@@ -108,7 +108,7 @@ export function TwoStepSetup() {
           {setup ? grouped(setup.setupKey) : "Preparing…"}
         </p>
       </div>
-      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+      <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
         <TextField
           name="code"
           label="6-digit code"

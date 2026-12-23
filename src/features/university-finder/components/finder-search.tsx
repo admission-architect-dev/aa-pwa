@@ -166,7 +166,7 @@ export function FinderSearch({ countries, savedIds, profileLevel = null, initial
 
   return (
     <div className="flex flex-col gap-8">
-      <form onSubmit={onSubmit} noValidate className="grid gap-4 rounded-[22px] border border-line bg-surface p-5 sm:grid-cols-2 sm:p-6">
+      <form method="post" onSubmit={onSubmit} noValidate className="grid gap-4 rounded-[22px] border border-line bg-surface p-5 sm:grid-cols-2 sm:p-6">
         {alert ? (
           <div className="sm:col-span-2">
             <FormAlert tone={alert.tone}>{alert.text}</FormAlert>

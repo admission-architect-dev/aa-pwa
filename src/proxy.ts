@@ -46,6 +46,21 @@ export function isSignedInArea(pathname: string): boolean {
   return SIGNED_IN_AREAS.some((area) => pathname === area || pathname.startsWith(`${area}/`));
 }
 
+/**
+ * R150: our forms are sent by JavaScript. Pressed before it has loaded, the browser posts the
+ * form to the page's own address instead, and Vercel answers that with an empty 405 page. No
+ * page reads such a post (Server Actions send `next-action` or multipart; webhooks and one-click
+ * unsubscribe are under /api), so the page is simply loaded again.
+ */
+function isEarlyFormPost(request: NextRequest): boolean {
+  return (
+    request.method === "POST" &&
+    !request.nextUrl.pathname.startsWith("/api/") &&
+    !request.headers.has("next-action") &&
+    (request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/x-www-form-urlencoded")
+  );
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
@@ -53,6 +68,9 @@ export async function proxy(request: NextRequest) {
   // Checked first, so a locked staging site never reveals which pages exist.
   const locked = await stagingGate({ headers: request.headers, pathname }, process.env.STAGING_PASSWORD?.trim());
   if (locked) return locked;
+
+  // Before the login redirect below: its 307 would make the browser send the fields again; 303 drops them.
+  if (isEarlyFormPost(request)) return NextResponse.redirect(new URL(request.url), 303);
 
   if (isSignedInArea(pathname) && !getSessionCookie(request, { cookiePrefix: "aa" })) {
     return NextResponse.redirect(new URL(loginPathFor(`${pathname}${search}`), request.url));

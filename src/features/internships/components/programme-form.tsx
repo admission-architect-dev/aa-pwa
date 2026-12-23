@@ -100,7 +100,7 @@ export function ProgrammeForm({ initial, orgId, detailBasePath }: { initial?: Pr
   const error = (name: string) => (errors[name] ? <span className={ERROR_CLASS}>{errors[name]}</span> : null);
 
   return (
-    <form onSubmit={onSubmit} noValidate className="grid gap-4 rounded-card border border-line bg-surface p-4 sm:grid-cols-2">
+    <form method="post" onSubmit={onSubmit} noValidate className="grid gap-4 rounded-card border border-line bg-surface p-4 sm:grid-cols-2">
       {alert ? (
         <div className="sm:col-span-2">
           <FormAlert tone={alert.tone}>{alert.text}</FormAlert>

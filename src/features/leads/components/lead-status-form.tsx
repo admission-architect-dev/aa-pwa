@@ -36,7 +36,7 @@ export function LeadStatusForm({ leadId, status }: { leadId: string; status: Lea
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-3">
+    <form method="post" onSubmit={onSubmit} className="flex flex-col gap-3">
       {error ? <FormAlert tone="error">{error}</FormAlert> : null}
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
         Move to

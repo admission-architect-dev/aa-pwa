@@ -373,7 +373,7 @@ export function ShortlistItemForm({ studentId, courseId, comment, onList }: { st
     });
   }
   return (
-    <form onSubmit={onSubmit} className="flex w-full flex-col gap-2">
+    <form method="post" onSubmit={onSubmit} className="flex w-full flex-col gap-2">
       {alert ? <FormAlert tone={alert.tone}>{alert.text}</FormAlert> : null}
       <label className={LABEL_CLASS}>
         Counsellor comment

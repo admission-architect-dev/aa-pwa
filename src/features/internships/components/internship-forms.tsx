@@ -65,7 +65,7 @@ function useRun() {
 
 function Shell({ alert, children, onSubmit }: { alert: Alert; children: ReactNode; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
   return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
+    <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
       {alert ? <FormAlert tone={alert.tone}>{alert.text}</FormAlert> : null}
       {children}
     </form>

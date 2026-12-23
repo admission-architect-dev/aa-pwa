@@ -61,7 +61,7 @@ export function PersonalDetailsForm({ initial, timeZones, countries }: Props) {
   );
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2" noValidate>
+    <form method="post" onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2" noValidate>
       {message ? <div className="sm:col-span-2"><FormAlert tone={message.tone}>{message.text}</FormAlert></div> : null}
       {field("name", "Full name", { defaultValue: initial.name, autoComplete: "name", required: true, maxLength: 100 })}
       {field("phone", "Phone (with country code)", { defaultValue: initial.phone ?? "", autoComplete: "tel", inputMode: "tel", placeholder: "+923001234567" })}

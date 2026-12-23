@@ -333,6 +333,7 @@ export function EssayReviewForm({ gradeId, criteria }: { gradeId: string; criter
   const { message, pending, run } = useRun();
   return (
     <form
+      method="post"
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);

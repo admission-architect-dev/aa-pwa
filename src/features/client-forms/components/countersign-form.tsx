@@ -38,7 +38,7 @@ export function CountersignForm({ formId, as }: { formId: string; as: "guardian"
   if (done) return <FormAlert tone="success">Signed. The signed copy is ready below once every signature is in.</FormAlert>;
 
   return (
-    <form ref={formRef} {...fieldEvents} onSubmit={onSubmit} noValidate className="flex flex-col gap-6 rounded-card border border-line bg-surface p-5">
+    <form method="post" ref={formRef} {...fieldEvents} onSubmit={onSubmit} noValidate className="flex flex-col gap-6 rounded-card border border-line bg-surface p-5">
       <h2 className="text-lg font-bold">{as === "staff" ? "Countersign for Admission Architect" : "Sign as parent or guardian"}</h2>
       {formError ? <FormAlert tone="error">{formError}</FormAlert> : null}
       {as === "staff" ? (

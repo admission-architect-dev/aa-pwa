@@ -44,7 +44,7 @@ export function FinishAccountForm({ defaultName }: FinishAccountFormProps) {
   }
 
   return (
-    <form ref={formRef} {...fieldEvents} onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+    <form method="post" ref={formRef} {...fieldEvents} onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
       {formError ? <FormAlert tone="error">{formError}</FormAlert> : null}
       <TextField name="name" label="Full name" autoComplete="name" required maxLength={100} defaultValue={defaultName} error={errors.name} />
       <DateField name="dateOfBirth" label="Date of birth" autoComplete="bday" required years={{ from: new Date().getFullYear() - 100, to: new Date().getFullYear() }} error={errors.dateOfBirth} />

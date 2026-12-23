@@ -45,3 +45,45 @@ describe("decision #9: the staging password runs before the login redirect", () 
     expect(response.headers.get("location")).toBe("https://staging.example.com/login?next=%2Fdashboard");
   });
 });
+
+describe("R150: a form sent before the page's JavaScript loads just reloads the page", () => {
+  const FORM = "application/x-www-form-urlencoded";
+  const post = (url: string, headers: Record<string, string> = {}) =>
+    proxy(new NextRequest(url, { method: "POST", body: "email=a%40example.com&password=not-a-real-one", headers: { "content-type": FORM, ...headers } }));
+
+  it("loads the same page again with GET, with none of the fields in the address", async () => {
+    const response = await post("https://theadmissionarchitect.com/login?next=%2Fprofile");
+    expect(response.status).toBe(303); // 303, not 307: the browser must drop the fields, not send them again.
+    expect(response.headers.get("location")).toBe("https://theadmissionarchitect.com/login?next=%2Fprofile");
+  });
+
+  it("does the same on signed-in pages, whether or not the session is still there", async () => {
+    for (const headers of [{}, { cookie: "aa.session_token=abc.def" }]) {
+      const response = await post("https://theadmissionarchitect.com/settings", headers);
+      expect(response.status).toBe(303);
+      expect(response.headers.get("location")).toBe("https://theadmissionarchitect.com/settings");
+    }
+  });
+
+  it("never redirects to another site", async () => {
+    const response = await post("https://theadmissionarchitect.com//evil.example/login");
+    expect(new URL(response.headers.get("location")!).host).toBe("theadmissionarchitect.com");
+  });
+
+  it("leaves API routes (webhooks, one-click unsubscribe), Server Actions and normal visits alone", async () => {
+    const untouched = [
+      await post("https://theadmissionarchitect.com/api/v1/leads/unsubscribe?token=t"),
+      await post("https://theadmissionarchitect.com/api/v1/payments/webhooks/sandbox"),
+      await post("https://theadmissionarchitect.com/login", { "next-action": "abc" }),
+      await post("https://theadmissionarchitect.com/login", { "content-type": "multipart/form-data; boundary=x" }),
+      await proxy(new NextRequest("https://theadmissionarchitect.com/login")),
+    ];
+    for (const response of untouched) expect(response.headers.get("location")).toBeNull();
+  });
+
+  it("still asks for the staging password first", async () => {
+    vi.stubEnv("STAGING_PASSWORD", "correct-horse-battery");
+    expect((await post("https://staging.example.com/login")).status).toBe(401);
+    vi.unstubAllEnvs();
+  });
+});

@@ -46,7 +46,7 @@ export function StudentSignForm({ template, minor, initialValues }: { template: 
   }
 
   return (
-    <form ref={formRef} {...fieldEvents} onSubmit={onSubmit} noValidate className="flex flex-col gap-10">
+    <form method="post" ref={formRef} {...fieldEvents} onSubmit={onSubmit} noValidate className="flex flex-col gap-10">
       {formError ? <FormAlert tone="error">{formError}</FormAlert> : null}
       <p className="max-w-prose text-ink">
         <WithPlaceholders text={template.intro} placeholders={template.toBeConfirmed} />
