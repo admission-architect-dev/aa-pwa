@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { EMPTY_DRAFT, emptyResults, filtersFromDraft, lakhs, MISSING_DETAILS_TEXT, NO_PERCENTAGE_TEXT, noRatingsText, openingGroup, placementYearIsOn, reasonText } from "./right-fit-text";
+import { EMPTY_DRAFT, emptyResults, filtersFromDraft, lakhs, MISSING_DETAILS_TEXT, NO_PERCENTAGE_TEXT, noRatingsText, openingGroup, placementYearIsOn, reasonsHeading, reasonText } from "./right-fit-text";
 
 describe("reasonText", () => {
   it("says a met budget is tuition only (R145)", () => {
@@ -23,6 +23,19 @@ describe("reasonText", () => {
   it("never prints 'null' for a missing student value", () => {
     expect(reasonText({ type: "grades", result: "missing", values: { studentPercent: null, minimumPercent: 65 } })).not.toContain("null");
     expect(reasonText({ type: "english", result: "missing", values: { requiredIelts: 6.5, studentIelts: null } })).not.toContain("null");
+  });
+});
+
+describe("reasonsHeading", () => {
+  it("says 'Why this fits you' only when every reason is met or a course feature", () => {
+    expect(reasonsHeading([{ result: "met" }])).toBe("Why this fits you");
+    expect(reasonsHeading([{ result: "feature" }])).toBe("Why this fits you");
+    expect(reasonsHeading([{ result: "met" }, { result: "feature" }])).toBe("Why this fits you");
+  });
+
+  it.each(["close", "missing", "not_met", "unknown"] as const)("says 'How you match' when any reason is %s", (result) => {
+    expect(reasonsHeading([{ result }])).toBe("How you match");
+    expect(reasonsHeading([{ result: "met" }, { result: "feature" }, { result }])).toBe("How you match");
   });
 });
 

@@ -8,7 +8,7 @@ import { QUIZ_BUDGET_BANDS, QUIZ_INTERESTS, QUIZ_PRIORITIES, QUIZ_QUALIFICATIONS
 
 import { COUNTRY_NAMES, FIT_LABELS } from "../constants/university.constants";
 import type { FitReason } from "../fit-reasons";
-import { emptyResults, type FilterDraft, noRatingsText, placementYearIsOn, REASON_ICONS, reasonText } from "../right-fit-text";
+import { emptyResults, type FilterDraft, noRatingsText, placementYearIsOn, REASON_ICONS, reasonsHeading, reasonText } from "../right-fit-text";
 import type { QuizAnswers } from "../server/finder-quiz";
 import type { RightFitCounts, RightFitFilters, RightFitGroup } from "../server/right-fit";
 
@@ -25,12 +25,12 @@ export function EditAnswers({ onEdit, children = "Edit my answers" }: { onEdit: 
 
 const ICON_TONES: Record<FitReason["result"], string> = { met: "text-success", close: "text-warning", missing: "text-warning", not_met: "text-danger", unknown: "text-ink-muted", feature: "text-brand" };
 
-/** "Why this fits you", from the server's reasons. Each line says its result in words; the icon only adds to it. */
+/** "Why this fits you" or "How you match", from the server's reasons. Each line says its result in words; the icon only adds to it. */
 export function WhyThisFits({ reasons }: { reasons: readonly FitReason[] }) {
   if (reasons.length === 0) return null;
   return (
     <div className="rounded-[14px] bg-canvas p-3">
-      <h4 className="text-sm font-bold text-brand">Why this fits you</h4>
+      <h4 className="text-sm font-bold text-brand">{reasonsHeading(reasons)}</h4>
       <ul className="mt-1 flex flex-col gap-1 text-sm text-ink">
         {reasons.map((reason) => (
           <li key={reason.type} className="flex gap-2">

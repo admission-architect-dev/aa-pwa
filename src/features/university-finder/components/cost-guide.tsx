@@ -11,26 +11,26 @@ import { lakhs } from "../right-fit-text";
 import { getCostGuide } from "../server/actions";
 import type { QuizAnswers } from "../server/finder-quiz";
 
-/** Typical yearly tuition per country. A country without enough fees shows no number. */
+/** Typical yearly tuition: a row per country with enough fees, then one line naming the others. Never a guessed number. */
 export function CostGuideList({ countries }: { countries: readonly CountryCostGuide[] }) {
   const known = countries.filter((country) => country.status === "ok");
-  const collecting = countries.filter((country) => country.status !== "ok");
+  const collecting = countries.filter((country) => country.status !== "ok").map((country) => COUNTRY_NAMES[country.country] ?? country.country);
+  if (known.length === 0) return <p>We&apos;re still collecting tuition fees, so we can&apos;t show typical costs just yet. You can carry on without them.</p>;
   return (
-    <ul className="divide-y divide-line rounded-[18px] border border-line">
-      {[...known, ...collecting].map((guide) => (
-        <li key={guide.country} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-          <span className="font-bold text-brand">{COUNTRY_NAMES[guide.country] ?? guide.country}</span>
-          {guide.status === "ok" ? (
+    <div className="flex flex-col gap-3">
+      <ul className="divide-y divide-line rounded-[18px] border border-line">
+        {known.map((guide) => (
+          <li key={guide.country} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+            <span className="font-bold text-brand">{COUNTRY_NAMES[guide.country] ?? guide.country}</span>
             <span>
               Typically about <strong>{lakhs(guide.typicalPkr)}</strong> a year
               <span className="block text-sm text-ink-muted sm:text-right">Lower-cost courses: about {lakhs(guide.lowPkr)}</span>
             </span>
-          ) : (
-            <span className="text-sm text-ink-muted">We&apos;re still collecting fees for this country</span>
-          )}
-        </li>
-      ))}
-    </ul>
+          </li>
+        ))}
+      </ul>
+      {collecting.length > 0 ? <p className="text-sm text-ink-muted">We&apos;re still collecting fees for: {collecting.join(", ")}.</p> : null}
+    </div>
   );
 }
 

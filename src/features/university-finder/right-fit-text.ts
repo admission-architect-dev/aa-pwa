@@ -53,6 +53,11 @@ export function reasonText(reason: FitReason): string {
   }
 }
 
+/** "Why this fits you" only when every reason is met or a course feature; otherwise a heading that promises nothing. */
+export function reasonsHeading(reasons: readonly Pick<FitReason, "result">[]): string {
+  return reasons.every(({ result }) => result === "met" || result === "feature") ? "Why this fits you" : "How you match";
+}
+
 /** Open "Can't rate yet" first when it's the only tab with courses. */
 export function openingGroup(counts: Pick<RightFitCounts, "rated" | "unrated">): RightFitGroup {
   return counts.rated === 0 && counts.unrated > 0 ? "unrated" : "rated";

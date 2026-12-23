@@ -16,7 +16,7 @@ type CourseCardProps = {
   course: StudentCourse | StaffCourse;
   fit?: Fit;
   reasons?: string[];
-  /** A richer block in place of `reasons`: "Why this fits you" on the right-fit results. */
+  /** A richer block in place of `reasons`: "Why this fits you" or "How you match" on the right-fit results. */
   why?: ReactNode;
   /**
    * Staff views only (admin, studio, counsellor shortlist tools). Students never see where a fee

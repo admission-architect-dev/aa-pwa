@@ -77,11 +77,27 @@ describe("quiz questions", () => {
 });
 
 describe("cost guide", () => {
-  it("shows no number for a country without enough fees", () => {
-    const html = text(renderToStaticMarkup(<CostGuideList countries={[{ country: "AU", status: "not_enough_data", courses: 4 }]} />));
-    expect(html).toContain("We're still collecting fees for this country");
-    expect(html).not.toMatch(/\d/);
-    expect(text(renderToStaticMarkup(<CostGuideList countries={[{ country: "GB", status: "ok", lowPkr: 5_200_000, typicalPkr: 7_400_000, courses: 3120 }]} />))).toMatch(/United Kingdom Typically about PKR 74 lakh a year/);
+  const guide = (countries: Parameters<typeof CostGuideList>[0]["countries"]) => renderToStaticMarkup(<CostGuideList countries={countries} />);
+  const uk = { country: "GB", status: "ok", lowPkr: 5_200_000, typicalPkr: 7_400_000, courses: 3120 } as const;
+  const none = (country: "US" | "CA" | "AU") => ({ country, status: "not_enough_data", courses: 4 }) as const;
+
+  it("shows rows only for countries with fees, and the others in one line below", () => {
+    const html = guide([none("US"), uk, none("CA")]);
+    expect(html.match(/<li/g)).toHaveLength(1);
+    expect(text(html)).toMatch(/United Kingdom Typically about PKR 74 lakh a year.*We're still collecting fees for: United States, Canada\./);
+  });
+
+  it("leaves the line out when every country has fees", () => {
+    expect(text(guide([uk]))).not.toContain("still collecting");
+  });
+
+  it("says so in one line, with no number, when no country has fees", () => {
+    for (const html of [guide([none("AU"), none("US")]), guide([])]) {
+      expect(html).not.toContain("<li");
+      expect(html.match(/<p/g)).toHaveLength(1);
+      expect(text(html)).toContain("We're still collecting tuition fees");
+      expect(text(html)).not.toMatch(/\d/);
+    }
   });
 });
 
@@ -116,5 +132,11 @@ describe("results notes", () => {
   it("lists the reasons under 'Why this fits you'", () => {
     const html = text(renderToStaticMarkup(<WhyThisFits reasons={[{ type: "foundation_route", result: "feature", values: { entryRoute: "includes_foundation" } }]} />));
     expect(html).toMatch(/Why this fits you.*Includes foundation year/);
+  });
+
+  it("uses 'How you match' when a reason isn't met", () => {
+    const html = text(renderToStaticMarkup(<WhyThisFits reasons={[{ type: "placement_year", result: "feature", values: {} }, { type: "grades", result: "close", values: { studentPercent: 78, minimumPercent: 80 } }]} />));
+    expect(html).toMatch(/How you match.*Offers a placement year.*just under/);
+    expect(html).not.toContain("Why this fits you");
   });
 });
