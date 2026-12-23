@@ -6,6 +6,11 @@
 export const SERVICES_PATH = "/study-abroad-services";
 export const VIRTUAL_INTERNSHIPS_PATH = "/virtual-internships-for-students";
 
+/** One course page, for example /virtual-internships-for-students/data-science. */
+export function internshipHref(slug: string): string {
+  return `${VIRTUAL_INTERNSHIPS_PATH}/${slug}`;
+}
+
 /** The consultation every service starts with; the enquiry form records where it came from. */
 export function consultationHref(source: string): string {
   return `/contact?utm_source=${encodeURIComponent(source)}&utm_medium=website`;
@@ -50,7 +55,7 @@ export const SERVICES: readonly Service[] = [
   {
     id: "virtual-internships",
     name: "Virtual internships",
-    text: "Remote, project-based work with real organisations that you can add to your university applications. You finish with a certificate that universities can check online.",
+    text: "Supervised, project-based internships for students aged 13 to 18, run online by our mentors. Students complete a project in four weeks and receive a certificate.",
     more: { href: VIRTUAL_INTERNSHIPS_PATH, label: "How our virtual internships work" },
   },
 ];

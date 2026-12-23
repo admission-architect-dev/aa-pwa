@@ -1,6 +1,8 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
 
+import { VIRTUAL_INTERNSHIPS_PATH } from "@/features/content/constants/services";
+import { getInternshipCourse } from "@/features/content/constants/virtual-internships";
 import { loginPathFor } from "@/lib/auth/next-path";
 import { stagingGate } from "@/lib/http/staging-gate";
 
@@ -46,6 +48,16 @@ export function isSignedInArea(pathname: string): boolean {
   return SIGNED_IN_AREAS.some((area) => pathname === area || pathname.startsWith(`${area}/`));
 }
 
+/**
+ * An address under /virtual-internships-for-students that isn't one of the courses. The page itself
+ * can only answer 200 with "Page not found" (its shell has started streaming by then), so the proxy
+ * sends these to an address with no route, which gives a real 404 (Next.js docs, loading.js, "Status codes").
+ */
+function isUnknownInternship(pathname: string): boolean {
+  if (!pathname.startsWith(`${VIRTUAL_INTERNSHIPS_PATH}/`)) return false;
+  return !getInternshipCourse(pathname.slice(VIRTUAL_INTERNSHIPS_PATH.length + 1));
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
@@ -57,6 +69,7 @@ export async function proxy(request: NextRequest) {
   if (isSignedInArea(pathname) && !getSessionCookie(request, { cookiePrefix: "aa" })) {
     return NextResponse.redirect(new URL(loginPathFor(`${pathname}${search}`), request.url));
   }
+  if (isUnknownInternship(pathname)) return NextResponse.rewrite(new URL(`${VIRTUAL_INTERNSHIPS_PATH}/unknown/not-found`, request.url));
   return NextResponse.next();
 }
 

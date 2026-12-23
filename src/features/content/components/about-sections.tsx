@@ -24,7 +24,7 @@ const WHAT_WE_DO = [
   { title: "Guidance, made personal", text: "A university finder that explains every match, and counsellors who build an application strategy around each student." },
   { title: "AI that knows its limits", text: "An assistant that answers from our own published guides, labels general answers clearly, and hands over to a person when it matters." },
   { title: "Test preparation", text: "Mock tests and IELTS Speaking practice with instant, estimated feedback." },
-  { title: "Virtual internships", text: "Remote, project-based work with real organisations, and certificates universities can verify." },
+  { title: "Virtual internships", text: "Four-week supervised projects for students aged 13 to 18, with a mentor and a certificate." },
 ] as const;
 
 const VALUES = [
@@ -34,7 +34,7 @@ const VALUES = [
   { title: "Access for all", text: "Free tools for every student, and expert help that doesn't cost a fortune.", border: "border-brand" },
 ] as const;
 
-const TEAM = ["Admissions counsellors", "Mentors", "Engineers", "Partner organisations"] as const;
+const TEAM = ["Admissions counsellors", "Mentors", "Engineers"] as const;
 
 const ROADMAP = [
   { when: "Today", text: "A complete platform for students applying to the UK, USA, Canada, Australia and Europe." },
@@ -194,8 +194,8 @@ function AboutWhoWeAre() {
           <p className="text-[1.0625rem] leading-[1.7] text-ink-muted">
             We combine years of hands-on experience in international student recruitment across the UK, Europe, North America,
             Australia, Asia and the Middle East with a product team that builds modern, secure software. Our mentors have real
-            experience of international admissions, and our partner organisations give students real work to put on their
-            applications.
+            experience of international admissions. Students can also join supervised online projects that they can write
+            about in their applications.
           </p>
           <ul className="flex flex-wrap gap-2.5" aria-label="Our team">
             {TEAM.map((role) => (

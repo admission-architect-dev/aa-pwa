@@ -1,6 +1,8 @@
 import "server-only";
 
 import { SITE_CONFIG } from "@/config/site";
+import { internshipHref, VIRTUAL_INTERNSHIPS_PATH } from "@/features/content/constants/services";
+import { INTERNSHIP_COURSES } from "@/features/content/constants/virtual-internships";
 import { allDestinations, destinationHref, HUB_PATH, serviceSummary } from "@/features/destinations/lib";
 
 /**
@@ -25,7 +27,8 @@ export function llmsText(): string {
     "## Services",
     "",
     link("Study abroad services", "/study-abroad-services", "university shortlisting, personal statements, applications, visa guidance, school mentoring and virtual internships"),
-    link("Virtual internships for school students in Pakistan", "/virtual-internships-for-students"),
+    link("Virtual internships for students aged 13 to 18", VIRTUAL_INTERNSHIPS_PATH),
+    ...INTERNSHIP_COURSES.map((course) => link(`${course.name} virtual internship`, internshipHref(course.slug))),
     link("About us and our co-founder", "/about"),
     "",
     "## Guides and insights",

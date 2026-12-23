@@ -27,8 +27,16 @@ vi.mock("@/features/content/server/content-queries", () => ({ getPublishedArticl
 
 import { allDestinations, eligibleTags } from "@/features/destinations/lib";
 import { articleMetadata } from "@/features/content/components/article-page";
+import { internshipHref } from "@/features/content/constants/services";
+import { INTERNSHIP_COURSES } from "@/features/content/constants/virtual-internships";
 
 import { MAX_TITLE, TITLE_SUFFIX } from "./page-metadata";
+
+/** The course pages build their metadata from the address. */
+async function courseMetadata(course: string) {
+  const { generateMetadata } = await import("@/app/(public)/virtual-internships-for-students/[course]/page");
+  return { metadata: await generateMetadata({ params: Promise.resolve({ course }), searchParams: Promise.resolve({}) }) };
+}
 
 /** Every public page this audit covers, with the path its canonical must point to. */
 const PAGES: { path: string; load: () => Promise<{ metadata: Metadata }> }[] = [
@@ -36,6 +44,7 @@ const PAGES: { path: string; load: () => Promise<{ metadata: Metadata }> }[] = [
   { path: "/about", load: () => import("@/app/(public)/about/page") },
   { path: "/study-abroad-services", load: () => import("@/app/(public)/study-abroad-services/page") },
   { path: "/virtual-internships-for-students", load: () => import("@/app/(public)/virtual-internships-for-students/page") },
+  ...INTERNSHIP_COURSES.map(({ slug }) => ({ path: internshipHref(slug), load: () => courseMetadata(slug) })),
   { path: "/guides", load: () => import("@/app/(public)/guides/page") },
   { path: "/insights", load: () => import("@/app/(public)/insights/page") },
   { path: "/cost-calculator", load: () => import("@/app/(public)/cost-calculator/page") },
