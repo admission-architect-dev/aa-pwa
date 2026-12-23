@@ -58,7 +58,7 @@ describe("R150: a form sent before the page's JavaScript loads just reloads the 
   });
 
   it("does the same on signed-in pages, whether or not the session is still there", async () => {
-    for (const headers of [{}, { cookie: "aa.session_token=abc.def" }]) {
+    for (const headers of [{}, { cookie: "aa.session_token=abc.def" }] as Record<string, string>[]) {
       const response = await post("https://theadmissionarchitect.com/settings", headers);
       expect(response.status).toBe(303);
       expect(response.headers.get("location")).toBe("https://theadmissionarchitect.com/settings");
