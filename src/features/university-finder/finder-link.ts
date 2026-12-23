@@ -22,3 +22,11 @@ export function finderLinkFilters(params: SearchParams, offered: readonly string
 export function finderHrefFor(countryCode: string | null): string {
   return countryCode ? `/university-finder?country=${encodeURIComponent(countryCode)}` : "/university-finder";
 }
+
+/** Today's finder form. Plain `/university-finder` opens the "Find my right fit" quiz or its results. */
+export const ADVANCED_SEARCH_HREF = "/university-finder?view=advanced";
+
+/** Links that already open the finder with filters keep going straight to the form, as does `?view=advanced`. */
+export function opensAdvancedSearch(params: SearchParams): boolean {
+  return params.country !== undefined || params.level !== undefined || list(params.view)[0] === "advanced";
+}
