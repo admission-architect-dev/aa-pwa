@@ -74,7 +74,7 @@ export function CatalogueVisibility({ countries, backHref }: { countries: string
   const running = progress?.status === "running";
   return (
     <div className="mt-6 flex flex-col gap-6">
-      <form onSubmit={onPreview} className="flex flex-wrap items-end gap-4 rounded-card border border-line bg-surface p-5">
+      <form method="post" onSubmit={onPreview} className="flex flex-wrap items-end gap-4 rounded-card border border-line bg-surface p-5">
         <label className={LABEL_CLASS}>
           Country
           <select name="country" required defaultValue={countries[0]} className={inputClassName()} disabled={pending}>

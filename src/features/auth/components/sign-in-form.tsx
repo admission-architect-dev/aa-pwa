@@ -72,7 +72,7 @@ export function SignInForm({ signUpOpen }: { signUpOpen: boolean }) {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+    <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
       {formError ? <FormAlert tone="error">{formError}</FormAlert> : null}
       {notice ? <FormAlert tone="success">{notice}</FormAlert> : null}
       <TextField name="email" label="Email" type="email" autoComplete="email" required error={errors.email} />

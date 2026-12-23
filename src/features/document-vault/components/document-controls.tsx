@@ -149,6 +149,7 @@ export function ReviewForm({ documentId }: { documentId: string }) {
     });
   return (
     <form
+      method="post"
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         submit("approved", String(new FormData(event.currentTarget).get("note") ?? ""));

@@ -33,7 +33,7 @@ export function GuardianInviteForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="flex max-w-md flex-col gap-5">
+    <form method="post" onSubmit={onSubmit} noValidate className="flex max-w-md flex-col gap-5">
       {sentTo ? (
         <FormAlert tone="success">
           We&apos;ve emailed <strong>{sentTo}</strong>. The link works once and expires in 7 days. Sending a new one cancels the old link.

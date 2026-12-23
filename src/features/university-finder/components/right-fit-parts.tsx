@@ -141,6 +141,7 @@ type FilterFormProps = {
 export function FilterForm({ draft, errors, placementLocked, showFit, canClear, onChange, onApply, onClear }: FilterFormProps) {
   return (
     <form
+      method="post"
       noValidate
       onSubmit={(event: FormEvent) => {
         event.preventDefault();

@@ -126,6 +126,7 @@ export function RescheduleForm({ bookingId, options }: { bookingId: string; opti
   if (options.length === 0) return <p className="text-ink-muted">No other times are free in the next two weeks.</p>;
   return (
     <form
+      method="post"
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
         run(() => rescheduleBooking({ bookingId, startAt: value }), "Moved.");
@@ -162,6 +163,7 @@ export function RateForm({ bookingId }: { bookingId: string }) {
   const { message, pending, run } = useRun();
   return (
     <form
+      method="post"
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         const v = formValues(event.currentTarget);
@@ -211,6 +213,7 @@ export function NoteForm({ bookingId, initial }: { bookingId: string; initial: {
   const { message, pending, run } = useRun();
   return (
     <form
+      method="post"
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
@@ -251,6 +254,7 @@ export function MentorProfileForm({
   const update = (index: number, change: Partial<Rule>) => setRules((current) => current.map((rule, i) => (i === index ? { ...rule, ...change } : rule)));
   return (
     <form
+      method="post"
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         // Form-side check only (QA #17): the server still validates every rule.
@@ -365,6 +369,7 @@ export function TimeOffForm() {
   const { message, pending, run } = useRun();
   return (
     <form
+      method="post"
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         const form = event.currentTarget;
@@ -415,6 +420,7 @@ export function SessionTypeForm({ products }: { products: { id: string; name: st
   const { message, pending, run } = useRun();
   return (
     <form
+      method="post"
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         const form = event.currentTarget;

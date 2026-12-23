@@ -81,7 +81,7 @@ export function AcademicForm({ initial, thisYear, countries }: { initial: Academ
   const years = Array.from({ length: 4 }, (_, index) => thisYear + index);
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2" noValidate>
+    <form method="post" onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2" noValidate>
       {message ? <div className="sm:col-span-2"><FormAlert tone={message.tone}>{message.text}</FormAlert></div> : null}
       <label className={LABEL_CLASS}>
         Current level
@@ -253,7 +253,7 @@ export function TestScores({ scores }: { scores: Score[] }) {
       ) : (
         <p className="text-ink-muted">No scores yet.</p>
       )}
-      <form onSubmit={onSubmit} className="grid gap-3 rounded-card border border-line bg-surface p-4 sm:grid-cols-4" noValidate>
+      <form method="post" onSubmit={onSubmit} className="grid gap-3 rounded-card border border-line bg-surface p-4 sm:grid-cols-4" noValidate>
         <h3 className="font-semibold sm:col-span-4">Add a score</h3>
         {error ? <div className="sm:col-span-4"><FormAlert tone="error">{error}</FormAlert></div> : null}
         <label className={LABEL_CLASS}>

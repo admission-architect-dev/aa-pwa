@@ -179,7 +179,7 @@ export function CatalogueImport({ backHref }: { backHref: string }) {
           </a>
           .
         </p>
-        <form onSubmit={onUpload} noValidate className="flex flex-wrap items-end gap-3">
+        <form method="post" onSubmit={onUpload} noValidate className="flex flex-wrap items-end gap-3">
           <label className={LABEL_CLASS}>
             Catalogue file (.xlsx)
             <input name="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-invalid={Boolean(fileError)} className={inputClassName(Boolean(fileError))} disabled={pending} />

@@ -40,7 +40,7 @@ export function ServiceRequestForm({ type }: { type: ServiceType }) {
     });
   }
   return (
-    <form onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2" noValidate>
+    <form method="post" onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2" noValidate>
       {message ? <div className="sm:col-span-2"><FormAlert tone={message.tone}>{message.text}</FormAlert></div> : null}
       {type.fields.map((item) => (
         item.kind === "date" ? (
@@ -137,6 +137,7 @@ export function MessageForm({ requestId }: { requestId: string }) {
   const { message, pending, run } = useAction();
   return (
     <form
+      method="post"
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         const form = event.currentTarget;
@@ -155,6 +156,7 @@ export function QuoteForm({ requestId }: { requestId: string }) {
   const { message, pending, run } = useAction();
   return (
     <form
+      method="post"
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);

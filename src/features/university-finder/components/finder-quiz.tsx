@@ -319,6 +319,7 @@ export function FinderQuiz({ quiz, countries, ielts, initialStep, onDone }: Find
 
   return (
     <form
+      method="post"
       noValidate
       onSubmit={(event: FormEvent) => {
         event.preventDefault();

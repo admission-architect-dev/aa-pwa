@@ -44,7 +44,7 @@ export function RefundForm({ orderId, maxAmount, currency }: { orderId: string; 
     run(() => refundOrder({ orderId, amount: v.amount ?? "", reason: v.reason ?? "", revokeAccess }), "Refund issued.");
   }
   return (
-    <form onSubmit={onSubmit} className="flex max-w-md flex-col gap-3">
+    <form method="post" onSubmit={onSubmit} className="flex max-w-md flex-col gap-3">
       {message ? <FormAlert tone={message.tone}>{message.text}</FormAlert> : null}
       <label className={LABEL_CLASS}>
         Amount ({currency}, up to {maxAmount})
