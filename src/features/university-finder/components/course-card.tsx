@@ -16,6 +16,8 @@ type CourseCardProps = {
   course: StudentCourse | StaffCourse;
   fit?: Fit;
   reasons?: string[];
+  /** A richer block in place of `reasons`: "Why this fits you" on the right-fit results. */
+  why?: ReactNode;
   /**
    * Staff views only (admin, studio, counsellor shortlist tools). Students never see where a fee
    * was verified or when (CLAUDE.md product rules, QA #13): leave this off on student pages.
@@ -25,7 +27,7 @@ type CourseCardProps = {
 };
 
 /** One course card (Student-Finder). Used in results, favourites, shortlists and staff catalogue views. */
-export function CourseCard({ course, fit, reasons, showFeeSource = false, children }: CourseCardProps) {
+export function CourseCard({ course, fit, reasons, why, showFeeSource = false, children }: CourseCardProps) {
   const months = course.durationMonths;
   const length = months % 12 === 0 ? `${months / 12} year${months === 12 ? "" : "s"}` : `${months} months`;
   // No start dates yet: leave the line out rather than say "not listed" on every card (QA, 17 Dec).
@@ -49,6 +51,7 @@ export function CourseCard({ course, fit, reasons, showFeeSource = false, childr
             ))}
           </ul>
         ) : null}
+        {why}
         <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
           {course.englishIelts !== null ? (
             <div>

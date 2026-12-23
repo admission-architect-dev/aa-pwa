@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { finderHrefFor, finderLinkFilters } from "./finder-link";
+import { finderHrefFor, finderLinkFilters, opensAdvancedSearch } from "./finder-link";
 
 const OFFERED = ["GB", "US", "CA", "AU", "IE"];
 
@@ -18,5 +18,16 @@ describe("QA #35: finder opened pre-filtered from a link", () => {
   it("builds destination links", () => {
     expect(finderHrefFor("GB")).toBe("/university-finder?country=GB");
     expect(finderHrefFor(null)).toBe("/university-finder");
+  });
+});
+
+describe("opensAdvancedSearch", () => {
+  it("sends links with filters straight to the form, and everything else to the quiz", () => {
+    expect(opensAdvancedSearch({ country: "GB" })).toBe(true);
+    expect(opensAdvancedSearch({ level: "masters" })).toBe(true);
+    expect(opensAdvancedSearch({ country: ["GB", "IE"], level: "masters" })).toBe(true);
+    expect(opensAdvancedSearch({ view: "advanced" })).toBe(true);
+    expect(opensAdvancedSearch({})).toBe(false);
+    expect(opensAdvancedSearch({ utm_source: "email" })).toBe(false);
   });
 });
