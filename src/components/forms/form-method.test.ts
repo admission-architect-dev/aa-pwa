@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
  */
 
 /** Features whose forms carry personal details: every JavaScript form in them must post. */
-const PERSONAL_FEATURES = ["applications", "auth", "bookings", "client-forms", "document-vault", "internships", "leads", "profiles", "service-requests", "support"];
+const PERSONAL_FEATURES = ["applications", "auth", "bookings", "client-forms", "document-vault", "internships", "leads", "profiles", "service-requests", "support", "university-finder"];
 /** Fields about a person that also turn up in other features (marks, refund reasons, staff comments). */
 const PERSONAL_NAMES = /^["{`]*(gradeScore|comment|reason|feedback-)/;
 

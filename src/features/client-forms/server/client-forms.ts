@@ -98,6 +98,8 @@ async function finalise(form: ClientFormRecord, template: ClientFormTemplate, no
 
 const answersInput = z.object({
   templateKey: z.enum(CLIENT_FORM_KEYS),
+  /** The version on the signer's screen. Optional only so a page opened before this check gets the "refresh" message. */
+  templateVersion: z.number().int().positive().optional(),
   values: z.record(z.string().max(40), z.string().max(1000)),
   choice: z.object({ key: z.string().max(40), detail: z.string().max(400).default("") }).nullable().default(null),
   consents: z.record(z.string().max(40), z.boolean()),
@@ -158,6 +160,10 @@ export const signAsStudentDefinition = {
     if (user.role !== "student") throw new AppError("FORBIDDEN", "Only the student signs this form.");
     const template = templateFor(input.templateKey);
     if (!template) throw new AppError("NOT_FOUND", "Form not found.");
+    // Signed once, on whichever version was current then. The unique index only covers the same version.
+    if (await ClientFormModel.exists({ studentId: user.id, templateKey: template.key })) throw new AppError("INVALID_STATE", "You've already signed this form.");
+    // Nobody signs wording they haven't seen: the page may have been open since before a new version.
+    if (input.templateVersion !== template.version) throw new AppError("INVALID_STATE", "This form has been updated, so your signature wasn't saved. Refresh the page and read the new version before you sign.");
     const now = ctx.deps.clock.now();
     const minor = await isMinorStudent(user.id, now);
     const answers = checkAnswers(template, minor, input);
@@ -318,13 +324,13 @@ export async function getClientFormForViewer(user: SessionUser, formId: string):
 
 export type StudentFormSummary = { templateKey: string; title: string; formNumber: string; summary: string; form: { id: string; status: ClientFormStatus } | null };
 
-/** Each current form for the signed-in student, with their signed copy if any. */
+/** Each form for the signed-in student, with their signed copy if any. A copy signed on an earlier version counts: nobody signs again when the wording changes. */
 export async function listOwnClientForms(user: SessionUser): Promise<StudentFormSummary[]> {
-  const forms = await ClientFormModel.find({ studentId: user.id }, { templateKey: 1, templateVersion: 1, status: 1 }).lean<Pick<ClientFormRecord, "_id" | "templateKey" | "templateVersion" | "status">[]>();
+  const forms = await ClientFormModel.find({ studentId: user.id }, { templateKey: 1, templateVersion: 1, status: 1 }).sort({ templateVersion: -1 }).lean<Pick<ClientFormRecord, "_id" | "templateKey" | "templateVersion" | "status">[]>();
   return CLIENT_FORM_KEYS.map((key) => {
     const template = templateFor(key);
     if (!template) throw new Error(`Missing template ${key}`);
-    const form = forms.find((f) => f.templateKey === key && f.templateVersion === template.version);
+    const form = forms.find((f) => f.templateKey === key);
     return { templateKey: key, title: template.title, formNumber: template.formNumber, summary: template.summary, form: form ? { id: form._id, status: form.status } : null };
   });
 }
@@ -334,7 +340,7 @@ export type FormListItem = { id: string; title: string; studentName: string; sta
 async function toListItems(forms: ClientFormRecord[]): Promise<FormListItem[]> {
   const students = await UserModel.find({ _id: op({ $in: [...new Set(forms.map((f) => f.studentId))] }) }, { name: 1 }).lean();
   const names = new Map(students.map((s) => [String(s._id), s.name]));
-  return forms.map((f) => ({ id: f._id, title: templateFor(f.templateKey)?.title ?? f.templateKey, studentName: names.get(f.studentId) ?? "", status: f.status, updatedAt: f.updatedAt.toISOString() }));
+  return forms.map((f) => ({ id: f._id, title: templateFor(f.templateKey, f.templateVersion)?.title ?? f.templateKey, studentName: names.get(f.studentId) ?? "", status: f.status, updatedAt: f.updatedAt.toISOString() }));
 }
 
 /** Forms of the parent's linked children. */

@@ -128,7 +128,8 @@ export const REGISTERED_BUSINESS_TBC = "[registered business name and address to
 export const REFUND_TERMS_TBC = "[refund terms to be confirmed]";
 export const GOVERNING_LAW_TBC = "[governing law and courts to be confirmed]";
 
-export const CLIENT_SERVICE_AGREEMENT: ClientFormTemplate = {
+/** Version 1. People have signed this wording: never edit it (a test checks its fingerprint). */
+export const CLIENT_SERVICE_AGREEMENT_V1 = {
   key: "client-service-agreement",
   version: 1,
   formNumber: "Client Form 02",
@@ -223,20 +224,37 @@ export const CLIENT_SERVICE_AGREEMENT: ClientFormTemplate = {
   consents: [{ key: "agree", required: true, label: "I have read this agreement, including the programme info pack for my chosen service, and I agree to it." }],
   needsStaffSignature: true,
   toBeConfirmed: [REGISTERED_BUSINESS_TBC, REFUND_TERMS_TBC, GOVERNING_LAW_TBC],
+} satisfies ClientFormTemplate;
+
+/**
+ * Version 2 (2026-12-23): version 1 with a new Virtual Internships price (120 USD for every
+ * student) and its payment note. Every other word is the same, including the three
+ * placeholders still to be confirmed.
+ */
+export const CLIENT_SERVICE_AGREEMENT: ClientFormTemplate = {
+  ...CLIENT_SERVICE_AGREEMENT_V1,
+  version: 2,
+  choice: {
+    ...CLIENT_SERVICE_AGREEMENT_V1.choice,
+    note: "USD prices apply to students outside Pakistan, except Virtual Internships, which cost 120 USD for all students. Extra Signature applications: PKR 45,000 / $160 each, or PKR 70,000 / $250 each for the USA. The programme info pack for the chosen service forms part of this agreement. If you pay for a Virtual Internship in Pakistani rupees, the amount is worked out at the bank exchange rate on the day of payment.",
+    options: CLIENT_SERVICE_AGREEMENT_V1.choice.options.map((option) => (option.key === "internships" ? { ...option, fee: "120 USD per course" } : option)),
+  },
 };
 
+/** The current version of each form: what new signers read and sign. */
 export const CLIENT_FORM_TEMPLATES = [DATA_PROTECTION_CONSENT, CLIENT_SERVICE_AGREEMENT] as const;
+
+/** Earlier versions, kept so forms signed on them still open, download and take the remaining signatures. */
+const EARLIER_TEMPLATES: readonly ClientFormTemplate[] = [CLIENT_SERVICE_AGREEMENT_V1];
 
 export type ClientFormKey = ClientFormTemplate["key"];
 
 export const CLIENT_FORM_KEYS = CLIENT_FORM_TEMPLATES.map((t) => t.key) as [ClientFormKey, ...ClientFormKey[]];
 
+/** The current version of a form, or the exact version asked for. */
 export function templateFor(key: string, version?: number): ClientFormTemplate | null {
-  const template = CLIENT_FORM_TEMPLATES.find((t) => t.key === key) ?? null;
-  if (!template) return null;
-  // Only version 1 exists so far; older versions will live here once wording changes.
-  if (version !== undefined && version !== template.version) return null;
-  return template;
+  if (version === undefined) return CLIENT_FORM_TEMPLATES.find((t) => t.key === key) ?? null;
+  return [...CLIENT_FORM_TEMPLATES, ...EARLIER_TEMPLATES].find((t) => t.key === key && t.version === version) ?? null;
 }
 
 /** The fields this student fills in: guardian fields only for under-18s. */

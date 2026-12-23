@@ -16,7 +16,8 @@ export type Sourced = {
 
 export type DestinationTag = "low-tuition" | "post-study-work" | "short-degree" | "close-to-home";
 
-type Photo = { src: string; alt: string };
+/** `position` is the CSS object-position that keeps the subject in view when the photo is cropped. */
+type Photo = { src: string; alt: string; position?: string };
 
 export type FactKey = "bachelorLength" | "masterLength" | "intakes" | "tuition" | "postStudyWork";
 
@@ -49,7 +50,10 @@ export type Destination = {
   /** <title> and meta description. Title at most 60 characters, description 145 to 160. */
   seo: { title: string; description: string };
   heroImage: Photo;
-  lifeBand: { eyebrow: string; line: string; video?: { src: string; poster: string } };
+  /** The student in the small circle beside the main photo. Every published destination has its own; drafts use a general one. */
+  circleImage?: Photo;
+  /** The wide band shows the video if there is one, then `photo` (decorative), then the main photo. */
+  lifeBand: { eyebrow: string; line: string; video?: { src: string; poster: string }; photo?: { src: string; position?: string } };
   /** Key facts, in display order. Keys feed the comparison table. */
   facts: readonly DestinationFact[];
   /** Term-time work rights, short form for the comparison table. */

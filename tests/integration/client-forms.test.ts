@@ -3,14 +3,17 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { ClientFormModel, type ClientFormRecord } from "@/features/client-forms/server/client-form.model";
 import {
+  contentHashOf,
   downloadClientFormDefinition,
   getClientFormForViewer,
   listClientFormsForStaff,
   listGuardianClientForms,
+  listOwnClientForms,
   signAsGuardianDefinition,
   signAsStaffDefinition,
   signAsStudentDefinition,
 } from "@/features/client-forms/server/client-forms";
+import { CLIENT_SERVICE_AGREEMENT_V1 } from "@/features/client-forms/templates";
 import { GuardianLinkModel } from "@/lib/auth/guardian.model";
 
 import { expectOk, makeUser, movableClock, runAs, testDeps } from "../helpers/as-user";
@@ -34,9 +37,10 @@ const adultValues = {
 };
 const consentAnswers = { useData: true, shareData: true, updates: false, anonymousResults: false };
 
-const consentForm = (overrides: Record<string, unknown> = {}) => ({ templateKey: "data-protection-consent", values: adultValues, consents: consentAnswers, signature: drawn, ...overrides });
+const consentForm = (overrides: Record<string, unknown> = {}) => ({ templateKey: "data-protection-consent", templateVersion: 1, values: adultValues, consents: consentAnswers, signature: drawn, ...overrides });
 const agreement = (overrides: Record<string, unknown> = {}) => ({
   templateKey: "client-service-agreement",
+  templateVersion: 2,
   values: { studentName: "Ayesha Khan", studentContact: "ayesha@example.com, +92 300 0000000" },
   choice: { key: "signature", detail: "Signature UK, 5 applications" },
   consents: { agree: true },
@@ -176,5 +180,83 @@ describe("R100 client forms signed in the app", () => {
     const { formId } = expectOk(await runAs(signAsStudentDefinition, consentForm(), student, deps));
     expect(await getClientFormForViewer(other, formId)).toBeNull();
     expect(await runAs(downloadClientFormDefinition, { formId }, other, deps)).toMatchObject({ ok: false, code: "NOT_FOUND" });
+  });
+
+  describe("agreement version 2 (120 USD internships)", () => {
+    /** An agreement signed by the student before version 2 existed. */
+    async function signedOnV1(studentId: string, minor = false) {
+      const answers = { minor, values: { studentName: "Ayesha Khan", studentContact: "ayesha@example.com", payerName: "", payerContact: "" }, choice: { key: "internships", detail: "Data Science" }, consents: { agree: true } };
+      const contentHash = contentHashOf(CLIENT_SERVICE_AGREEMENT_V1, answers);
+      const now = time.clock.now();
+      const student = { role: "student" as const, userId: studentId, name: "Ayesha Khan", title: null, method: "typed" as const, strokes: [], signedAt: now, ip: null, userAgent: null, contentHash };
+      const [form] = await ClientFormModel.create([
+        { studentId, templateKey: "client-service-agreement", templateVersion: 1, ...answers, contentHash, status: minor ? "awaiting_guardian" : "awaiting_staff", signatures: [student], createdAt: now, updatedAt: now },
+      ]);
+      return { formId: form!._id, contentHash };
+    }
+    const pdfText = async (formId: string, user: Awaited<ReturnType<typeof makeUser>>) => {
+      const file = expectOk(await runAs(downloadClientFormDefinition, { formId }, user, deps));
+      return { filename: file.filename, text: Buffer.from(file.bytes).toString("latin1") };
+    };
+
+    it("a new student signs version 2, and the PDF shows 120 USD", async () => {
+      const student = await makeUser("student");
+      const admin = await makeUser("admin");
+      const { formId } = expectOk(await runAs(signAsStudentDefinition, agreement({ choice: { key: "internships", detail: "Data Science" } }), student, deps));
+      expect((await getClientFormForViewer(student, formId))?.templateVersion).toBe(2);
+      expectOk(await runAs(signAsStaffDefinition, { formId, title: "Admissions Director", signature: typed("Haider Ali") }, admin, deps));
+      const pdf = await pdfText(formId, student);
+      expect(pdf.filename).toBe("client-service-agreement-v2.pdf");
+      expect(pdf.text).toContain("Virtual Internships: 120 USD per course");
+      expect(pdf.text).not.toContain("PKR 30,000");
+    });
+
+    it("a version 1 form still opens, takes the staff countersignature, keeps its fingerprint and downloads with its own price", async () => {
+      const student = await makeUser("student");
+      const admin = await makeUser("admin");
+      const { formId, contentHash } = await signedOnV1(student.id);
+      expect(await getClientFormForViewer(student, formId)).toMatchObject({ templateVersion: 1, status: "awaiting_staff", contentHash });
+      expect((await listClientFormsForStaff()).awaiting.map((form) => form.title)).toEqual(["Client Service Agreement"]);
+
+      expect(expectOk(await runAs(signAsStaffDefinition, { formId, title: "Admissions Director", signature: typed("Haider Ali") }, admin, deps)).status).toBe("completed");
+      const form = await ClientFormModel.findById(formId).lean<ClientFormRecord>();
+      expect(form).toMatchObject({ templateVersion: 1, contentHash });
+      expect(form?.signatures.map((signature) => signature.contentHash)).toEqual([contentHash, contentHash]);
+      const pdf = await pdfText(formId, student);
+      expect(pdf.filename).toBe("client-service-agreement-v1.pdf");
+      expect(pdf.text).toContain("Virtual Internships: PKR 30,000 / $110 per course");
+      expect(pdf.text).not.toContain("120 USD");
+    });
+
+    it("a version 1 form still waiting for a parent can be signed by the parent, then by staff", async () => {
+      const teen = await makeUser("student", { dateOfBirth: "2010-05-05" });
+      const parent = await makeUser("parent");
+      const admin = await makeUser("admin");
+      const now = time.clock.now();
+      await GuardianLinkModel.create([{ _id: crypto.randomUUID(), guardianId: parent.id, studentId: teen.id, status: "accepted", consentAt: now, policyVersion: "test", createdAt: now, updatedAt: now }]);
+      const { formId } = await signedOnV1(teen.id, true);
+      expect(expectOk(await runAs(signAsGuardianDefinition, { formId, signature: typed("Sana Khan") }, parent, deps)).status).toBe("awaiting_staff");
+      expect(expectOk(await runAs(signAsStaffDefinition, { formId, title: "Admissions Director", signature: typed("Haider Ali") }, admin, deps)).status).toBe("completed");
+    });
+
+    it("a student who signed version 1 isn't asked again, and the server refuses a second agreement", async () => {
+      const student = await makeUser("student");
+      const { formId } = await signedOnV1(student.id);
+      const listed = (await listOwnClientForms(student)).find((item) => item.templateKey === "client-service-agreement");
+      expect(listed?.form).toEqual({ id: formId, status: "awaiting_staff" });
+      const again = await runAs(signAsStudentDefinition, agreement(), student, deps);
+      expect(!again.ok && again).toMatchObject({ code: "INVALID_STATE", message: "You've already signed this form." });
+      expect(await ClientFormModel.countDocuments({ studentId: student.id })).toBe(1);
+    });
+
+    it("saves nothing when the signer was shown another version, or the page didn't say which", async () => {
+      const student = await makeUser("student");
+      for (const templateVersion of [1, 3, undefined]) {
+        const result = await runAs(signAsStudentDefinition, agreement({ templateVersion }), student, deps);
+        expect(!result.ok && result).toMatchObject({ code: "INVALID_STATE", message: expect.stringContaining("Refresh the page and read the new version") });
+      }
+      expect(await ClientFormModel.countDocuments()).toBe(0);
+      expectOk(await runAs(signAsStudentDefinition, agreement(), student, deps));
+    });
   });
 });

@@ -48,7 +48,7 @@ const AE_VISA = "https://u.ae/en/information-and-services/visa-and-emirates-id/T
 const TR_VISA = "https://www.studyinturkiye.gov.tr/StudyinTurkey/ShowDetail?rID=Egqvn0o1tiU=&&cId=PE4Nr0mMoY4=";
 const TR_WORK = "https://www.studyinturkiye.gov.tr/StudyinTurkey/ShowDetail?rID=rlsyTUzKZzY=&&cId=PE4Nr0mMoY4=";
 
-/** No country photos yet for the new pages: a general study photo until real ones are added. */
+/** Drafts only: a general study photo, never seen by students, until the country has its own. */
 const STUDY_PHOTO = { src: "/images/aa-study.jpg", alt: "Two students reading a book in front of a bookshelf" } as const;
 
 const FACT_LABELS: Record<FactKey, string> = {
@@ -77,8 +77,9 @@ const FRANCE: Destination = {
     title: "Study in France from Pakistan | The Admission Architect",
     description: "Study in France from Pakistan: public university fees, 3-year bachelor's degrees, work rights, a year to find work after a master's and the visa steps.",
   },
-  heroImage: STUDY_PHOTO,
-  lifeBand: { eyebrow: "Life in France", line: "Paris, Lyon, Toulouse: student life with culture on every corner." },
+  heroImage: { src: "/images/aa-fr.jpg", alt: "Paris street with a café and the Eiffel Tower", position: "50% 50%" },
+  circleImage: { src: "/images/aa-circle-fr.jpg", alt: "Student with a backpack holding a notebook", position: "60% 25%" },
+  lifeBand: { eyebrow: "Life in France", line: "Paris, Lyon, Toulouse: student life with culture on every corner.", photo: { src: "/images/aa-band-fr.jpg", position: "50% 50%" } },
   facts: [
     fact("bachelorLength", "3 years", "A licence is 3 years and 180 ECTS credits", at(FR_SYSTEM)),
     fact("masterLength", "2 years", "A master's takes 2 years after a bachelor's degree", at(FR_SYSTEM)),
@@ -153,8 +154,9 @@ const FINLAND: Destination = {
     title: "Study in Finland from Pakistan | The Admission Architect",
     description: "Study in Finland from Pakistan: tuition for students from outside the EU, the January application round, work while you study and a 2-year post-study permit.",
   },
-  heroImage: STUDY_PHOTO,
-  lifeBand: { eyebrow: "Life in Finland", line: "Helsinki, Tampere, Oulu: lakes, forests and long summer days." },
+  heroImage: { src: "/images/aa-fi.jpg", alt: "Helsinki Cathedral and Senate Square", position: "60% 60%" },
+  circleImage: { src: "/images/aa-circle-fi.jpg", alt: "Student with a backpack and books", position: "50% 25%" },
+  lifeBand: { eyebrow: "Life in Finland", line: "Helsinki, Tampere, Oulu: lakes, forests and long summer days.", photo: { src: "/images/aa-band-fi.jpg", position: "50% 70%" } },
   facts: [
     fact("bachelorLength", "Depends on the course", "Check the course page for how long it takes", TBC),
     fact("masterLength", "Depends on the course", "Check the course page for how long it takes", TBC),

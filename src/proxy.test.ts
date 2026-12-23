@@ -46,6 +46,27 @@ describe("decision #9: the staging password runs before the login redirect", () 
   });
 });
 
+describe("unknown virtual internship courses get a real 404", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const rewrite = async (path: string) => (await proxy(new NextRequest(`https://theadmissionarchitect.com${path}`))).headers.get("x-middleware-rewrite");
+
+  it("sends an unknown course to an address with no route", async () => {
+    for (const course of ["law", "business", "Data-Science"]) {
+      expect(await rewrite(`/virtual-internships-for-students/${course}`)).toBe("https://theadmissionarchitect.com/virtual-internships-for-students/unknown/not-found");
+    }
+  });
+
+  it("leaves the main page, the four courses and other pages alone", async () => {
+    const courses = ["artificial-intelligence", "data-science", "blockchain", "business-entrepreneurship"].map((course) => `/virtual-internships-for-students/${course}`);
+    for (const path of ["/virtual-internships-for-students", ...courses, "/study-in/uk"]) expect(await rewrite(path), path).toBeNull();
+  });
+
+  it("still asks for the staging password first", async () => {
+    vi.stubEnv("STAGING_PASSWORD", "correct-horse-battery");
+    expect((await proxy(new NextRequest("https://staging.example.com/virtual-internships-for-students/law"))).status).toBe(401);
+  });
+});
+
 describe("R150: a form sent before the page's JavaScript loads just reloads the page", () => {
   const FORM = "application/x-www-form-urlencoded";
   const post = (url: string, headers: Record<string, string> = {}) =>

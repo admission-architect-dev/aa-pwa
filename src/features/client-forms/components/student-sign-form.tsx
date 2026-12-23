@@ -32,6 +32,7 @@ export function StudentSignForm({ template, minor, initialValues }: { template: 
     startTransition(async () => {
       const result = await signClientForm({
         templateKey: template.key,
+        templateVersion: template.version,
         values,
         choice: template.choice ? choice : null,
         consents,

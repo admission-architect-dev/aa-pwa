@@ -12,7 +12,7 @@ const TOOLS: readonly Tool[] = [
   { title: "Archie, your AI guide", text: "Answers from our published guides, with a counsellor one click away.", icon: MessageCircle },
   { title: "IELTS & test prep", text: "Mock tests and Speaking practice with an estimated band and feedback.", icon: Mic },
   { title: "Document vault", text: "Upload once, private by default, approved by your counsellor.", icon: FileText },
-  { title: "Virtual internships", text: "Remote projects with real organisations and a certificate universities can check.", icon: Briefcase, tone: "gold" },
+  { title: "Virtual internships", text: "Four-week supervised projects for ages 13 to 18, with a certificate.", icon: Briefcase, tone: "gold" },
 ];
 
 /** Example rows in the finder card. Placeholders until real examples are approved. */

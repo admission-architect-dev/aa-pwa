@@ -78,7 +78,7 @@ export function UniversityForm({ initial, countries, basePath }: { initial?: Uni
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="grid gap-3 rounded-card border border-line bg-surface p-4 sm:grid-cols-2">
+    <form method="post" onSubmit={onSubmit} noValidate className="grid gap-3 rounded-card border border-line bg-surface p-4 sm:grid-cols-2">
       {alert ? (
         <div className="sm:col-span-2">
           <FormAlert tone={alert.tone}>{alert.text}</FormAlert>
@@ -224,7 +224,7 @@ export function CourseForm({ universityId, initial, today }: { universityId: str
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="grid gap-3 rounded-card border border-line bg-surface p-4 sm:grid-cols-2">
+    <form method="post" onSubmit={onSubmit} noValidate className="grid gap-3 rounded-card border border-line bg-surface p-4 sm:grid-cols-2">
       {alert ? (
         <div className="sm:col-span-2">
           <FormAlert tone={alert.tone}>{alert.text}</FormAlert>

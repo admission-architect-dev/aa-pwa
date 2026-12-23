@@ -50,7 +50,7 @@ export function HomeHero() {
             </div>
           </div>
           <div className="flex items-center gap-3 rounded-[18px] bg-brand px-4 py-3.5 text-white shadow-[0_16px_40px_rgba(0,0,0,0.25)]">
-            <Image src="/images/aa-mentor.jpg" alt="" width={40} height={40} sizes="40px" className="size-10 rounded-full object-cover" />
+            <Image src="/images/aa-mentor-call.jpg" alt="" width={40} height={40} sizes="40px" className="size-10 shrink-0 rounded-full object-cover" style={{ objectPosition: "50% 20%" }} />
             <div>
               <p className="text-xs font-bold text-accent">Mentor call</p>
               <p className="mt-0.5 text-sm font-bold">Thu, 4:00 pm · Statement review</p>

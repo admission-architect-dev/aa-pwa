@@ -24,7 +24,7 @@ const WHAT_WE_DO = [
   { title: "Guidance, made personal", text: "A university finder that explains every match, and counsellors who build an application strategy around each student." },
   { title: "AI that knows its limits", text: "An assistant that answers from our own published guides, labels general answers clearly, and hands over to a person when it matters." },
   { title: "Test preparation", text: "Mock tests and IELTS Speaking practice with instant, estimated feedback." },
-  { title: "Virtual internships", text: "Remote, project-based work with real organisations, and certificates universities can verify." },
+  { title: "Virtual internships", text: "Four-week supervised projects for students aged 13 to 18, with a mentor and a certificate." },
 ] as const;
 
 const VALUES = [
@@ -34,7 +34,7 @@ const VALUES = [
   { title: "Access for all", text: "Free tools for every student, and expert help that doesn't cost a fortune.", border: "border-brand" },
 ] as const;
 
-const TEAM = ["Admissions counsellors", "Mentors", "Engineers", "Partner organisations"] as const;
+const TEAM = ["Admissions counsellors", "Mentors", "Engineers"] as const;
 
 const ROADMAP = [
   { when: "Today", text: "A complete platform for students applying to the UK, USA, Canada, Australia and Europe." },
@@ -97,7 +97,7 @@ function AboutWhyWeExist() {
   return (
     <section aria-labelledby="about-why-title" className={clsx(SECTION, "grid items-center gap-14 py-16 md:py-24 lg:grid-cols-2")}>
       <div className="relative h-[320px] overflow-hidden rounded-[32px_32px_999px_32px] sm:h-[420px] lg:h-[480px]">
-        <Image src="/images/aa-study.jpg" alt="Two students studying together in a library" fill sizes="(min-width: 1024px) 560px, 100vw" className="object-cover" />
+        <Image src="/images/aa-study-laptop.jpg" alt="Two students working together at a laptop" fill sizes="(min-width: 1024px) 560px, 100vw" className="object-cover" style={{ objectPosition: "50% 40%" }} />
       </div>
       <div className="flex flex-col gap-[18px]">
         <SectionHeader id="about-why-title" eyebrow="Why we exist" title="Too many capable students are held back by guesswork." />
@@ -194,8 +194,8 @@ function AboutWhoWeAre() {
           <p className="text-[1.0625rem] leading-[1.7] text-ink-muted">
             We combine years of hands-on experience in international student recruitment across the UK, Europe, North America,
             Australia, Asia and the Middle East with a product team that builds modern, secure software. Our mentors have real
-            experience of international admissions, and our partner organisations give students real work to put on their
-            applications.
+            experience of international admissions. Students can also join supervised online projects that they can write
+            about in their applications.
           </p>
           <ul className="flex flex-wrap gap-2.5" aria-label="Our team">
             {TEAM.map((role) => (
@@ -206,7 +206,8 @@ function AboutWhoWeAre() {
           </ul>
         </div>
         <div className="relative h-[320px] overflow-hidden rounded-[32px_999px_32px_32px] sm:h-[400px] lg:h-[440px]">
-          <Image src="/images/aa-mentor.jpg" alt="A mentor helping a student on a laptop" fill sizes="(min-width: 1024px) 560px, 100vw" className="object-cover" />
+          {/* A stock photo until we have a real one: the alt text must never say he's one of our team. */}
+          <Image src="/images/aa-team.jpg" alt="A smiling man in an office with people talking behind him" fill sizes="(min-width: 1024px) 560px, 100vw" className="object-cover" style={{ objectPosition: "40% 40%" }} />
         </div>
       </div>
     </section>
