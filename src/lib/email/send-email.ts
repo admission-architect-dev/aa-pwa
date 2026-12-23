@@ -8,6 +8,8 @@ export type EmailMessage = {
   subject: string;
   text: string;
   html?: string;
+  /** Where a reply goes, when that isn't the sending address. */
+  replyTo?: string;
   /** Extra mail headers, e.g. List-Unsubscribe on marketing email (LEAD-04). */
   headers?: Record<string, string>;
 };
@@ -50,6 +52,7 @@ export function createResendEmailSender(options: {
           subject: message.subject,
           text: message.text,
           ...(message.html ? { html: message.html } : {}),
+          ...(message.replyTo ? { reply_to: message.replyTo } : {}),
           ...(message.headers ? { headers: message.headers } : {}),
         }),
         signal: AbortSignal.timeout(SEND_TIMEOUT_MS),

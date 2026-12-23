@@ -4,8 +4,10 @@ import { consumeVerificationToken, issueVerificationLink } from "@/features/auth
 import { finishAccountDefinition } from "@/features/auth/server/google-flows";
 import { LeadActivityModel, LeadModel } from "@/features/leads/server/lead.model";
 import { csvCell, exportLeadsDefinition, marketingAudience, marketingEmailHeaders, unsubscribeLeadDefinition, unsubscribeToken } from "@/features/leads/server/lead-consent";
+import { assignLeadDefinition, listAssignees } from "@/features/leads/server/lead-assignment";
+import { recordSampleLead } from "@/features/leads/server/lead-sample";
 import { leadSlaJobDefinition, runLeadSlaCheck } from "@/features/leads/server/lead-sla";
-import { changeLeadStatusDefinition, getLeadDefinition, listLeadsDefinition } from "@/features/leads/server/lead-staff";
+import { changeLeadStatusDefinition, getLeadDefinition, getLeadFor, listLeadsDefinition, listLeadsFor, listLeadsSchema } from "@/features/leads/server/lead-staff";
 import { joinWaitlistDefinition, submitLeadDefinition } from "@/features/leads/server/lead-submit";
 import { AuditEntryModel } from "@/lib/audit/audit-entry.model";
 import { UserModel } from "@/lib/auth/user.model";
@@ -79,7 +81,7 @@ describe("LEAD", () => {
     outbox.length = 0;
     emailControl.failFor.clear();
     advance(DAY_MS);
-    for (const name of ["users", "leads", "leadActivities", "rateLimits", "leadAssignment", "auditLog"]) {
+    for (const name of ["users", "leads", "leadActivities", "rateLimits", "auditLog"]) {
       if (name === "auditLog") continue;
       await LeadModel.db.collection(name).deleteMany({});
     }
@@ -203,16 +205,6 @@ describe("LEAD", () => {
       expect((await LeadModel.findOne().lean())?.status).toBe("converted");
     });
 
-    it("tells the owner when a lost lead comes back", async () => {
-      await addUser("mentor-a", "mentor");
-      await call(submitLeadDefinition, enquiry, deps);
-      await LeadModel.updateOne({}, { $set: { status: "lost", lostReason: "No reply" } });
-      outbox.length = 0;
-      advance(DAY_MS + 1000);
-      await call(submitLeadDefinition, enquiry, deps);
-      expect(outbox.map((m) => m.to)).toContain("mentor-a@staff.example.com");
-    });
-
     it("starts a new lead after 30 days", async () => {
       await call(submitLeadDefinition, enquiry, deps);
       advance(31 * DAY_MS);
@@ -222,37 +214,215 @@ describe("LEAD", () => {
     });
   });
 
-  describe("LEAD-01 assignment and confirmation", () => {
+  describe("LEAD-01 team alerts", () => {
+    const INFO = "info@theadmissionarchitect.com";
+    const submitAs = (email: string, extra: object = {}) => call(submitLeadDefinition, { ...enquiry, email, ...extra }, deps);
+    const alerts = () => outbox.filter((m) => m.subject === "New enquiry from the website" || m.subject === "New waitlist sign-up");
+    const alertedTo = () => alerts().map((m) => m.to).sort();
+
+    it("leaves every new enquiry unassigned, even with active mentors", async () => {
+      await addUser("mentor-a", "mentor");
+      await submitAs("one@example.com");
+      expect((await LeadModel.findOne().lean())?.ownerId).toBeNull();
+      expect(outbox.map((m) => m.to)).not.toContain("mentor-a@staff.example.com");
+    });
+
+    it("emails info@ and every active admin once per address, without the person's details", async () => {
+      await addUser("admin-1", "admin");
+      await addUser("owner-1", "super_admin");
+      await addUser("admin-off", "admin", "suspended");
+      await addUser("mentor-a", "mentor");
+      await addUser("shared", "admin");
+      await UserModel.updateOne({ _id: "shared" }, { $set: { email: "Info@TheAdmissionArchitect.com" } });
+      await submitAs("student@example.com");
+      expect(alertedTo()).toEqual(["admin-1@staff.example.com", INFO, "owner-1@staff.example.com"]);
+      const lead = await LeadModel.findOne().lean();
+      for (const { subject, text } of alerts()) {
+        expect(subject).toBe("New enquiry from the website");
+        expect(text).toContain("Source: Enquiry form (Study-abroad enquiry)");
+        expect(text).toContain(`http://localhost:3000/admin/leads/${lead?._id}`);
+        for (const detail of ["student@example.com", enquiry.name, enquiry.phone, enquiry.message]) expect(text).not.toContain(detail);
+      }
+    });
+
+    it("says it's a waitlist sign-up in the subject", async () => {
+      await call(joinWaitlistDefinition, { name: "Bilal Ahmed", email: "b@example.com", destination: "Canada", contactConsent: true, marketingConsent: false, turnstileToken: "ok-token" }, deps);
+      expect(alerts().map((m) => [m.to, m.subject])).toEqual([[INFO, "New waitlist sign-up"]]);
+    });
+
+    it.each(["new", "contacted", "qualified", "converted", "lost"] as const)("alerts the team and the assigned person when a %s enquiry gets another message", async (status) => {
+      await addUser("admin-1", "admin");
+      await addUser("mentor-a", "mentor");
+      await submitAs("again@example.com");
+      await LeadModel.updateOne({}, { $set: { status, ownerId: "mentor-a" } });
+      outbox.length = 0;
+      advance(2 * HOUR_MS);
+      await submitAs("again@example.com");
+      expect(alertedTo()).toEqual(["admin-1@staff.example.com", INFO, "mentor-a@staff.example.com"]);
+      const lead = await LeadModel.findOne().lean();
+      expect(alerts().find((m) => m.to.startsWith("mentor-a"))?.text).toContain(`/mentor/leads/${lead?._id}`);
+    });
+
+    it("sends at most one alert per enquiry per hour, and still saves every message", async () => {
+      await submitAs("busy@example.com");
+      advance(59 * 60_000);
+      await submitAs("busy@example.com", { message: "Second" });
+      expect(alerts()).toHaveLength(1);
+      await submitAs("other@example.com");
+      expect(alerts()).toHaveLength(2);
+      advance(61_000);
+      await Promise.all([submitAs("busy@example.com", { message: "Third" }), submitAs("busy@example.com", { message: "Fourth" })]);
+      expect(alerts()).toHaveLength(3);
+      const lead = await LeadModel.findOne({ email: "busy@example.com" }).lean();
+      const saved = await LeadActivityModel.find({ leadId: lead?._id }).lean();
+      expect(saved.map((activity) => activity.data?.message).sort()).toEqual([enquiry.message, "Fourth", "Second", "Third"].sort());
+    });
+
+    it("keeps the enquiry and sends the other emails when one fails", async () => {
+      await addUser("admin-1", "admin");
+      await addUser("owner-1", "super_admin");
+      emailControl.failFor.add(INFO);
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      expect((await submitAs("student@example.com")).ok).toBe(true);
+      const lines = logged.mock.calls.flat().join(" ");
+      logged.mockRestore();
+      expect(outbox.map((m) => m.to).sort()).toEqual(["admin-1@staff.example.com", "owner-1@staff.example.com", "student@example.com"]);
+      expect(await LeadModel.countDocuments()).toBe(1);
+      expect(lines).toContain("lead.team_alert_failed");
+      expect(lines).not.toContain("@");
+    });
+
+    it("tries again on the next message when nobody could be emailed", async () => {
+      emailControl.failFor.add(INFO);
+      await submitAs("student@example.com");
+      emailControl.failFor.clear();
+      await submitAs("student@example.com");
+      expect(alertedTo()).toEqual([INFO]);
+    });
+
+    it("sends no alert for a free IELTS sample", async () => {
+      await addUser("admin-1", "admin");
+      const noUtm = { source: null, medium: null, campaign: null };
+      const student = { id: "student-1", name: "Sana Ali", email: "sana@example.com" };
+      await recordSampleLead(student, noUtm, deps);
+      await recordSampleLead(student, noUtm, deps);
+      expect(await LeadModel.countDocuments({ source: "ielts_sample" })).toBe(1);
+      expect(outbox).toHaveLength(0);
+    });
+  });
+
+  describe("assigning enquiries", () => {
+    const admin = as("admin-1", "admin");
+    const assign = (leadId: string, assigneeId: string | null, who = admin) => call(assignLeadDefinition, { leadId, assigneeId }, deps, who);
+    const tick = (id: string, jobs: string[]) => UserModel.updateOne({ _id: id }, { $set: { mentorJobs: jobs } });
+    async function newLead() {
+      await call(submitLeadDefinition, enquiry, deps);
+      outbox.length = 0;
+      const lead = await LeadModel.findOne({ currentEmail: enquiry.email }).lean();
+      if (!lead) throw new Error("setup failed");
+      return lead;
+    }
+    beforeEach(async () => {
+      await addUser("admin-1", "admin");
+      await addUser("mentor-a", "mentor");
+      await tick("mentor-a", ["counsellor"]);
+    });
+
+    it("assigns, changes and unassigns: history, audit log and one email each time", async () => {
+      await addUser("owner-1", "super_admin");
+      const { _id } = await newLead();
+      expect(await assign(_id, "mentor-a")).toEqual({ ok: true, data: { ownerId: "mentor-a" } });
+      expect(outbox.map((m) => m.to)).toEqual(["mentor-a@staff.example.com"]);
+      expect(outbox[0]?.text).toContain(`/mentor/leads/${_id}`);
+      expect(outbox[0]?.text).not.toContain(enquiry.name);
+      advance(1000);
+      await assign(_id, "owner-1");
+      expect(outbox[1]).toMatchObject({ to: "owner-1@staff.example.com", text: expect.stringContaining(`/admin/leads/${_id}`) });
+      advance(1000);
+      await assign(_id, null);
+      await assign(_id, null);
+      expect(outbox).toHaveLength(2);
+      const detail = await getLeadFor({ id: "admin-1", role: "admin" } as never, _id, clockState.now);
+      expect(detail.lead).toMatchObject({ ownerId: null, ownerName: null });
+      expect(detail.activities.filter((a) => a.type === "assigned").map((a) => a.assignment)).toEqual([
+        { from: null, to: "Staff mentor-a" },
+        { from: "Staff mentor-a", to: "Staff owner-1" },
+        { from: "Staff owner-1", to: null },
+      ]);
+      expect(await AuditEntryModel.countDocuments({ action: "lead.assigned", targetId: _id })).toBe(3);
+    });
+
+    it("saves the assignment when its email fails", async () => {
+      const { _id } = await newLead();
+      emailControl.failFor.add("mentor-a@staff.example.com");
+      expect((await assign(_id, "mentor-a")).ok).toBe(true);
+      expect((await LeadModel.findById(_id).lean())?.ownerId).toBe("mentor-a");
+    });
+
+    it("only Admins and Super Admins may assign", async () => {
+      const { _id } = await newLead();
+      await LeadModel.updateOne({ _id }, { $set: { ownerId: "mentor-a" } });
+      for (const role of ["mentor", "content_editor", "partner", "student", "parent"] as const) {
+        const outcome = await assign(_id, null, as("mentor-a", role));
+        expect(!outcome.ok && outcome.status, role).toBe(403);
+      }
+      expect((await LeadModel.findById(_id).lean())?.ownerId).toBe("mentor-a");
+    });
+
+    it("refuses anyone who isn't on the list, and IELTS samples", async () => {
+      await addUser("mentor-unticked", "mentor");
+      await addUser("mentor-off", "mentor", "suspended");
+      await tick("mentor-off", ["counsellor"]);
+      await addUser("student-1", "student");
+      await tick("student-1", ["counsellor"]);
+      const { _id } = await newLead();
+      for (const id of ["mentor-unticked", "mentor-off", "student-1", "nobody"]) expect((await assign(_id, id)).ok, id).toBe(false);
+      await LeadModel.updateOne({ _id }, { $set: { source: "ielts_sample" } });
+      expect((await assign(_id, "mentor-a")).ok).toBe(false);
+      expect((await LeadModel.findById(_id).lean())?.ownerId).toBeNull();
+    });
+
+    it("lists the viewer first, then the people whose job fits", async () => {
+      await addUser("mentor-b", "mentor");
+      await tick("mentor-b", ["internship_mentor"]);
+      await addUser("mentor-c", "mentor");
+      await tick("mentor-c", ["counsellor", "internship_mentor"]);
+      await addUser("mentor-unticked", "mentor");
+      await tick("mentor-unticked", []);
+      await addUser("a-admin", "super_admin");
+      const list = async (kind: "internship" | "study_abroad") => (await listAssignees("admin-1", kind)).map((person) => `${person.id}: ${person.job}`);
+      expect(await list("internship")).toEqual(["admin-1: Admin", "mentor-b: Internship mentor", "mentor-c: Counsellor and internship mentor", "a-admin: Super Admin", "mentor-a: Counsellor"]);
+      expect(await list("study_abroad")).toEqual(["admin-1: Admin", "mentor-a: Counsellor", "mentor-c: Counsellor and internship mentor", "a-admin: Super Admin", "mentor-b: Internship mentor"]);
+    });
+
+    it("labels an enquiry by its latest message, and shows who has it", async () => {
+      const internship = { source: "virtual-internships", medium: "website", campaign: "data-science" };
+      const send = async (utm: object | undefined) => {
+        advance(60_000);
+        await call(submitLeadDefinition, { ...enquiry, utm }, deps);
+        const page = await listLeadsFor({ id: "admin-1", role: "admin" } as never, listLeadsSchema.parse({}), clockState.now);
+        return page.items[0];
+      };
+      expect(await send(undefined)).toMatchObject({ enquiryKind: "study_abroad", ownerName: null });
+      expect(await send(internship)).toMatchObject({ enquiryKind: "internship" });
+      expect(await send(undefined)).toMatchObject({ enquiryKind: "study_abroad" });
+      expect(await send(internship)).toMatchObject({ enquiryKind: "internship", submissionCount: 4 });
+      expect((await LeadModel.findOne().lean())?.utm.source).toBeNull();
+      await LeadModel.updateOne({}, { $set: { ownerId: "mentor-a" } });
+      expect(await send(internship)).toMatchObject({ ownerName: "Staff mentor-a" });
+    });
+  });
+
+  describe("LEAD-01 confirmation", () => {
     const submitAs = (email: string) => call(submitLeadDefinition, { ...enquiry, email }, deps);
 
-    it("rotates new leads across active mentors and skips suspended ones", async () => {
-      await addUser("mentor-a", "mentor");
-      await addUser("mentor-b", "mentor");
-      await addUser("mentor-off", "mentor", "suspended");
-      for (const name of ["one", "two", "three"]) await submitAs(`${name}@example.com`);
-      const owners = (await LeadModel.find().sort({ _id: 1 }).lean()).map((lead) => lead.ownerId);
-      expect(new Set(owners)).toEqual(new Set(["mentor-a", "mentor-b"]));
-      expect(owners[0]).toBe(owners[2]);
-      expect(owners[0]).not.toBe(owners[1]);
-    });
-
-    it("splits parallel leads evenly", async () => {
-      await addUser("mentor-a", "mentor");
-      await addUser("mentor-b", "mentor");
-      await Promise.all(Array.from({ length: 10 }, (_, i) => submitAs(`parallel${i}@example.com`)));
-      expect(await LeadModel.countDocuments({ ownerId: "mentor-a" })).toBe(5);
-      expect(await LeadModel.countDocuments({ ownerId: "mentor-b" })).toBe(5);
-    });
-
-    it("leaves the lead unassigned when there are no mentors", async () => {
-      await submitAs("nobody-free@example.com");
-      expect((await LeadModel.findOne().lean())?.ownerId).toBeNull();
-    });
-
-    it("emails the student and the assigned mentor", async () => {
-      await addUser("mentor-a", "mentor");
+    it("signs the reply in full, and answers go to info@", async () => {
       await submitAs("student@example.com");
-      expect(outbox.map((m) => m.to).sort()).toEqual(["mentor-a@staff.example.com", "student@example.com"]);
+      const reply = outbox.find((m) => m.to === "student@example.com");
+      expect(reply?.replyTo).toBe("info@theadmissionarchitect.com");
+      expect(reply?.text).toContain("Thanks for contacting The Admission Architect.");
+      expect(reply?.text).not.toContain("unsubscribe");
+      expect(reply?.text.endsWith("\n\nThe Admission Architect Team\nStudy Abroad Admissions & Guidance\ninfo@theadmissionarchitect.com\n+92 339 7114725\ntheadmissionarchitect.com")).toBe(true);
     });
 
     it("sends each email address at most one confirmation per 24 hours", async () => {
