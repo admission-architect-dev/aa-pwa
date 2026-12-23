@@ -599,7 +599,7 @@ const FIRST_DESTINATIONS: readonly Destination[] = [
     },
     heroImage: { src: "/images/aa-eu.jpg", alt: "Brandenburg Gate, Berlin" },
     circleImage: { src: "/images/aa-circle-eu.jpg", alt: "Smiling student talking to friends on campus", position: "40% 30%" },
-    lifeBand: { eyebrow: "Life in Europe", line: "Berlin, Munich, Dublin: history, culture and easy travel.", photo: { src: "/images/aa-band-eu.jpg", position: "50% 55%" } },
+    lifeBand: { eyebrow: "Life in Europe", line: "Historic cities, culture and easy travel between countries.", photo: { src: "/images/aa-band-eu.jpg", position: "50% 55%" } },
     facts: [
       { key: "bachelorLength", label: "Bachelor's length", value: "3 to 4 years", note: "Usually 3 in Germany", ...UNSOURCED },
       { key: "masterLength", label: "Master's length", value: "1 to 2 years", note: "1 year in Ireland, 2 in Germany", ...UNSOURCED },
