@@ -16,6 +16,7 @@ import { putFile, readFile } from "@/lib/storage/file-store";
 import { HOUR_MS } from "@/lib/time/clock";
 import { ageOn } from "@/lib/time/age";
 
+import { isReadyToSign, NOT_READY_MESSAGE, PAUSED_MESSAGE } from "../readiness";
 import { type SignatureInput, signatureInput } from "../signature";
 import { CLIENT_FORM_KEYS, type ClientFormTemplate, fieldsFor, templateFor } from "../templates";
 import { type ClientFormRecord, type ClientFormStatus, ClientFormModel, type FormSignature, type SignerRole } from "./client-form.model";
@@ -78,6 +79,12 @@ function nextStatus(template: ClientFormTemplate, form: Pick<ClientFormRecord, "
   if (form.minor && !signed.has("guardian")) return "awaiting_guardian";
   if (template.needsStaffSignature && !signed.has("staff")) return "awaiting_staff";
   return "completed";
+}
+
+/** R149: started, but its own version's wording still has blanks, so no one can add a signature. */
+function isPaused(form: Pick<ClientFormRecord, "templateKey" | "templateVersion" | "status">): boolean {
+  const template = templateFor(form.templateKey, form.templateVersion);
+  return form.status !== "completed" && template !== null && !isReadyToSign(template);
 }
 
 /** Stores the signed PDF once, with its SHA-256, and marks the form complete. */
@@ -162,6 +169,8 @@ export const signAsStudentDefinition = {
     if (!template) throw new AppError("NOT_FOUND", "Form not found.");
     // Signed once, on whichever version was current then. The unique index only covers the same version.
     if (await ClientFormModel.exists({ studentId: user.id, templateKey: template.key })) throw new AppError("INVALID_STATE", "You've already signed this form.");
+    // R149: nobody signs wording that still has blanks.
+    if (!isReadyToSign(template)) throw new AppError("INVALID_STATE", NOT_READY_MESSAGE);
     // Nobody signs wording they haven't seen: the page may have been open since before a new version.
     if (input.templateVersion !== template.version) throw new AppError("INVALID_STATE", "This form has been updated, so your signature wasn't saved. Refresh the page and read the new version before you sign.");
     const now = ctx.deps.clock.now();
@@ -194,6 +203,7 @@ const countersignInput = z.object({ formId: z.uuid(), signature: signatureInput 
 async function addSignature(form: ClientFormRecord, signature: FormSignature, now: Date): Promise<ClientFormRecord> {
   const template = templateFor(form.templateKey, form.templateVersion);
   if (!template) throw new AppError("NOT_FOUND", "Form not found.");
+  if (isPaused(form)) throw new AppError("INVALID_STATE", PAUSED_MESSAGE);
   if (contentHashOf(template, form) !== form.contentHash) throw new AppError("INVALID_STATE", "This form's content doesn't match what was signed. Contact Admission Architect.");
   const signatures = [...form.signatures, signature];
   const status = nextStatus(template, { minor: form.minor, signatures });
@@ -289,6 +299,7 @@ export type ClientFormView = {
   studentName: string;
   minor: boolean;
   status: ClientFormStatus;
+  paused: boolean;
   values: Record<string, string>;
   choice: ClientFormRecord["choice"];
   consents: Record<string, boolean>;
@@ -306,6 +317,7 @@ async function toView(form: ClientFormRecord): Promise<ClientFormView> {
     studentName: student?.name ?? "",
     minor: form.minor,
     status: form.status,
+    paused: isPaused(form),
     values: form.values,
     choice: form.choice,
     consents: form.consents,
@@ -322,7 +334,7 @@ export async function getClientFormForViewer(user: SessionUser, formId: string):
   return toView(form);
 }
 
-export type StudentFormSummary = { templateKey: string; title: string; formNumber: string; summary: string; form: { id: string; status: ClientFormStatus } | null };
+export type StudentFormSummary = { templateKey: string; title: string; formNumber: string; summary: string; ready: boolean; form: { id: string; status: ClientFormStatus; paused: boolean } | null };
 
 /** Each form for the signed-in student, with their signed copy if any. A copy signed on an earlier version counts: nobody signs again when the wording changes. */
 export async function listOwnClientForms(user: SessionUser): Promise<StudentFormSummary[]> {
@@ -331,16 +343,16 @@ export async function listOwnClientForms(user: SessionUser): Promise<StudentForm
     const template = templateFor(key);
     if (!template) throw new Error(`Missing template ${key}`);
     const form = forms.find((f) => f.templateKey === key);
-    return { templateKey: key, title: template.title, formNumber: template.formNumber, summary: template.summary, form: form ? { id: form._id, status: form.status } : null };
+    return { templateKey: key, title: template.title, formNumber: template.formNumber, summary: template.summary, ready: isReadyToSign(template), form: form ? { id: form._id, status: form.status, paused: isPaused(form) } : null };
   });
 }
 
-export type FormListItem = { id: string; title: string; studentName: string; status: ClientFormStatus; updatedAt: string };
+export type FormListItem = { id: string; title: string; studentName: string; status: ClientFormStatus; paused: boolean; updatedAt: string };
 
 async function toListItems(forms: ClientFormRecord[]): Promise<FormListItem[]> {
   const students = await UserModel.find({ _id: op({ $in: [...new Set(forms.map((f) => f.studentId))] }) }, { name: 1 }).lean();
   const names = new Map(students.map((s) => [String(s._id), s.name]));
-  return forms.map((f) => ({ id: f._id, title: templateFor(f.templateKey, f.templateVersion)?.title ?? f.templateKey, studentName: names.get(f.studentId) ?? "", status: f.status, updatedAt: f.updatedAt.toISOString() }));
+  return forms.map((f) => ({ id: f._id, title: templateFor(f.templateKey, f.templateVersion)?.title ?? f.templateKey, studentName: names.get(f.studentId) ?? "", status: f.status, paused: isPaused(f), updatedAt: f.updatedAt.toISOString() }));
 }
 
 /** Forms of the parent's linked children. */

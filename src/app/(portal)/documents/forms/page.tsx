@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
-import { STATUS_LABEL } from "@/features/client-forms/components/status";
+import { statusLabel } from "@/features/client-forms/components/status";
+import { StudentFormList } from "@/features/client-forms/components/student-form-list";
 import { listGuardianClientForms, listOwnClientForms } from "@/features/client-forms/server/client-forms";
 import { requireUser } from "@/lib/auth/require";
 
@@ -25,9 +26,9 @@ async function Forms() {
             <p className="font-semibold">
               {form.title}: {form.studentName}
             </p>
-            <p className="text-ink-muted">{STATUS_LABEL[form.status]}</p>
+            <p className="text-ink-muted">{statusLabel(form)}</p>
             <Link href={`/documents/forms/signed/${form.id}`} className="font-semibold text-brand-strong underline">
-              {form.status === "awaiting_guardian" ? "Read and sign" : "View"}
+              {form.status === "awaiting_guardian" && !form.paused ? "Read and sign" : "View"}
             </Link>
           </li>
         ))}
@@ -38,22 +39,7 @@ async function Forms() {
   const forms = await listOwnClientForms(user);
   return (
     <>
-    <ul className="mt-6 flex flex-col gap-3">
-      {forms.map((item) => (
-        <li key={item.templateKey} className="rounded-card border border-line bg-surface p-4">
-          <p className="text-sm text-ink-muted">{item.formNumber}</p>
-          <p className="text-lg font-semibold">{item.title}</p>
-          <p className="text-ink-muted">{item.summary}</p>
-          <p className="mt-2 font-medium">{item.form ? STATUS_LABEL[item.form.status] : "Not signed yet"}</p>
-          <Link
-            href={item.form ? `/documents/forms/signed/${item.form.id}` : `/documents/forms/${item.templateKey}`}
-            className="mt-1 inline-flex min-h-11 items-center font-bold text-link underline"
-          >
-            {item.form ? "View signed form" : "Fill in and sign"}
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <StudentFormList forms={forms} />
     {/* Students reach this page from Documents; parents have no Documents page, so no back link. */}
     <p className="mt-8">
       <Link href="/documents" className="inline-flex min-h-11 items-center gap-1 font-semibold text-link underline">

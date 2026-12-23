@@ -4,7 +4,9 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { FormNotice } from "@/features/client-forms/components/form-notice";
 import { StudentSignForm } from "@/features/client-forms/components/student-sign-form";
+import { isReadyToSign, NOT_READY_MESSAGE } from "@/features/client-forms/readiness";
 import { listOwnClientForms, prefillFor } from "@/features/client-forms/server/client-forms";
 import { templateFor } from "@/features/client-forms/templates";
 import { requireUser } from "@/lib/auth/require";
@@ -19,6 +21,16 @@ async function SignForm({ params }: { params: Promise<{ templateKey: string }> }
   if (!template || user.role !== "student") notFound();
   const existing = (await listOwnClientForms(user)).find((item) => item.templateKey === template.key)?.form;
   if (existing) redirect(`/documents/forms/signed/${existing.id}`);
+  if (!isReadyToSign(template)) {
+    return (
+      <>
+        <PageHeader title={template.title} description={`${template.formNumber}. ${template.summary}`} />
+        <div className="mt-8">
+          <FormNotice>{NOT_READY_MESSAGE}</FormNotice>
+        </div>
+      </>
+    );
+  }
   const { values, minor } = await prefillFor(user, template, getServerDeps().clock.now());
   return (
     <>
