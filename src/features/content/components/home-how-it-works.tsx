@@ -22,7 +22,7 @@ export function HomeHowItWorks() {
   return (
     <section aria-labelledby="home-how-title" className="mx-auto grid max-w-content items-center gap-14 px-4 py-16 sm:px-6 md:py-22 lg:grid-cols-2">
       <div className="relative order-last h-[340px] overflow-hidden rounded-[32px_32px_32px_999px] sm:h-[440px] lg:order-first lg:h-[520px]">
-        <Image src="/images/aa-study.jpg" alt="Two students studying together in a library" fill sizes="(min-width: 1024px) 560px, 100vw" className="object-cover" />
+        <Image src="/images/aa-plan-together.jpg" alt="Two students planning together on a laptop" fill sizes="(min-width: 1024px) 560px, 100vw" className="object-cover" style={{ objectPosition: "50% 40%" }} />
       </div>
       <div className="flex flex-col gap-7">
         <SectionHeader id="home-how-title" eyebrow="How it works" title="Three steps from “where do I start?” to your offer." />

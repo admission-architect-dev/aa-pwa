@@ -153,7 +153,7 @@ Steps
 - name: Europe
 - title: Study in Europe
 - intro: Low or no tuition at many public universities, English-taught master's and a whole continent on your doorstep. Germany and Ireland are where most of our students start.
-- lifeBand: eyebrow "Life in Europe" · line "Berlin, Munich, Dublin: history, culture and easy travel." (still photo: the Europe postcard photo)
+- lifeBand: eyebrow "Life in Europe" · line "Historic cities, culture and easy travel between countries." (still photo: the Europe postcard photo)
 - costCalculator: false
 
 Key facts
