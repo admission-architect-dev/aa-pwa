@@ -25,6 +25,9 @@ export const PRODUCT_TYPES = {
 export type ProductType = keyof typeof PRODUCT_TYPES;
 export const PRODUCT_TYPE_LIST = Object.keys(PRODUCT_TYPES) as [ProductType, ...ProductType[]];
 
+/** Products bought on /payments; sessions, services and internships are bought from their own pages. */
+export const SHOP_TYPES: readonly ProductType[] = ["package", "digital", "subscription"];
+
 export const CURRENCIES = ["PKR", "USD", "GBP"] as const;
 export type Currency = (typeof CURRENCIES)[number];
 

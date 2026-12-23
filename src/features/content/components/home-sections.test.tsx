@@ -93,6 +93,9 @@ describe("home page sections (A-Home)", () => {
 
   it("shows the real finder examples", () => {
     const html = render(<HomeTools><p /></HomeTools>);
+    // No full mock tests yet, so none are promised (owner, 24 Dec 2026).
+    expect(html).toContain("Speaking practice and an AI tutor, with estimated scores and feedback.");
+    expect(html).not.toMatch(/mock test/i);
     expect(html).toContain("UK · MSc Data Science");
     expect(html).toContain("Canada · MSc Business Analytics");
     expect(html).not.toContain("[University");

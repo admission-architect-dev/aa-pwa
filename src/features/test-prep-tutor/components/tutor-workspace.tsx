@@ -8,19 +8,25 @@ import { inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
 import { Button } from "@/components/ui/button";
 import { EXAM_LIST, EXAMS, type ExamKey, sectionLabel } from "@/features/mock-engine/constants/engine.constants";
 
-import { DIFFICULTIES, type Difficulty, MAX_ASK_LENGTH, MAX_FOCUS_LENGTH, MAX_PRACTICE_QUESTIONS, TUTOR_SECTIONS, WRITING_SECTIONS } from "../constants/tutor.constants";
+import { DIFFICULTIES, type Difficulty, MAX_ASK_LENGTH, MAX_FOCUS_LENGTH, MAX_PRACTICE_QUESTIONS, TUTOR_SECTIONS, type TutorAllowance, tutorLimitMessage, WRITING_SECTIONS } from "../constants/tutor.constants";
 import { tutorAsk, tutorPractice } from "../server/actions";
-import type { TutorAllowance, TutorQuestion } from "../server/tutor";
-import { formatPakistanTime } from "@/lib/time/format-date";
+import type { TutorQuestion } from "../server/tutor";
+import { formatPakistanTime12 } from "@/lib/time/format-date";
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
 
-function AllowanceNote({ allowance }: { allowance: TutorAllowance }) {
+export function AllowanceNote({ allowance }: { allowance: TutorAllowance }) {
   const left = Math.max(allowance.limit - allowance.used, 0);
   return (
     <p className="rounded-lg bg-brand-soft px-4 py-3 text-sm" aria-live="polite">
-      <strong>{left} of {allowance.limit}</strong> tutor uses left today{allowance.premium ? " (premium)" : ""}. Resets at {formatPakistanTime(new Date(allowance.resetsAt))}.
-      {allowance.premium ? null : (
+      {left === 0 ? (
+        tutorLimitMessage({ ...allowance, premiumForSale: false })
+      ) : (
+        <>
+          <strong>{left} of {allowance.limit}</strong> tutor uses left today{allowance.premium ? " (premium)" : ""}. Resets at {formatPakistanTime12(new Date(allowance.resetsAt))}.
+        </>
+      )}
+      {allowance.premium || !allowance.premiumForSale ? null : (
         <>
           {" "}
           <Link href="/payments" className="font-semibold">Get more with premium</Link>
@@ -261,7 +267,7 @@ export function TutorWorkspace({ initialAllowance }: { initialAllowance: TutorAl
       <PracticeSet onAllowance={setAllowance} />
       <AskTutor onAllowance={setAllowance} />
       <p className="text-sm text-ink-muted">
-        The tutor is AI: questions are original practice, not real exam questions, and answers can contain mistakes. Check important points with your teacher or a counsellor. For timed tests with scores, use <Link href="/mock-tests">Mock tests</Link>.
+        The tutor is AI: questions are original practice, not real exam questions, and answers can contain mistakes. Check important points with your teacher or a counsellor. Timed practice tests appear on the <Link href="/mock-tests">Mock tests</Link> page.
       </p>
     </div>
   );

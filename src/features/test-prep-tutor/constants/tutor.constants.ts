@@ -1,4 +1,5 @@
 import { EXAMS, type ExamKey } from "@/features/mock-engine/constants/engine.constants";
+import { formatPakistanTime12 } from "@/lib/time/format-date";
 
 /**
  * KB-09 AI test-prep tutor. Same exams as the mock engine (SRD 4.8). Listening
@@ -23,6 +24,22 @@ export type Difficulty = keyof typeof DIFFICULTIES;
 export const MAX_PRACTICE_QUESTIONS = 5;
 export const MAX_ASK_LENGTH = 1000;
 export const MAX_FOCUS_LENGTH = 100;
+
+export type TutorAllowance = {
+  used: number;
+  limit: number;
+  premium: boolean;
+  /** A product that raises the limit is on sale, so the page may mention premium. */
+  premiumForSale: boolean;
+  resetsAt: string;
+};
+
+/** The daily limit message (owner's wording, 24 Dec 2026), with the real limit and reset time. */
+export function tutorLimitMessage({ limit, premium, premiumForSale, resetsAt }: Pick<TutorAllowance, "limit" | "premium" | "premiumForSale" | "resetsAt">): string {
+  const what = `${limit}${premium ? "" : " free"} question${limit === 1 ? "" : "s"}`;
+  const back = `${limit === 1 ? "It comes" : "They come"} back at ${formatPakistanTime12(new Date(resetsAt))}.`;
+  return `You've used today's ${what}. ${back}${!premium && premiumForSale ? " You can get more with premium." : ""}`;
+}
 
 export function isTutorSection(exam: ExamKey, section: string): boolean {
   return (TUTOR_SECTIONS[exam] as readonly string[]).includes(section);

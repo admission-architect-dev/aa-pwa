@@ -7,7 +7,7 @@ import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import { op } from "@/lib/db/connect";
 import { AppError } from "@/lib/errors/app-error";
 
-import { CURRENCIES, type Currency, FEATURE_KEY_LIST, PRODUCT_TYPE_LIST, type ProductType } from "../constants/payment.constants";
+import { CURRENCIES, type Currency, FEATURE_KEY_LIST, type FeatureKey, PRODUCT_TYPE_LIST, type ProductType, SHOP_TYPES } from "../constants/payment.constants";
 import { toMinor } from "../money";
 import { CouponModel, PriceModel, type PriceRecord, ProductModel, type ProductRecord } from "./payment.model";
 
@@ -50,6 +50,23 @@ export async function listProducts(now: Date, options: { includeInactive?: boole
         grants: product.grants,
         prices: prices.map((price) => ({ currency: price.currency, amountMinor: price.amountMinor })),
       };
+    }),
+  );
+}
+
+/**
+ * True when a student can buy one of these features on /payments now: an active
+ * product that grants it and has a current price. Premium links and messages show
+ * only then (owner, 24 Dec 2026). Never an access check: that's hasEntitlement.
+ */
+export async function isForSale(featureKeys: readonly FeatureKey[], now: Date): Promise<boolean> {
+  const products = await ProductModel.find({ active: true, type: op({ $in: [...SHOP_TYPES] }), "grants.featureKey": op({ $in: [...featureKeys] }) }, { _id: 1 }).lean();
+  if (products.length === 0) return false;
+  return Boolean(
+    await PriceModel.exists({
+      productId: op({ $in: products.map((product) => product._id) }),
+      validFrom: op({ $lte: now }),
+      $or: [{ validTo: null }, { validTo: op({ $gt: now }) }],
     }),
   );
 }

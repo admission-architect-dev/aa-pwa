@@ -14,7 +14,7 @@ import { DISPLAY_TIME_ZONE } from "@/lib/time/format-date";
 
 export const metadata: Metadata = {
   title: "Mock tests",
-  description: "Full mock tests and practice sets under real exam conditions.",
+  description: "Timed practice tests with estimated scores.",
 };
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: DISPLAY_TIME_ZONE });
@@ -27,7 +27,7 @@ async function Catalogue() {
       <section aria-labelledby="tests">
         <h2 id="tests" className="text-xl font-bold tracking-tight">Tests</h2>
         {items.length === 0 ? (
-          <EmptyState title="No tests yet" description="Mock tests will appear here as our team publishes them." />
+          <EmptyState title="No tests yet" description="Practice tests will appear here as our team publishes them." />
         ) : (
           <ul className="mt-4 grid gap-4 md:grid-cols-2">
             {items.map((item) => (
@@ -97,7 +97,7 @@ async function Catalogue() {
 export default function MockTestsPage() {
   return (
     <>
-      <PageHeader title="Mock tests" description="Full mock tests and practice sets under real exam conditions." />
+      <PageHeader title="Mock tests" description="Timed practice tests with estimated scores." />
       <Suspense fallback={<p className="mt-6 text-ink-muted">Loading…</p>}>
         <Catalogue />
       </Suspense>

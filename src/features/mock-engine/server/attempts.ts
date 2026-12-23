@@ -3,6 +3,7 @@ import "server-only";
 import mongoose from "mongoose";
 import { z } from "zod";
 
+import { isForSale } from "@/features/payments/server/catalog";
 import { consumeEntitlement, hasEntitlement } from "@/features/payments/server/entitlements";
 import type { GuardDefinition } from "@/lib/access/guard";
 import type { SessionUser } from "@/lib/auth/session";
@@ -47,16 +48,18 @@ export type CatalogueItem = {
   openAttemptId: string | null;
 };
 
+/** Locked tests are left out until Premium mock tests are for sale. */
 export async function listCatalogue(user: SessionUser, now: Date): Promise<CatalogueItem[]> {
-  const [forms, open, usedFree, premium] = await Promise.all([
+  const [forms, open, usedFree, premium, forSale] = await Promise.all([
     TestFormModel.find({ status: "live" }).sort({ exam: 1, title: 1 }).lean(),
     ExamAttemptModel.find({ userId: user.id, status: "in_progress" }, { formId: 1 }).lean(),
     ExamAttemptModel.find({ userId: user.id, freeKey: op({ $ne: null }) }, { formKey: 1 }).lean(),
     hasEntitlement(user.id, "mock_premium", now),
+    isForSale(["mock_premium"], now),
   ]);
   const openByForm = new Map(open.map((attempt) => [attempt.formId, attempt._id]));
   const used = new Set(usedFree.map((attempt) => attempt.formKey));
-  return forms.map((form) => ({
+  const items = forms.map((form): CatalogueItem => ({
     id: form._id,
     title: form.title,
     description: form.description,
@@ -68,6 +71,7 @@ export async function listCatalogue(user: SessionUser, now: Date): Promise<Catal
     access: form.free ? (used.has(form.formKey) ? "used" : "free") : premium ? "premium" : "locked",
     openAttemptId: openByForm.get(form._id) ?? null,
   }));
+  return items.filter((item) => forSale || item.access !== "locked" || item.openAttemptId !== null);
 }
 
 // ─── Starting (MOCK-08, MOCK-10) ───────────────────────────────────────────
@@ -124,7 +128,7 @@ export const startAttemptDefinition = {
       if (!limited.allowed) throw new AppError("RATE_LIMITED", "Too many practice sets in a short time. Take a break and try again later.");
     }
     if (!form.free && !(await hasEntitlement(user.id, "mock_premium", now))) {
-      throw new AppError("ENTITLEMENT_REQUIRED", "This test is part of Premium mock tests.");
+      throw new AppError("ENTITLEMENT_REQUIRED", (await isForSale(["mock_premium"], now)) ? "This test is part of Premium mock tests." : "This test isn't available yet.");
     }
 
     const sections: AttemptSection[] = [];

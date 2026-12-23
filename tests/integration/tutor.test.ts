@@ -51,7 +51,7 @@ describe("KB-09 AI test-prep tutor", () => {
     reply = () => ({ questions: [mcq("b"), mcq("D")] });
     const result = expectOk(await runAs(practiceDefinition, practice({ count: 2, focus: "linear equations" }), student, deps));
     expect(result.questions.map((question) => question.answer)).toEqual(["B", "D"]);
-    expect(result.allowance).toMatchObject({ used: 1, limit: 5, premium: false });
+    expect(result.allowance).toMatchObject({ used: 1, limit: 5, premium: false, premiumForSale: false });
     expect(requests[0]!.system).toContain("GRE Quantitative Reasoning");
     expect(requests[0]!.system).toContain("Never copy");
     // The student's topic is passed as data, inside tags.
@@ -62,7 +62,11 @@ describe("KB-09 AI test-prep tutor", () => {
   it("free students get the free taster per day; it resets the next UTC day", async () => {
     const student = await makeUser("student");
     for (let i = 0; i < 5; i += 1) expectOk(await runAs(practiceDefinition, practice(), student, deps));
-    expect(await runAs(askDefinition, { exam: "IELTS", question: "How do I improve my reading speed?" }, student, deps)).toMatchObject({ ok: false, status: 429 });
+    expect(await runAs(askDefinition, { exam: "IELTS", question: "How do I improve my reading speed?" }, student, deps)).toMatchObject({
+      ok: false,
+      status: 429,
+      message: "You've used today's 5 free questions. They come back at 5:00 am Pakistan time.",
+    });
     time.set("2026-12-02T00:01:00Z");
     expectOk(await runAs(practiceDefinition, practice(), student, deps));
   });

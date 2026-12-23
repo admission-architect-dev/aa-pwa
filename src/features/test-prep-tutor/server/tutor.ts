@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import { z } from "zod";
 
 import { EXAM_LIST, EXAMS, type ExamKey, sectionLabel } from "@/features/mock-engine/constants/engine.constants";
+import { isForSale } from "@/features/payments/server/catalog";
 import { hasEntitlement } from "@/features/payments/server/entitlements";
 import { getSettings } from "@/features/settings/server/settings";
 import type { GuardDefinition } from "@/lib/access/guard";
@@ -13,9 +14,8 @@ import { op } from "@/lib/db/connect";
 import { AppError } from "@/lib/errors/app-error";
 import type { ServerDeps } from "@/lib/server-deps";
 import { DAY_MS, HOUR_MS } from "@/lib/time/clock";
-import { formatPakistanTime } from "@/lib/time/format-date";
 
-import { DIFFICULTIES, isTutorSection, MAX_ASK_LENGTH, MAX_FOCUS_LENGTH, MAX_PRACTICE_QUESTIONS, WRITING_SECTIONS } from "../constants/tutor.constants";
+import { DIFFICULTIES, isTutorSection, MAX_ASK_LENGTH, MAX_FOCUS_LENGTH, MAX_PRACTICE_QUESTIONS, type TutorAllowance, tutorLimitMessage, WRITING_SECTIONS } from "../constants/tutor.constants";
 import { TutorQuotaModel } from "./tutor.model";
 
 /**
@@ -35,26 +35,27 @@ function nextUtcMidnight(now: Date): Date {
 }
 const quotaKey = (userId: string, now: Date) => `${userId}:${now.toISOString().slice(0, 10)}`;
 
-export type TutorAllowance = { used: number; limit: number; premium: boolean; resetsAt: string };
-
 async function isPremium(userId: string, now: Date): Promise<boolean> {
   for (const key of PREMIUM_KEYS) if (await hasEntitlement(userId, key, now)) return true;
   return false;
 }
 
 export async function tutorAllowance(userId: string, now: Date): Promise<TutorAllowance> {
-  const [premium, settings, quota] = await Promise.all([isPremium(userId, now), getSettings(), TutorQuotaModel.findById(quotaKey(userId, now)).lean()]);
+  const [premium, premiumForSale, settings, quota] = await Promise.all([
+    isPremium(userId, now),
+    isForSale(PREMIUM_KEYS, now),
+    getSettings(),
+    TutorQuotaModel.findById(quotaKey(userId, now)).lean(),
+  ]);
   const limit = premium ? settings["limits.tutorPerDay"] : settings["limits.tutorFreePerDay"];
-  return { used: Math.min(quota?.count ?? 0, limit), limit, premium, resetsAt: nextUtcMidnight(now).toISOString() };
+  return { used: Math.min(quota?.count ?? 0, limit), limit, premium, premiumForSale, resetsAt: nextUtcMidnight(now).toISOString() };
 }
 
 /** One atomic conditional increment, so parallel requests can't pass the limit. */
 async function takeOne(userId: string, now: Date): Promise<TutorAllowance> {
   const allowance = await tutorAllowance(userId, now);
   const reset = nextUtcMidnight(now);
-  const message = allowance.premium
-    ? `You've used today's ${allowance.limit} tutor questions. They reset at ${formatPakistanTime(reset)}.`
-    : `You've used today's ${allowance.limit} free tutor questions. Get more with premium, or come back after ${formatPakistanTime(reset)}.`;
+  const message = tutorLimitMessage(allowance);
   if (allowance.limit === 0) throw new AppError("RATE_LIMITED", message);
   const updated = await TutorQuotaModel.findOneAndUpdate(
     { _id: quotaKey(userId, now), count: op({ $lt: allowance.limit }) },

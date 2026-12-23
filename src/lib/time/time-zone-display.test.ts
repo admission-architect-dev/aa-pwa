@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { formatPakistanTime } from "./format-date";
+import { formatPakistanTime, formatPakistanTime12 } from "./format-date";
 
 /**
  * QA #11: dates and times shown to people are in Pakistan time (or a zone the person
@@ -38,5 +38,8 @@ describe("QA #11: shown times name a time zone", () => {
   it("writes reset times in Pakistan time", () => {
     // UTC midnight is 05:00 in Pakistan (no daylight saving).
     expect(formatPakistanTime(new Date("2026-12-08T00:00:00Z"))).toBe("05:00 Pakistan time");
+    expect(formatPakistanTime12(new Date("2026-12-08T00:00:00Z"))).toBe("5:00 am Pakistan time");
+    expect(formatPakistanTime12(new Date("2026-12-08T07:05:00Z"))).toBe("12:05 pm Pakistan time");
+    expect(formatPakistanTime12(new Date("2026-12-08T19:30:00Z"))).toBe("12:30 am Pakistan time");
   });
 });

@@ -28,6 +28,8 @@ describe("About us (Public-About)", () => {
 
   it("shows the four 'What we do' cards and the four values", () => {
     for (const title of ["Guidance, made personal", "AI that knows its limits", "Test preparation", "Virtual internships"]) expect(html()).toContain(title);
+    expect(html()).toContain("IELTS Speaking practice and an AI tutor, with instant, estimated feedback.");
+    expect(html()).not.toMatch(/mock test/i);
     for (const value of ["Student first", "Honest by design", "Safe for everyone", "Access for all"]) expect(html()).toContain(value);
   });
 

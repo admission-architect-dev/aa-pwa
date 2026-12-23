@@ -5,6 +5,7 @@ import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { AutoRefresh, DeleteRecordingsButton, SpeakingRecorder } from "@/features/speaking-ai/components/speaking-controls";
+import { PART2_TITLE } from "@/features/speaking-ai/components/speaking-options";
 import { getOwnSpeaking } from "@/features/speaking-ai/server/speaking";
 import { requireUser } from "@/lib/auth/require";
 
@@ -16,7 +17,7 @@ async function Attempt({ params }: { params: Promise<{ attemptId: string }> }) {
   if (!/^[0-9a-f-]{36}$/.test(attemptId)) notFound();
   const view = await getOwnSpeaking(user, attemptId);
   if (!view) notFound();
-  const title = view.mode === "full" ? "Full Speaking test" : "Part 2 practice";
+  const title = view.mode === "full" ? "Full Speaking test" : PART2_TITLE;
   if (view.status === "recording") {
     return (
       <>
