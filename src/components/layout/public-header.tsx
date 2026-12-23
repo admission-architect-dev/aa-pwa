@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
+import clsx from "clsx";
 
 import { PUBLIC_NAV } from "@/constants/navigation";
 import { BrandMark } from "@/components/layout/brand-mark";
@@ -12,16 +13,19 @@ import { homePathFor } from "@/lib/auth/session-policy";
 
 type Place = "bar" | "menu";
 
+/** The account buttons never break onto two lines. Only here: the shared button style is unchanged. */
+const accountButton = (variant?: "ghost" | "secondary") => clsx(buttonClassName({ variant }), "whitespace-nowrap");
+
 /** Log in and join, or the space they take (the placeholder while the session check runs). */
 function SignedOutButtons({ place, placeholder = false }: { place: Place; placeholder?: boolean }) {
   const join = getJoinLink();
-  const logIn = buttonClassName({ variant: place === "bar" ? "ghost" : "secondary" });
+  const logIn = accountButton(place === "bar" ? "ghost" : "secondary");
   if (placeholder) {
     // Same size as the real buttons, but invisible and out of the tab order, so nothing jumps or flashes.
     return (
       <span aria-hidden="true" className="invisible contents">
         <span className={logIn}>Log in</span>
-        <span className={buttonClassName()}>{join.label}</span>
+        <span className={accountButton()}>{join.label}</span>
       </span>
     );
   }
@@ -30,7 +34,7 @@ function SignedOutButtons({ place, placeholder = false }: { place: Place; placeh
       <Link href="/login" className={logIn}>
         Log in
       </Link>
-      <Link href={join.href} className={buttonClassName()}>
+      <Link href={join.href} className={accountButton()}>
         {join.label}
       </Link>
     </>
@@ -53,7 +57,7 @@ export async function PublicHeaderActions({ place }: { place: Place }) {
   }
   if (home) {
     return (
-      <Link href={home} className={buttonClassName()}>
+      <Link href={home} className={accountButton()}>
         Go to dashboard
       </Link>
     );
