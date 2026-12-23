@@ -67,7 +67,7 @@ export function NewTicketForm({ conversationId, topics }: { conversationId: stri
     });
   }
   return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
+    <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
       {alert ? <FormAlert tone="error">{alert}</FormAlert> : null}
       {conversationId ? <p className="text-sm">Your assistant chat will be attached so the counsellor can see what you asked.</p> : null}
       <label className={LABEL_CLASS}>
@@ -114,7 +114,7 @@ export function TicketReplyForm({ ticketId, canClose }: { ticketId: string; canC
     });
   }
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-3">
+    <form method="post" onSubmit={onSubmit} className="flex flex-col gap-3">
       {alert ? <FormAlert tone="error">{alert}</FormAlert> : null}
       <label className={LABEL_CLASS}>
         Reply

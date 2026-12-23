@@ -60,7 +60,7 @@ export function WaitlistForm() {
   }
 
   return (
-    <form ref={formRef} {...fieldEvents} onSubmit={onSubmit} onFocusCapture={() => setStarted(true)} noValidate className="flex flex-col gap-4">
+    <form method="post" ref={formRef} {...fieldEvents} onSubmit={onSubmit} onFocusCapture={() => setStarted(true)} noValidate className="flex flex-col gap-4">
       {formError ? <FormAlert tone="error">{formError}</FormAlert> : null}
       <TextField name="name" label="Full name" autoComplete="name" required maxLength={100} error={errors.name} />
       <TextField name="email" label="Email" type="email" autoComplete="email" required maxLength={254} error={errors.email} />

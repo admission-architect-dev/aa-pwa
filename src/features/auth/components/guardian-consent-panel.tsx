@@ -79,7 +79,7 @@ export function GuardianConsentPanel({ token }: { token: string }) {
   if (!info) return formError ? <FormAlert tone="error">{formError}</FormAlert> : <p className="text-ink-muted">Loading…</p>;
 
   return (
-    <form ref={formRef} {...fieldEvents} onSubmit={approve} noValidate className="flex flex-col gap-5">
+    <form method="post" ref={formRef} {...fieldEvents} onSubmit={approve} noValidate className="flex flex-col gap-5">
       <p className="text-ink">
         <strong>{info.studentFirstName}</strong> is under 18 and asked you to approve their account. Once you approve, they can pay for services,
         upload documents, book sessions and join internships. You&apos;ll have a Parent account to follow their progress.

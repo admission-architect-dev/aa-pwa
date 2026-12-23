@@ -64,7 +64,7 @@ export function EnquiryForm() {
   }
 
   return (
-    <form ref={formRef} {...fieldEvents} onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+    <form method="post" ref={formRef} {...fieldEvents} onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
       {formError ? <FormAlert tone="error">{formError}</FormAlert> : null}
       <div className="grid gap-5 sm:grid-cols-2">
         <TextField name="name" label="Full name" autoComplete="name" required maxLength={100} error={errors.name} />

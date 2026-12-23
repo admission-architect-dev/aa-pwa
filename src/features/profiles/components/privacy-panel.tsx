@@ -72,7 +72,7 @@ export function DeleteAccountForm({ hasPassword }: { hasPassword: boolean }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4 rounded-card border border-danger/40 bg-surface p-4">
+    <form method="post" onSubmit={onSubmit} className="flex flex-col gap-4 rounded-card border border-danger/40 bg-surface p-4">
       <p>
         We close your account straight away and erase your personal data after 30 days. Invoices we must keep by law stay, without your name.
         You&apos;ll be signed out everywhere.

@@ -72,7 +72,7 @@ export function ResetPasswordForm({ token: queryToken }: { token: string | null 
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+    <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
       {formError ? <FormAlert tone="error">{formError}</FormAlert> : null}
       <TextField
         name="newPassword"

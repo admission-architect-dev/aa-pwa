@@ -127,7 +127,7 @@ function ChangePasswordForm() {
       <h2 id="password-heading" className="text-lg font-semibold">
         Change password
       </h2>
-      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+      <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
         {notice ? <FormAlert tone={notice.tone}>{notice.text}</FormAlert> : null}
         <TextField name="currentPassword" label="Current password" type="password" autoComplete="current-password" required error={errors.currentPassword} />
         <TextField

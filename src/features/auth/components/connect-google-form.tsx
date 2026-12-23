@@ -40,7 +40,7 @@ export function ConnectGoogleForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="flex max-w-sm flex-col gap-4">
+    <form method="post" onSubmit={onSubmit} noValidate className="flex max-w-sm flex-col gap-4">
       {formError ? <FormAlert tone="error">{formError}</FormAlert> : null}
       <TextField
         name="currentPassword"
