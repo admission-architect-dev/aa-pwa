@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { type KeyboardEvent, useEffect, useRef, useState, useTransition } from "react";
 
@@ -161,8 +162,11 @@ export function RightFitResults({ answers, savedIds, onEdit, onNotDone }: RightF
           })}
         </div>
 
-        <details className="rounded-[18px] border border-line bg-surface">
-          <summary className="flex min-h-11 cursor-pointer items-center px-4 font-bold text-brand">Filters{filtered ? " (on)" : ""}</summary>
+        <details className="group rounded-[18px] border border-line bg-surface">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-4 font-bold text-brand [&::-webkit-details-marker]:hidden">
+            Filters{filtered ? " (on)" : ""}
+            <ChevronDown aria-hidden="true" className="size-5 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+          </summary>
           <FilterForm
             draft={draft}
             errors={errors}

@@ -60,6 +60,13 @@ describe("empty results", () => {
     expect(empty).toMatchObject({ clearCity: true, clearFilters: true, otherGroup: false });
   });
 
+  it("doesn't blame the city's spelling when another filter is on too", () => {
+    const empty = emptyResults("rated", { rated: 0, unrated: 0 }, { city: "Manchester", maxYears: 1 });
+    expect(empty.text).toContain("match your other filters");
+    expect(empty.text).not.toContain("Check the city name");
+    expect(empty).toMatchObject({ clearCity: true, clearFilters: true });
+  });
+
   it("offers to clear filters, or the other tab, or editing answers", () => {
     expect(emptyResults("rated", { rated: 0, unrated: 0 }, { maxYears: 1 })).toMatchObject({ clearCity: false, clearFilters: true, editAnswers: false });
     expect(emptyResults("rated", { rated: 0, unrated: 5 }, { fit: "safe" })).toMatchObject({ clearFilters: true, otherGroup: true });

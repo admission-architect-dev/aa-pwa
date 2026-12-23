@@ -74,7 +74,8 @@ export function RightFit({ quiz: initialQuiz, countries, ielts, savedIds }: Righ
       <FinderNav>
         <Link href={ADVANCED_SEARCH_HREF}>Advanced search</Link>
       </FinderNav>
-      <div className="mt-6">
+      {/* Room under the last button, so the floating chat button never covers it on a phone. */}
+      <div className="mt-6 pb-16 lg:pb-0">
         {results ? (
           <RightFitResults answers={answersFrom(quiz)} savedIds={savedIds} onEdit={edit} onNotDone={edit} />
         ) : (

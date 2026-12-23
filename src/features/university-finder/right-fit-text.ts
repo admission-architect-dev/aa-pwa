@@ -85,6 +85,8 @@ export function emptyResults(group: RightFitGroup, counts: Pick<RightFitCounts, 
   const elsewhere = group === "rated" ? counts.unrated : counts.rated;
   const ways = { clearCity: Boolean(city), clearFilters: filtered, otherGroup: elsewhere > 0, editAnswers: !filtered };
   if (elsewhere === 0) {
+    // With other filters on, the city's spelling may not be the reason.
+    if (city && hasFilters({ ...filters, city: undefined })) return { ...ways, text: `No courses in “${city}” match your other filters. Clear the city, or clear all the filters.` };
     if (city) return { ...ways, text: `We couldn't find any matching courses in “${city}”. Check the city name, or clear it to see every city.` };
     return { ...ways, text: filtered ? "No courses match these filters. Clear them to see all your courses again." : "No courses match your answers yet. Try a bigger budget, more countries or more subjects." };
   }
