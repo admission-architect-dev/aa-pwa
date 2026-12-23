@@ -1,7 +1,7 @@
 /**
  * The public virtual internships (/virtual-internships-for-students and its four course pages).
  * All course content is here, so a course can be edited without touching the layout.
- * The wording is the owner-approved design of 23 December 2026: don't add claims or numbers.
+ * The wording is the owner-approved design of 23 December 2026, with the AI class 1 and safeguarding text updated the same day: don't add claims or numbers.
  * The signed-in /internships module is a different feature.
  */
 
@@ -48,7 +48,7 @@ export const INTERNSHIP_COURSES: readonly InternshipCourse[] = [
       {
         title: "Meet AI and its limits",
         classes: [
-          { title: "What is AI and how does it learn?", text: "Train your own image model with your webcam, then test it.", completedWork: "AI in My Day list and your trained model" },
+          { title: "What is AI and how does it learn?", text: "Teach a computer to recognise everyday objects, such as a pen or a cup, then test it.", completedWork: "AI in My Day list and your trained AI model" },
           { title: "What AI gets wrong", text: "Test a chatbot with tricky questions and check every answer against a trusted source.", completedWork: "AI Mistakes Log" },
         ],
       },
@@ -251,7 +251,7 @@ export const INTERNSHIP_SAFEGUARDING = [
   "Every class is supervised by a mentor and recorded",
   "No private one-to-one chats between mentors and students",
   "First names only when work is shown to others",
-  "No personal details or photos go into AI tools",
+  "No personal details or photos of students go into AI tools",
   "Parents get a short weekly update",
 ] as const;
 

@@ -147,6 +147,18 @@ describe("every internship page", () => {
   });
 });
 
+describe("student photos and AI tools", () => {
+  it("the AI course uses everyday objects, never a webcam, so it agrees with the safeguarding list", () => {
+    const ai = plain(coursePages.find(({ course }) => course.slug === "artificial-intelligence")?.html ?? "");
+    expect(ai).toContain("Teach a computer to recognise everyday objects, such as a pen or a cup, then test it.");
+    expect(ai).toContain("Completed work: AI in My Day list and your trained AI model");
+    for (const html of [main(), ...coursePages.map((page) => page.html)]) {
+      expect(plain(html)).toContain("No personal details or photos of students go into AI tools");
+      expect(plain(html)).not.toMatch(/webcam/i);
+    }
+  });
+});
+
 describe("internship wording on the rest of the public site", () => {
   it("never says real or partner organisations, or grades 9 to 11, about internships", () => {
     const home = renderToStaticMarkup(<HomeTools />);
