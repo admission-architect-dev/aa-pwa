@@ -58,7 +58,34 @@ Pages without a mockup reuse these patterns: the same portal shell, cards, table
 - The videos here are light 540p mockup versions. For production use the 1080p files, compressed (H.264, no audio, under ~4 MB each), with a poster image, `autoplay muted loop playsinline`, and paused when the visitor prefers reduced motion.
   - Hero reel = clips 7683402 (students outside campus), 13952192 (campus drone at sunset), 7945188 (graduation) from pexels.com/video/<id>.
   - London band = clip 6099374.
-- Photo shown in a small circle (`aa-heroM.jpg`) needs `object-position: 72% 35%` so the person is centred.
+- The general photo in a small circle (`aa-heroM.jpg`) needs `object-position: 72% 35%` so the person is centred.
+
+### Photos added in December 2026
+
+In `public/images`, from pexels.com/photo/<id>. No metadata; at most 200 KB each, or 60 KB for circles and `aa-mentor-call.jpg`. Each large photo is used in one place only (`src/app/public-photos.test.tsx` checks this). Draft countries keep the general photos (`aa-study.jpg`, `aa-heroM.jpg`) until they have their own.
+
+| File | Pexels ID | Where | object-position |
+|---|---|---|---|
+| `aa-fr.jpg` | 32392380 | Study in France, main photo | 50% 50% |
+| `aa-fi.jpg` | 8285469 | Study in Finland, main photo | 60% 60% |
+| `aa-circle-uk.jpg` | 6084306 | UK, circle | 88% 30% |
+| `aa-circle-us.jpg` | 33265585 | USA, circle | 50% 0% |
+| `aa-circle-ca.jpg` | 3808849 | Canada, circle | 45% 25% |
+| `aa-circle-au.jpg` | 7683874 | Australia, circle | 55% 15% |
+| `aa-circle-eu.jpg` | 7973096 | Europe, circle | 40% 30% |
+| `aa-circle-fr.jpg` | 37648147 | France, circle | 60% 25% |
+| `aa-circle-fi.jpg` | 21006300 | Finland, circle | 50% 25% |
+| `aa-band-us.jpg` | 7972970 | USA, wide band (campus) | 50% 52% |
+| `aa-band-ca.jpg` | 11851451 | Canada, wide band (Toronto) | 50% 45% |
+| `aa-band-au.jpg` | 38233799 | Australia, wide band (Melbourne) | 50% 55% |
+| `aa-band-eu.jpg` | 40234516 | Europe, wide band (Amsterdam) | 50% 55% |
+| `aa-band-fr.jpg` | 1850619 | France, wide band (Paris) | 50% 50% |
+| `aa-band-fi.jpg` | 19337103 | Finland, wide band (Helsinki harbour) | 50% 70% |
+| `aa-plan-together.jpg` | 15598638 | Home: How it works | 50% 40% |
+| `aa-mentor-call.jpg` | 7688183 | Home: Mentor call (tiny picture) | 50% 20% |
+| `aa-study-laptop.jpg` | 9159064 | About: Why we exist | 50% 40% |
+| `aa-team.jpg` | 7581111 | About: Who we are (stock photo, not our team) | 40% 40% |
+| `aa-internship.jpg` | 5212657 | Virtual internships, main photo | 50% 60% |
 
 ## Footer content (approved)
 

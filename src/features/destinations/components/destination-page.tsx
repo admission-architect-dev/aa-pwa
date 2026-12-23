@@ -23,7 +23,11 @@ import { BestForLinks, Breadcrumbs, FaqSection, H2, JsonLd, SECTION } from "./sh
 /** Shown under the essentials on every destination page. */
 export const RULES_CHANGE_NOTE = "Visa rules and fees change. We check the latest rules with you before you apply.";
 
+/** Drafts only: every published destination has its own circle photo. */
+const GENERAL_CIRCLE = { src: "/images/aa-heroM.jpg", alt: "Student holding a notebook on campus", position: "72% 35%" };
+
 function DestinationHero({ destination }: { destination: Destination }) {
+  const circle = destination.circleImage ?? GENERAL_CIRCLE;
   return (
     <section aria-labelledby="destination-title" className={clsx(SECTION, "pt-6 pb-16 sm:pt-8 md:pb-20")}>
       <Breadcrumbs items={destinationTrail(destination).map((item, index, trail) => ({ name: item.name, href: index < trail.length - 1 ? item.path : undefined }))} />
@@ -48,11 +52,12 @@ function DestinationHero({ destination }: { destination: Destination }) {
             src={destination.heroImage.src}
             alt={destination.heroImage.alt}
             sizes="(min-width: 1024px) 460px, 80vw"
+            objectPosition={destination.heroImage.position}
             preload
             className="aspect-[3/4] w-[80%] max-w-[460px]"
           />
           <div className="absolute bottom-0 left-0 size-28 overflow-hidden rounded-full border-[6px] border-white shadow-[0_16px_40px_rgba(15,49,82,0.18)] sm:size-[200px]">
-            <Image src="/images/aa-heroM.jpg" alt="Student holding a notebook on campus" fill sizes="200px" className="object-cover" style={{ objectPosition: "72% 35%" }} />
+            <Image src={circle.src} alt={circle.alt} fill sizes="200px" className="object-cover" style={{ objectPosition: circle.position }} />
           </div>
         </div>
       </div>
@@ -61,14 +66,14 @@ function DestinationHero({ destination }: { destination: Destination }) {
 }
 
 function DestinationLifeBand({ destination }: { destination: Destination }) {
-  const { eyebrow, line, video } = destination.lifeBand;
+  const { eyebrow, line, video, photo } = destination.lifeBand;
   return (
     <section aria-label={eyebrow} className="relative isolate flex h-[300px] items-center overflow-hidden bg-brand-strong md:h-[380px]">
       {video ? (
         <BackgroundVideo src={video.src} poster={video.poster} label={`video of ${eyebrow.charAt(0).toLowerCase()}${eyebrow.slice(1)}`} />
       ) : (
-        // The postcard photo again, as a still: decorative here (the hero already describes it).
-        <Image src={destination.heroImage.src} alt="" fill sizes="100vw" className="-z-10 object-cover" />
+        // Decorative: the words over it say what the section is about. Drafts repeat their main photo.
+        <Image src={(photo ?? destination.heroImage).src} alt="" fill sizes="100vw" className="-z-10 object-cover" style={{ objectPosition: photo?.position }} />
       )}
       <div aria-hidden="true" className="absolute inset-0 bg-[rgba(8,28,48,0.55)]" />
       <div className={clsx(SECTION, "relative w-full")}>

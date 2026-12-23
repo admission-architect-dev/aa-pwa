@@ -102,6 +102,7 @@ const FIRST_DESTINATIONS: readonly Destination[] = [
         "Study in the UK from Pakistan: 1-year master's degrees, tuition fees, the Graduate Route, term-time work rights, Student visa costs and HEC attestation.",
     },
     heroImage: { src: "/images/aa-uk.jpg", alt: "Big Ben and the Houses of Parliament, London" },
+    circleImage: { src: "/images/aa-circle-uk.jpg", alt: "Student in a headscarf holding a book outside a university building", position: "88% 30%" },
     lifeBand: {
       eyebrow: "Life in the UK",
       line: "London, Manchester, Edinburgh: cities built for students.",
@@ -231,7 +232,8 @@ const FIRST_DESTINATIONS: readonly Destination[] = [
         "Study in the USA from Pakistan: 4-year bachelor's degrees, average tuition, OPT work after graduation, on-campus jobs, the F-1 visa interview and attestation.",
     },
     heroImage: { src: "/images/aa-us.jpg", alt: "New York skyline" },
-    lifeBand: { eyebrow: "Life in the USA", line: "Big campuses, small college towns and cities that never sleep." },
+    circleImage: { src: "/images/aa-circle-us.jpg", alt: "Student with a backpack and a red folder on campus", position: "50% 0%" },
+    lifeBand: { eyebrow: "Life in the USA", line: "Big campuses, small college towns and cities that never sleep.", photo: { src: "/images/aa-band-us.jpg", position: "50% 52%" } },
     facts: [
       { key: "bachelorLength", label: "Bachelor's length", value: "4 years", note: "Choose your major as you go", ...UNSOURCED },
       { key: "masterLength", label: "Master's length", value: "1 to 2 years", note: "Most take 2 years", ...UNSOURCED },
@@ -351,7 +353,8 @@ const FIRST_DESTINATIONS: readonly Destination[] = [
         "Study in Canada from Pakistan: average tuition, the post-graduation work permit, off-campus work rights, funds to show, biometrics in Pakistan and attestation.",
     },
     heroImage: { src: "/images/aa-ca.jpg", alt: "CN Tower, Toronto" },
-    lifeBand: { eyebrow: "Life in Canada", line: "Toronto, Vancouver, Montreal: safe, friendly and full of students." },
+    circleImage: { src: "/images/aa-circle-ca.jpg", alt: "Smiling student in glasses with a red folder", position: "45% 25%" },
+    lifeBand: { eyebrow: "Life in Canada", line: "Toronto, Vancouver, Montreal: safe, friendly and full of students.", photo: { src: "/images/aa-band-ca.jpg", position: "50% 45%" } },
     facts: [
       { key: "bachelorLength", label: "Bachelor's length", value: "4 years", note: "College diplomas take 1 to 3 years", ...UNSOURCED },
       { key: "masterLength", label: "Master's length", value: "1 to 2 years", note: "Varies by course", ...UNSOURCED },
@@ -475,7 +478,8 @@ const FIRST_DESTINATIONS: readonly Destination[] = [
         "Study in Australia from Pakistan: 3-year bachelor's degrees, tuition ranges, the Temporary Graduate visa, work rights, Student visa costs and attestation steps.",
     },
     heroImage: { src: "/images/aa-au.jpg", alt: "Sydney Harbour Bridge" },
-    lifeBand: { eyebrow: "Life in Australia", line: "Sydney, Melbourne, Brisbane: sunshine, beaches and world-class campuses." },
+    circleImage: { src: "/images/aa-circle-au.jpg", alt: "Student in a pink T-shirt with a backpack", position: "55% 15%" },
+    lifeBand: { eyebrow: "Life in Australia", line: "Sydney, Melbourne, Brisbane: sunshine, beaches and world-class campuses.", photo: { src: "/images/aa-band-au.jpg", position: "50% 55%" } },
     facts: [
       { key: "bachelorLength", label: "Bachelor's length", value: "3 years", note: "An honours year adds 1", ...UNSOURCED },
       { key: "masterLength", label: "Master's length", value: "1.5 to 2 years", note: "Varies by course", ...UNSOURCED },
@@ -594,7 +598,8 @@ const FIRST_DESTINATIONS: readonly Destination[] = [
         "Study in Europe from Pakistan: tuition-free public universities in Germany, 1-year master's degrees in Ireland, work rights, blocked accounts and visa steps.",
     },
     heroImage: { src: "/images/aa-eu.jpg", alt: "Brandenburg Gate, Berlin" },
-    lifeBand: { eyebrow: "Life in Europe", line: "Berlin, Munich, Dublin: history, culture and easy travel." },
+    circleImage: { src: "/images/aa-circle-eu.jpg", alt: "Smiling student talking to friends on campus", position: "40% 30%" },
+    lifeBand: { eyebrow: "Life in Europe", line: "Berlin, Munich, Dublin: history, culture and easy travel.", photo: { src: "/images/aa-band-eu.jpg", position: "50% 55%" } },
     facts: [
       { key: "bachelorLength", label: "Bachelor's length", value: "3 to 4 years", note: "Usually 3 in Germany", ...UNSOURCED },
       { key: "masterLength", label: "Master's length", value: "1 to 2 years", note: "1 year in Ireland, 2 in Germany", ...UNSOURCED },

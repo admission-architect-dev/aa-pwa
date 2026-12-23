@@ -166,11 +166,11 @@ export function VirtualInternshipsPage() {
           </div>
           <div className="relative mx-auto aspect-[0.86] w-full max-w-[330px] lg:mr-0 lg:max-w-[430px]">
             <ArchImage
-              src="/images/aa-mentor.jpg"
-              alt="A mentor helping a student with work on a laptop"
+              src="/images/aa-internship.jpg"
+              alt="A student taking notes during a live online session on a laptop"
               sizes="(min-width: 1024px) 430px, 330px"
               preload
-              objectPosition="54% 50%"
+              objectPosition="50% 60%"
               className="size-full"
             />
             <div aria-hidden="true" className="absolute inset-0 rounded-arch bg-linear-to-b from-brand/40 via-brand/5 via-55% to-brand/5" />

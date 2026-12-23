@@ -97,7 +97,7 @@ function AboutWhyWeExist() {
   return (
     <section aria-labelledby="about-why-title" className={clsx(SECTION, "grid items-center gap-14 py-16 md:py-24 lg:grid-cols-2")}>
       <div className="relative h-[320px] overflow-hidden rounded-[32px_32px_999px_32px] sm:h-[420px] lg:h-[480px]">
-        <Image src="/images/aa-study.jpg" alt="Two students studying together in a library" fill sizes="(min-width: 1024px) 560px, 100vw" className="object-cover" />
+        <Image src="/images/aa-study-laptop.jpg" alt="Two students working together at a laptop" fill sizes="(min-width: 1024px) 560px, 100vw" className="object-cover" style={{ objectPosition: "50% 40%" }} />
       </div>
       <div className="flex flex-col gap-[18px]">
         <SectionHeader id="about-why-title" eyebrow="Why we exist" title="Too many capable students are held back by guesswork." />
@@ -206,7 +206,8 @@ function AboutWhoWeAre() {
           </ul>
         </div>
         <div className="relative h-[320px] overflow-hidden rounded-[32px_999px_32px_32px] sm:h-[400px] lg:h-[440px]">
-          <Image src="/images/aa-mentor.jpg" alt="A mentor helping a student on a laptop" fill sizes="(min-width: 1024px) 560px, 100vw" className="object-cover" />
+          {/* A stock photo until we have a real one: the alt text must never say he's one of our team. */}
+          <Image src="/images/aa-team.jpg" alt="A smiling man in an office with people talking behind him" fill sizes="(min-width: 1024px) 560px, 100vw" className="object-cover" style={{ objectPosition: "40% 40%" }} />
         </div>
       </div>
     </section>
