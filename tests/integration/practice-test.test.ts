@@ -1,19 +1,19 @@
 import mongoose from "mongoose";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { finishSectionDefinition, getCandidateView, listCatalogue, saveAnswerDefinition, saveAnswersBatchDefinition, startAttemptDefinition } from "@/features/mock-engine/server/attempts";
+import { finishSectionDefinition, getCandidateView, listCatalogue, replayDefinition, saveAnswerDefinition, saveAnswersBatchDefinition, startAttemptDefinition } from "@/features/mock-engine/server/attempts";
 import { createFormDefinition, listQuestionsForAuthors, setFormStatusDefinition, setScaleDefinition, transitionQuestionDefinition } from "@/features/mock-engine/server/authoring";
 import { runMockEngineJob } from "@/features/mock-engine/server/engine-jobs";
 import { ExamAttemptModel, QuestionModel, StimulusModel, TestFormModel } from "@/features/mock-engine/server/engine.model";
 import { getResult, getStats } from "@/features/mock-engine/server/grading";
-import { getPracticeTestPage, getPracticeTestPreview, uploadPracticeTestDefinition } from "@/features/mock-engine/server/practice-tests";
+import { getPracticeTestPage, getPracticeTestPreview, previewPracticeAudioDefinition, setPracticeTestCheckDefinition, uploadPracticeAudioDefinition, uploadPracticeTestDefinition } from "@/features/mock-engine/server/practice-tests";
 import { clearSettingsCache } from "@/features/settings/server/settings";
 import { CRITERIA, getOwnSpeaking, runSpeakingJob, startSpeakingDefinition, submitSpeakingDefinition, uploadAnswerDefinition } from "@/features/speaking-ai/server/speaking";
 import type { AiGateway } from "@/lib/ai/gateway";
 import type { SpeechService } from "@/lib/ai/speech";
 import type { SessionUser } from "@/lib/auth/session";
 
-import { fakeAnswer, fakePracticeTest } from "../fixtures/practice-test";
+import { fakeAnswer, fakeExam, fakeIeltsWithListening, fakePracticeTest } from "../fixtures/practice-test";
 import { expectOk, makeUser, movableClock, runAs, testDeps } from "../helpers/as-user";
 import { startTestDb } from "../helpers/test-db";
 
@@ -92,6 +92,12 @@ async function speak(user: SessionUser, attemptId: string) {
   expectOk(await runAs(submitSpeakingDefinition, { attemptId }, user, deps));
 }
 
+/** Not real sound: only the first bytes of an MP3, with a number to tell them apart. */
+const mp3 = (id: number) => new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, id, 1, 2, 3, 4, 5]);
+const partName = (part: number) => `made-up-part-${part}.mp3`;
+const addAudio = (formId: string, name: string, body = mp3(1), user = admin) => runAs(uploadPracticeAudioDefinition, { formId, name, body }, user, deps);
+const storedFiles = async () => (await mongoose.connection.db!.listCollections().toArray()).some((collection) => collection.name === "files.files") ? mongoose.connection.collection("files.files").countDocuments() : 0;
+
 describe("beta IELTS practice test", () => {
   let stop: () => Promise<void>;
   beforeAll(async () => {
@@ -119,7 +125,7 @@ describe("beta IELTS practice test", () => {
       expect(outcome).toBe("created");
       const student = await makeUser("student");
       expect(await listCatalogue(student, time.clock.now())).toEqual([]);
-      expect(await getPracticeTestPage(student, formId)).toBeNull();
+      expect(await getPracticeTestPage(student, formId, time.clock.now())).toBeNull();
       expect(await start(student, formId)).toMatchObject({ ok: false, status: 404 });
       expect(await runAs(startSpeakingDefinition, { mode: "full", formId }, student, deps)).toMatchObject({ ok: false, status: 404 });
 
@@ -147,7 +153,7 @@ describe("beta IELTS practice test", () => {
       const { formId } = expectOk(await upload());
       const corrected = fakePracticeTest();
       corrected.reading.questions[0]!.stem = "A corrected made-up statement.";
-      expect(expectOk(await upload(corrected))).toEqual({ formId, outcome: "replaced" });
+      expect(expectOk(await upload(corrected))).toEqual({ formId, outcome: "replaced", missingAudio: [] });
       expect([await TestFormModel.countDocuments(), await QuestionModel.countDocuments()]).toEqual([1, 36]);
       for (const status of ["live", "retired"] as const) {
         await setStatus(formId, status);
@@ -177,6 +183,177 @@ describe("beta IELTS practice test", () => {
     });
   });
 
+  describe("Listening recordings", () => {
+    it("matches each file to its part by name, and can't be published until all four are there", async () => {
+      const { formId, missingAudio } = expectOk(await upload(fakeIeltsWithListening()));
+      expect(missingAudio).toEqual([1, 2, 3, 4].map(partName));
+      for (const part of [4, 2, 1]) expectOk(await addAudio(formId, partName(part), mp3(part)));
+      expect(await runAs(setFormStatusDefinition, { formId, status: "live" }, admin, deps)).toMatchObject({ ok: false });
+      expect((await getPracticeTestPreview(formId))?.missingAudio).toEqual([partName(3)]);
+      expect(expectOk(await addAudio(formId, partName(3).toUpperCase(), mp3(3))).missingAudio).toEqual([]);
+
+      const preview = await getPracticeTestPreview(formId);
+      const heard = await Promise.all(preview!.stimuli.filter((stimulus) => stimulus.kind === "audio").map(async (stimulus) => [stimulus.audioName, expectOk(await runAs(previewPracticeAudioDefinition, { stimulusId: stimulus._id }, admin, deps)).bytes[10]]));
+      expect(Object.fromEntries(heard)).toEqual({ [partName(1)]: 1, [partName(2)]: 2, [partName(3)]: 3, [partName(4)]: 4 });
+      await setStatus(formId, "live");
+      expect(await addAudio(formId, partName(1))).toMatchObject({ ok: false, status: 409 });
+    });
+
+    it("refuses other people, unknown names and files that aren't MP3s", async () => {
+      const { formId } = expectOk(await upload(fakeIeltsWithListening()));
+      const student = await makeUser("student");
+      expect(await addAudio(formId, partName(1), mp3(1), student)).toMatchObject({ ok: false, status: 403 });
+      expect(await addAudio(formId, "another.mp3")).toMatchObject({ ok: false, status: 400 });
+      expect(await addAudio(formId, partName(1), webm())).toMatchObject({ ok: false, status: 400 });
+      expectOk(await addAudio(formId, partName(1)));
+      const part = (await getPracticeTestPreview(formId))!.stimuli.find((stimulus) => stimulus.audioFileId)!;
+      expect(await runAs(previewPracticeAudioDefinition, { stimulusId: part._id }, student, deps)).toMatchObject({ ok: false, status: 403 });
+    });
+
+    it("a corrected file keeps the recordings, and nothing is left behind when one is replaced", async () => {
+      const { formId } = expectOk(await upload(fakeIeltsWithListening()));
+      for (const part of [1, 2, 3, 4]) expectOk(await addAudio(formId, partName(part), mp3(part)));
+      const files = await storedFiles();
+      expect(files).toBe(4);
+      expectOk(await addAudio(formId, partName(1), mp3(9)));
+      const corrected = fakeIeltsWithListening();
+      corrected.listening.recordings[0]!.intro = "A corrected made-up introduction.";
+      expect(expectOk(await upload(corrected))).toEqual({ formId, outcome: "replaced", missingAudio: [] });
+      expect(await storedFiles()).toBe(files);
+      // Back to the file without Listening: the recordings go too.
+      expect(expectOk(await upload())).toEqual({ formId, outcome: "replaced", missingAudio: [] });
+      expect(await StimulusModel.countDocuments({ kind: "audio" })).toBe(0);
+    });
+  });
+
+  it("all six exams can be uploaded, each free as test 1 and with its skills saved", async () => {
+    for (const exam of ["SAT", "GRE", "GMAT", "UCAT", "LNAT"] as const) {
+      const { formId } = expectOk(await upload(fakeExam(exam)));
+      const preview = await getPracticeTestPreview(formId);
+      expect(preview).toMatchObject({ exam, free: true, status: "draft", check: null, speaking: [], title: `${exam} practice test 1` });
+      expect(preview?.sections[0]?.questions[0]).toMatchObject({ number: 1, skillTags: ["Made-up reading"] });
+    }
+    expect((await getPracticeTestPreview(expectOk(await upload(fakeExam("SAT", 2))).formId))?.free).toBe(false);
+  });
+
+  describe("the other five exams", () => {
+    const live = async (exam: Parameters<typeof fakeExam>[0]) => {
+      const { formId } = expectOk(await upload(fakeExam(exam)));
+      await setStatus(formId, "live");
+      const student = await makeUser("student");
+      return { formId, student, attemptId: expectOk(await start(student, formId)).attemptId };
+    };
+
+    it("numbers run on through the sections, half minutes work, and nothing secret is sent", async () => {
+      const { formId, student, attemptId } = await live("UCAT");
+      expect(await getPracticeTestPage(student, formId, time.clock.now())).toMatchObject({ exam: "UCAT", hasSpeaking: false, sections: [{ minutes: 8.5, questions: 5 }, { minutes: 4.5, questions: 1 }] });
+      const first = (await view(student, attemptId)).current!;
+      expect(Date.parse(first.deadlineAt) - Date.parse(first.serverNow)).toBe(8.5 * 60_000);
+      const ids = await openQuestions(student, attemptId);
+      expectOk(await save(student, attemptId, ids.get(3)!, ["One", "Three"]));
+      expectOk(await save(student, attemptId, ids.get(5)!, ["Yes", "Down"]));
+      expect(await save(student, attemptId, ids.get(5)!, "Yes")).toMatchObject({ ok: false, status: 400 });
+      expect(JSON.stringify(first)).not.toMatch(/Made-up explanation|Made-up pairs|"answer"/);
+      // The next section starts when the first one's time ended.
+      time.advanceMinutes(9);
+      const second = (await view(student, attemptId)).current!;
+      expect(second.questions.map((question) => question.number)).toEqual([6]);
+      expect(Date.parse(second.deadlineAt) - Date.parse(second.serverNow)).toBe(4 * 60_000);
+    });
+
+    const LNAT = { criteria: ["Argument", "Structure", "Clarity"].map((name) => ({ name, score: 4, feedback: "Clear." })) };
+
+    it("LNAT: the student chooses a title, and the AI marks the essay against that title", async () => {
+      const ai = deps.ai;
+      const prompts: string[] = [];
+      deps.ai = { completeJson: async (request) => { prompts.push(request.user); return request.schema.parse(LNAT); } };
+      try {
+        const { student, attemptId } = await live("LNAT");
+        await finish(student, attemptId, 0);
+        const [essay] = (await view(student, attemptId)).current!.questions;
+        expect(essay).toMatchObject({ options: ["Made-up title one.", "Made-up title two.", "Made-up title three."] });
+        for (const wrong of ["Just text", ["A title of my own", "Text"]]) expect(await save(student, attemptId, essay!.id, wrong)).toMatchObject({ ok: false, status: 400 });
+        expectOk(await save(student, attemptId, essay!.id, ["Made-up title two.", ESSAY]));
+        await finish(student, attemptId, 1);
+        await runMockEngineJob(deps);
+        expect(prompts).toHaveLength(1);
+        expect(prompts[0]).toContain("Task: Made-up title two.");
+        expect(prompts[0]).not.toContain("Made-up title one.");
+        expect((await getResult(student, attemptId))?.essays).toMatchObject([{ stem: "Made-up title two.", words: 260, score: 4 }]);
+      } finally {
+        deps.ai = ai;
+      }
+    });
+
+    it("when our AI limit is reached, the essay is kept, says so, and is marked later", async () => {
+      const ai = deps.ai;
+      deps.ai = { completeJson: async (request) => request.schema.parse(LNAT) };
+      const { env } = deps;
+      try {
+        const { student, attemptId } = await live("LNAT");
+        await finish(student, attemptId, 0);
+        const [essay] = (await view(student, attemptId)).current!.questions;
+        expectOk(await save(student, attemptId, essay!.id, ["Made-up title one.", ESSAY]));
+        await finish(student, attemptId, 1);
+        deps.env = { ...env, paidCallsOff: true };
+        for (let i = 0; i < 5; i += 1) {
+          await runMockEngineJob(deps);
+          time.advanceMinutes(61);
+        }
+        expect((await getResult(student, attemptId))?.essays).toMatchObject([{ status: "queued", waiting: "limit", words: 260, score: null }]);
+        deps.env = env;
+        await runMockEngineJob(deps);
+        expect(await getResult(student, attemptId)).toMatchObject({ status: "completed", essays: [{ waiting: null, score: 4 }] });
+      } finally {
+        deps.ai = ai;
+        deps.env = env;
+      }
+    });
+  });
+
+  describe("Mark as checked", () => {
+    const check = { name: "Made-up Checker", qualification: "Made-up certificate", checkedOn: "2026-12-24" };
+    const mark = (formId: string, value: typeof check | null, user = admin) => runAs(setPracticeTestCheckDefinition, { formId, check: value }, user, deps);
+
+    it("on a published test, students stop seeing the beta label and never see the checker", async () => {
+      const formId = await published();
+      const student = await makeUser("student");
+      const { attemptId } = expectOk(await start(student, formId));
+      const beta = "Beta: not yet checked by an IELTS teacher";
+      const seen = async () => [(await getPracticeTestPage(student, formId, time.clock.now()))?.label, (await listCatalogue(student, time.clock.now()))[0]?.label, (await view(student, attemptId)).label];
+      expect(await seen()).toEqual([beta, beta, beta]);
+      expect(await mark(formId, check, student)).toMatchObject({ ok: false, status: 403 });
+      expectOk(await mark(formId, check));
+      expect(await seen()).toEqual([null, null, null]);
+      expect(JSON.stringify([await getPracticeTestPage(student, formId, time.clock.now()), await listCatalogue(student, time.clock.now()), await view(student, attemptId)])).not.toContain("Made-up Checker");
+      expect((await getPracticeTestPreview(formId))?.check).toEqual(check);
+      expect(await QuestionModel.countDocuments({ origin: "ai_unreviewed" })).toBe(0);
+
+      expectOk(await mark(formId, null));
+      expect(await seen()).toEqual([beta, beta, beta]);
+      const actions = (await mongoose.connection.collection("auditLog").find({ action: /practice_test_check/ }).sort({ _id: 1 }).toArray()).map((entry) => entry.action);
+      expect(actions).toEqual(["mock.practice_test_checked", "mock.practice_test_check_removed"]);
+    });
+
+    it("needs a name, a qualification and a date that isn't in the future", async () => {
+      const formId = await published();
+      for (const wrong of [{ ...check, name: " " }, { ...check, qualification: "" }, { ...check, checkedOn: "2026-12-25" }, { ...check, checkedOn: "" }]) expect(await mark(formId, wrong)).toMatchObject({ ok: false, status: 400 });
+    });
+
+    it("a checked test still gives no band and saves nothing to the profile", async () => {
+      expectOk(await runAs(setScaleDefinition, { exam: "IELTS", section: "reading", rows: [{ minRaw: 0, score: 4 }], sourceNote: "made up" }, admin, deps));
+      const formId = await published();
+      expectOk(await mark(formId, check));
+      const student = await makeUser("student");
+      const attemptId = await takeTest(student, formId);
+      await runMockEngineJob(deps);
+      const result = await getResult(student, attemptId);
+      expect(result).toMatchObject({ overall: null, beta: { label: null } });
+      expect(result?.sections.every((section) => section.scaled === null || section.key === "writing")).toBe(true);
+      expect(await mongoose.connection.collection("testScores").countDocuments({ userId: student.id })).toBe(0);
+    });
+  });
+
   it("sends no answers or explanations to the browser before the test is submitted", async () => {
     const formId = await published();
     const student = await makeUser("student");
@@ -186,7 +363,7 @@ describe("beta IELTS practice test", () => {
       return value;
     };
     record(await listCatalogue(student, time.clock.now()));
-    record(await getPracticeTestPage(student, formId));
+    record(await getPracticeTestPage(student, formId, time.clock.now()));
     const { attemptId } = expectOk(record(await start(student, formId)));
     for (const section of [0, 1]) {
       const open = record(await view(student, attemptId)).current!;
@@ -195,7 +372,7 @@ describe("beta IELTS practice test", () => {
       record(await runAs(saveAnswersBatchDefinition, { attemptId, answers: [{ questionId: first!.id, value: "wrong", seq }] }, student, deps));
       record(await getResult(student, attemptId));
       record(await getStats(student));
-      record(await getPracticeTestPage(student, formId));
+      record(await getPracticeTestPage(student, formId, time.clock.now()));
       if (section === 0) record(await finish(student, attemptId, 0));
     }
     const text = JSON.stringify(sent);
@@ -259,7 +436,7 @@ describe("beta IELTS practice test", () => {
       await runMockEngineJob(deps);
       expect((await view(student, attemptId)).current).toBeNull();
       const result = await getResult(student, attemptId);
-      expect(result?.beta?.reading).toEqual({ score: 3, outOf: 40 });
+      expect(result?.beta).toMatchObject({ score: 3, outOf: 40 });
       expect(result?.essays[1]?.words).toBe(260);
     });
 
@@ -292,12 +469,12 @@ describe("beta IELTS practice test", () => {
     await runMockEngineJob(deps);
     const result = await getResult(student, attemptId);
     expect(result).toMatchObject({ status: "completed", overall: null });
-    expect(result?.beta?.reading).toEqual({ score: 5, outOf: 40 });
+    expect(result?.beta).toMatchObject({ score: 5, outOf: 40 });
     expect(result?.sections.find((section) => section.key === "reading")?.scaled ?? null).toBeNull();
     expect(result?.essays.map((essay) => essay.score)).toEqual([7, 7]);
-    const matching = result?.beta?.passages[1]?.questions[0];
+    const matching = result?.beta?.sections[0]?.groups[1]?.questions[0];
     expect(matching?.numbers).toBe("14–20");
-    expect(matching?.parts.map((part) => [part.number, part.right])).toEqual([[14, true], [15, true], [16, true], [17, false], [18, false], [19, false], [20, false]]);
+    expect(matching?.parts.map((part) => [part.number, part.mark])).toEqual([[14, "right"], [15, "right"], [16, "right"], [17, "none"], [18, "none"], [19, "none"], [20, "none"]]);
     // The AI sees the Task 1 numbers, or it couldn't judge the report.
     expect(essayPrompts.some((prompt) => prompt.includes("Library | 444 | 555 | 666"))).toBe(true);
 
@@ -308,6 +485,48 @@ describe("beta IELTS practice test", () => {
     expect(await start(student, formId)).toMatchObject({ ok: false, status: 422 });
   });
 
+  it("other exams' results: marks for each part, half marks, skills weakest first, every explanation", async () => {
+    const { formId } = expectOk(await upload(fakeExam("UCAT")));
+    await setStatus(formId, "live");
+    const student = await makeUser("student");
+    const { attemptId } = expectOk(await start(student, formId));
+    const first = await openQuestions(student, attemptId);
+    expectOk(await save(student, attemptId, first.get(1)!, "Green"));
+    expectOk(await save(student, attemptId, first.get(4)!, "1,234"));
+    await finish(student, attemptId, 0);
+    const judgement = await openQuestions(student, attemptId);
+    expectOk(await save(student, attemptId, judgement.get(6)!, "Made-up good"));
+    await finish(student, attemptId, 1);
+
+    const result = (await getResult(student, attemptId))!;
+    expect(result).toMatchObject({ overall: null, essays: [], beta: { exam: "UCAT", score: 2.5, outOf: 6, hasSpeaking: false } });
+    expect(result.beta!.sections.map(({ title, score, outOf }) => [title, score, outOf])).toEqual([["Decision Making", 2, 5], ["Situational Judgement", 0.5, 1]]);
+    expect(result.beta!.skills.map(({ skill, score, outOf }) => [skill, score / outOf])).toEqual([["Made-up pairs", 0], ["Made-up rows", 0], ["Made-up reading", 0.5], ["Made-up judgement", 0.5], ["Made-up numbers", 1]]);
+    const questions = result.beta!.sections.flatMap((section) => section.groups.flatMap((group) => group.questions));
+    expect(questions.map((question) => question.numbers)).toEqual(["1", "2", "3", "4", "5", "6"]);
+    expect(questions.every((question) => question.explanation)).toBe(true);
+    expect(questions.map((question) => question.parts[0]!.mark)).toEqual(["right", "none", "none", "right", "none", "half"]);
+    expect(questions[4]!.parts[0]).toMatchObject({ yours: "", correct: "Made-up row A: Yes; Made-up row B: Down" });
+    expect(await mongoose.connection.collection("testScores").countDocuments({ userId: student.id })).toBe(0);
+  });
+
+  it("recordings can be heard again and scripts read only after the test is handed in, by its owner", async () => {
+    const { formId } = expectOk(await upload(fakeIeltsWithListening()));
+    for (const part of [1, 2, 3, 4]) expectOk(await runAs(uploadPracticeAudioDefinition, { formId, name: `made-up-part-${part}.mp3`, body: mp3(part) }, admin, deps));
+    await setStatus(formId, "live");
+    const [student, other] = [await makeUser("student"), await makeUser("student")];
+    const { attemptId } = expectOk(await start(student, formId));
+    const stimulusId = (await view(student, attemptId)).current!.stimuli[0]!.id;
+    const replay = (user: SessionUser) => runAs(replayDefinition, { attemptId, stimulusId }, user, deps);
+    expect(await replay(student)).toMatchObject({ ok: false, status: 404 });
+    for (const section of [0, 1, 2]) await finish(student, attemptId, section);
+    expect(expectOk(await replay(student)).contentType).toBe("audio/mpeg");
+    expectOk(await replay(student));
+    expect(await replay(other)).toMatchObject({ ok: false, status: 404 });
+    const listening = (await getResult(student, attemptId))!.beta!.sections[0]!;
+    expect(listening.groups.map((group) => group.source?.recording?.length)).toEqual([3, 3, 3, 3]);
+  });
+
   it("unpublishing stops new students, but anyone who has started can finish everything", async () => {
     const formId = await published();
     const [started, newcomer] = [await makeUser("student"), await makeUser("student")];
@@ -315,17 +534,17 @@ describe("beta IELTS practice test", () => {
     await setStatus(formId, "retired");
 
     expect(await listCatalogue(newcomer, time.clock.now())).toEqual([]);
-    expect(await getPracticeTestPage(newcomer, formId)).toBeNull();
+    expect(await getPracticeTestPage(newcomer, formId, time.clock.now())).toBeNull();
     expect(await start(newcomer, formId)).toMatchObject({ ok: false, status: 404 });
     expect(await runAs(startSpeakingDefinition, { mode: "full", formId }, newcomer, deps)).toMatchObject({ ok: false, status: 404 });
 
     expect(await listCatalogue(started, time.clock.now())).toMatchObject([{ id: formId, openAttemptId: attemptId }]);
-    expect(await getPracticeTestPage(started, formId)).toMatchObject({ exam: { attemptId } });
+    expect(await getPracticeTestPage(started, formId, time.clock.now())).toMatchObject({ attempt: { attemptId } });
     expect(expectOk(await start(started, formId)).attemptId).toBe(attemptId);
     await finish(started, attemptId, 0);
     await finish(started, attemptId, 1);
     await runMockEngineJob(deps);
-    expect((await getResult(started, attemptId))?.beta?.reading).toEqual({ score: 0, outOf: 40 });
+    expect((await getResult(started, attemptId))?.beta).toMatchObject({ score: 0, outOf: 40 });
     expectOk(await runAs(startSpeakingDefinition, { mode: "full", formId }, started, deps));
 
     await setStatus(formId, "live");
@@ -374,7 +593,7 @@ describe("beta IELTS practice test", () => {
         time.advanceMinutes(minutes);
         await runSpeakingJob(deps);
       }
-      expect((await getPracticeTestPage(student, formId))?.speaking?.status).toBe("failed");
+      expect((await getPracticeTestPage(student, formId, time.clock.now()))?.speaking?.status).toBe("failed");
       const second = expectOk(await runAs(startSpeakingDefinition, { mode: "full", formId }, student, deps)).attemptId;
       expect(second).not.toBe(first);
     });

@@ -32,4 +32,11 @@
 
 - [UK student living cost calculator](https://theadmissionarchitect.com/cost-calculator)
 - [Free IELTS Reading practice test](https://theadmissionarchitect.com/ielts-sample)
+- [Practice tests and study plans](https://theadmissionarchitect.com/practice-tests): short practice tests, not official ones, with every answer explained
+- [IELTS Academic: what it's for, what's in it and a study plan](https://theadmissionarchitect.com/practice-tests/ielts)
+- [SAT: what it's for, what's in it and a study plan](https://theadmissionarchitect.com/practice-tests/sat)
+- [GRE General Test: what it's for, what's in it and a study plan](https://theadmissionarchitect.com/practice-tests/gre)
+- [GMAT: what it's for, what's in it and a study plan](https://theadmissionarchitect.com/practice-tests/gmat)
+- [UCAT: what it's for, what's in it and a study plan](https://theadmissionarchitect.com/practice-tests/ucat)
+- [LNAT: what it's for, what's in it and a study plan](https://theadmissionarchitect.com/practice-tests/lnat)
 - [Ask Archie, our AI study guide](https://theadmissionarchitect.com/assistant)

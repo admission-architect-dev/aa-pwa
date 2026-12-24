@@ -27,6 +27,21 @@ describe("QA #35: signed-out visitors keep the page they wanted", () => {
   });
 });
 
+describe("the practice test pages", () => {
+  const rewrite = async (path: string) => (await proxy(new NextRequest(`https://theadmissionarchitect.com${path}`))).headers.get("x-middleware-rewrite");
+
+  it("are public, with their share images", async () => {
+    for (const path of ["/practice-tests", "/practice-tests/ielts", "/practice-tests/lnat", "/practice-tests/opengraph-image", "/practice-tests/sat/opengraph-image"]) {
+      expect(isSignedInArea(path), path).toBe(false);
+      expect(await rewrite(path), path).toBeNull();
+    }
+  });
+
+  it("give a real 404 for an exam we don't have", async () => {
+    for (const path of ["/practice-tests/toefl", "/practice-tests/IELTS", "/practice-tests/sat/extra"]) expect(await rewrite(path), path).toBe("https://theadmissionarchitect.com/practice-tests/unknown/not-found");
+  });
+});
+
 describe("decision #9: the staging password runs before the login redirect", () => {
   afterEach(() => vi.unstubAllEnvs());
 

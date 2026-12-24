@@ -28,6 +28,7 @@ vi.mock("@/features/content/server/content-queries", () => ({ getPublishedArticl
 import { allDestinations, eligibleTags } from "@/features/destinations/lib";
 import { articleMetadata } from "@/features/content/components/article-page";
 import { internshipHref } from "@/features/content/constants/services";
+import { EXAM_SLUGS, examHref, PRACTICE_TESTS_PATH } from "@/features/practice-tests/exams";
 import { INTERNSHIP_COURSES } from "@/features/content/constants/virtual-internships";
 
 import { MAX_TITLE, TITLE_SUFFIX } from "./page-metadata";
@@ -36,6 +37,11 @@ import { MAX_TITLE, TITLE_SUFFIX } from "./page-metadata";
 async function courseMetadata(course: string) {
   const { generateMetadata } = await import("@/app/(public)/virtual-internships-for-students/[course]/page");
   return { metadata: await generateMetadata({ params: Promise.resolve({ course }), searchParams: Promise.resolve({}) }) };
+}
+
+async function examPageMetadata(exam: string) {
+  const { generateMetadata } = await import("@/app/(public)/practice-tests/[exam]/page");
+  return { metadata: await generateMetadata({ params: Promise.resolve({ exam }), searchParams: Promise.resolve({}) }) };
 }
 
 /** Every public page this audit covers, with the path its canonical must point to. */
@@ -49,6 +55,8 @@ const PAGES: { path: string; load: () => Promise<{ metadata: Metadata }> }[] = [
   { path: "/insights", load: () => import("@/app/(public)/insights/page") },
   { path: "/cost-calculator", load: () => import("@/app/(public)/cost-calculator/page") },
   { path: "/ielts-sample", load: () => import("@/app/(public)/ielts-sample/page") },
+  { path: PRACTICE_TESTS_PATH, load: () => import("@/app/(public)/practice-tests/page") },
+  ...EXAM_SLUGS.map((exam) => ({ path: examHref(exam), load: () => examPageMetadata(exam) })),
   { path: "/assistant", load: () => import("@/app/(public)/assistant/page") },
   { path: "/contact", load: () => import("@/app/(public)/contact/page") },
   { path: "/terms", load: () => import("@/app/(public)/terms/page") },
@@ -98,6 +106,8 @@ describe("public page metadata", () => {
   it("gives every audited page a self canonical and matching Open Graph and Twitter text", async () => {
     for (const { path, metadata } of await audited()) {
       expect(metadata.alternates?.canonical, path).toBe(path);
+      // The practice test pages each have their own share image.
+      const ownImage = path.startsWith(PRACTICE_TESTS_PATH) ? `${path}/opengraph-image` : null;
       const og = metadata.openGraph as Record<string, unknown>;
       expect(og.url, path).toBe(path);
       expect(og.title, path).toBe(shownTitle(metadata));
@@ -106,8 +116,8 @@ describe("public page metadata", () => {
       const twitter = metadata.twitter as Record<string, unknown>;
       expect(twitter.card, path).toBe("summary_large_image");
       expect(twitter.title, path).toBe(shownTitle(metadata));
-      expect(og.images, path).toEqual([expect.objectContaining({ url: "/opengraph-image", width: 1200, height: 630 })]);
-      expect(twitter.images, path).toEqual([expect.objectContaining({ url: "/twitter-image" })]);
+      expect(og.images, path).toEqual([expect.objectContaining({ url: ownImage ?? "/opengraph-image", width: 1200, height: 630 })]);
+      expect(twitter.images, path).toEqual([expect.objectContaining({ url: ownImage ?? "/twitter-image" })]);
     }
   });
 

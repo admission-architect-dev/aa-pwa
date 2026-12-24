@@ -72,3 +72,76 @@ export function fakePracticeTest(formKey = "fake-ielts-1") {
     ],
   };
 }
+
+const PLACES = ["Made-up shop", "Made-up park", "Made-up pool", "Made-up hall"];
+
+/** The same made-up test with a Listening section and four recordings. */
+export function fakeIeltsWithListening(formKey = "fake-ielts-1") {
+  const group = (part: number, items: Record<string, unknown>[], options?: string[]) => ({ part, first: part * 10 - 9, last: part * 10, head: `Made-up instructions for Part ${part}.`, ...(options ? { options } : {}), items });
+  const gaps = (part: number) => numbers(part * 10 - 9, part * 10).map((n) => ({ n, type: "gap", label: `Made-up note ${n}`, answer: [`listenword${n}`, `listen word ${n}`], why: fakeExplanation(`listening ${n}`) }));
+  return {
+    ...fakePracticeTest(formKey),
+    listening: {
+      minutes: 30,
+      recordings: [1, 2, 3, 4].map((part) => ({
+        part,
+        title: `Made-up talk ${part}`,
+        voices: [["A", "made up"]],
+        intro: `Made-up introduction ${part}.`,
+        lines: [["Speaker A", `Made-up secret script ${part}.`], ["PAUSE", 20], ["Speaker B", "Made-up reply."]] as (string | number)[][],
+        audioFile: `made-up-part-${part}.mp3`,
+      })),
+      groups: [
+        group(1, gaps(1)),
+        group(2, numbers(11, 20).map((n) => ({ n, type: "match", label: `Made-up thing ${n}`, answer: PLACES[n % 4], why: fakeExplanation(`listening ${n}`) })), PLACES),
+        group(3, numbers(21, 30).map((n) => ({ n, type: "single", stem: `Made-up talk question ${n}?`, options: ["First", "Second", "Third"], answer: "Second", why: fakeExplanation(`listening ${n}`) }))),
+        group(4, gaps(4)),
+      ],
+    },
+  };
+}
+
+type FakeExamQuestion = {
+  n: number;
+  section: string;
+  type: string;
+  stem: string;
+  options?: string[];
+  answer?: string | number | string[];
+  rows?: { label: string; options: string[]; answer: string }[];
+  why: string;
+  skill: string;
+  stim?: string;
+  table?: { title: string; columns: string[]; rows: (string | number)[][] };
+  chart?: { title: string; labels: string[]; values: number[] };
+};
+
+export const FAKE_SCALE = ["Made-up best", "Made-up good", "Made-up poor", "Made-up worst"];
+const FAKE_SECTIONS = {
+  UCAT: { name: "Decision Making", minutes: 8.5 },
+  SAT: { name: "Math", minutes: 21 },
+  GRE: { name: "Quantitative Reasoning", minutes: 18 },
+  GMAT: { name: "Data Insights", minutes: 14 },
+  LNAT: { name: "Multiple choice", minutes: 32 },
+} as const;
+
+/** A made-up SAT, GRE, GMAT, UCAT or LNAT file with one of each question type. */
+export function fakeExam(exam: keyof typeof FAKE_SECTIONS, number = 1) {
+  const { name, minutes } = FAKE_SECTIONS[exam];
+  const base = (n: number, skill: string) => ({ n, section: name as string, why: fakeExplanation(n), skill });
+  const questions: FakeExamQuestion[] = [
+    { ...base(1, "Made-up reading"), type: "single", stem: "Made-up choice one?", options: ["Red", "Green", "Blue"], answer: "Green", stim: FILLER },
+    { ...base(2, "Made-up reading"), type: "single", stem: "Made-up choice two?", options: ["Red", "Green", "Blue"], answer: "Blue", stim: FILLER },
+    { ...base(3, "Made-up pairs"), type: "multi", stem: "Choose two made-up answers.", options: ["One", "Two", "Three", "Four"], answer: ["One", "Three"] },
+    { ...base(4, "Made-up numbers"), type: "number", stem: "Type a made-up number.", answer: 1234, chart: { title: "Made-up chart", labels: ["Left", "Right"], values: [10, 40] } },
+    { ...base(5, "Made-up rows"), type: "blanks", stem: "Fill the made-up rows.", rows: [{ label: "Made-up row A", options: ["Yes", "No"], answer: "Yes" }, { label: "Made-up row B", options: ["Up", "Down"], answer: "Down" }], table: { title: "Made-up table", columns: ["Place", "Count"], rows: [["Park", 7]] } },
+  ];
+  const sections: { name: string; minutes: number; questions: number }[] = [{ name, minutes, questions: 5 }];
+  if (exam === "UCAT") {
+    sections.push({ name: "Situational Judgement", minutes: 4.5, questions: 1 });
+    questions.push({ n: 6, section: "Situational Judgement", type: "single", stem: "How good is this made-up idea?", options: [...FAKE_SCALE], answer: FAKE_SCALE[0], why: fakeExplanation(6), skill: "Made-up judgement" });
+  }
+  const titles = ["Made-up title one.", "Made-up title two.", "Made-up title three."];
+  const essays: { title: string; minutes: number; choose: number; prompts: string[] }[] = exam === "LNAT" ? [{ title: "Essay", minutes: 40, choose: 3, prompts: titles }] : exam === "GRE" ? [{ title: "Analytical Writing", minutes: 30, choose: 1, prompts: titles.slice(0, 1) }] : [];
+  return { formKey: `fake-${exam.toLowerCase()}-${number}`, exam, title: `Made-up ${exam} practice test ${number}`, status: "made up", origin: "made up", sections, questions, essays };
+}

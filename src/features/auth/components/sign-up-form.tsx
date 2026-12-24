@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { signUp } from "@/features/auth/server/actions";
 
 import { fieldErrors, formValues } from "./field-errors";
+import { KeepNextLink } from "./keep-next-link";
 
 /** AUTH-01 / SRD 3.3 sign-up form. The server re-validates everything. */
 export function SignUpForm() {
@@ -29,6 +30,7 @@ export function SignUpForm() {
         dateOfBirth: values.dateOfBirth ?? "",
         countryCode: values.countryCode ?? "",
         acceptTerms: values.acceptTerms === "on",
+        next: new URLSearchParams(window.location.search).get("next") ?? undefined,
       });
       if (result.ok) {
         setSentTo(values.email?.trim() ?? "");
@@ -98,7 +100,7 @@ export function SignUpForm() {
         {pending ? "Creating your account…" : "Create account"}
       </Button>
       <p className="text-center text-sm text-ink-muted">
-        Already have an account? <Link href="/login">Log in</Link>
+        Already have an account? <KeepNextLink href="/login">Log in</KeepNextLink>
       </p>
     </form>
   );

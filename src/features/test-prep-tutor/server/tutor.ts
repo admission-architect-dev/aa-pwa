@@ -25,7 +25,8 @@ import { TutorQuotaModel } from "./tutor.model";
  * Free taster per day, more with premium (owner decision 2026-11-28).
  */
 
-const PREMIUM_KEYS = ["ai_premium", "mock_premium"] as const;
+/** Practice test access never opens the premium tutor (owner, 24 Dec 2026). */
+const PREMIUM_KEY = "ai_premium";
 const AI_TRIES = 2;
 
 // ─── Daily allowance ───────────────────────────────────────────────────────
@@ -36,14 +37,13 @@ function nextUtcMidnight(now: Date): Date {
 const quotaKey = (userId: string, now: Date) => `${userId}:${now.toISOString().slice(0, 10)}`;
 
 async function isPremium(userId: string, now: Date): Promise<boolean> {
-  for (const key of PREMIUM_KEYS) if (await hasEntitlement(userId, key, now)) return true;
-  return false;
+  return hasEntitlement(userId, PREMIUM_KEY, now);
 }
 
 export async function tutorAllowance(userId: string, now: Date): Promise<TutorAllowance> {
   const [premium, premiumForSale, settings, quota] = await Promise.all([
     isPremium(userId, now),
-    isForSale(PREMIUM_KEYS, now),
+    isForSale([PREMIUM_KEY], now),
     getSettings(),
     TutorQuotaModel.findById(quotaKey(userId, now)).lean(),
   ]);

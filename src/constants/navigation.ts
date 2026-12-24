@@ -1,3 +1,4 @@
+import { EXAM_MENU, examHref, PRACTICE_TESTS_PATH } from "@/features/practice-tests/exams";
 import type { Permission } from "@/lib/permissions/permissions";
 import { isRole, permissionsFor } from "@/lib/permissions/roles";
 
@@ -9,15 +10,16 @@ export type NavItem = {
 /**
  * Main public navigation (redesign, Dec 2026), one row on desktop.
  * Only pages that exist today; Contact and Archie live in the footer (Archie also has his floating button).
- * "Free IELTS mock" is the menu's short name only: everywhere else says "reading", because it is a Reading-only test.
+ * "Practice tests" opens a list of the six exams.
  */
-export const PUBLIC_NAV: readonly NavItem[] = [
+export type PublicNavItem = NavItem & { menu?: readonly (NavItem & { line?: string })[] };
+export const PUBLIC_NAV: readonly PublicNavItem[] = [
   { href: "/study-in", label: "Destinations" },
   { href: "/study-abroad-services", label: "Services" },
   { href: "/virtual-internships-for-students", label: "Internships" },
   { href: "/guides", label: "Guides" },
   { href: "/cost-calculator", label: "Cost calculator" },
-  { href: "/ielts-sample", label: "Free IELTS mock" },
+  { href: PRACTICE_TESTS_PATH, label: "Practice tests", menu: [...EXAM_MENU.map((exam) => ({ href: examHref(exam.slug), label: exam.name, line: exam.line })), { href: PRACTICE_TESTS_PATH, label: "All practice tests" }] },
   { href: "/about", label: "About" },
 ];
 
@@ -68,7 +70,7 @@ export const PORTAL_NAV: readonly NavItem[] = [
   { href: "/command-center", label: "Applications" },
   { href: "/career-test", label: "Career test" },
   { href: "/university-finder", label: "University finder" },
-  { href: "/mock-tests", label: "Mock tests" },
+  { href: "/mock-tests", label: "Test prep" },
   { href: "/test-prep", label: "AI tutor" },
   { href: "/speaking", label: "Speaking practice" },
   { href: "/ai-assistant", label: "Ask Archie" },

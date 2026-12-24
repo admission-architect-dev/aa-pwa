@@ -98,7 +98,10 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   "mock.essay_reviewed": "Essay reviewed",
   "mock.form_created": "Test form created",
   "mock.form_status": "Test form status changed",
-  "mock.practice_test_uploaded": "Uploaded an IELTS practice test",
+  "mock.practice_audio_uploaded": "Listening recording added to a practice test",
+  "mock.practice_test_check_removed": "Practice test check undone",
+  "mock.practice_test_checked": "Practice test marked as checked",
+  "mock.practice_test_uploaded": "Uploaded a practice test",
   "mock.question_saved": "Question saved",
   "mock.question_status": "Question status changed",
   "mock.scale_set": "Score scale set",
@@ -143,6 +146,9 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   "user.registered": "Account created",
   "user.role_changed": "Role changed",
   "user.suspended": "Account suspended",
+  "user.test_access_given": "Practice test access given",
+  "user.test_access_removed": "Practice test access removed",
+  "user.test_extra_attempt": "One more practice test attempt allowed",
 };
 
 /** "payment.paid" → "Payment received"; an action not in the map → its raw code. */

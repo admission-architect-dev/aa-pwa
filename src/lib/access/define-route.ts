@@ -25,7 +25,7 @@ export type RouteDefinition<TSchema extends z.ZodType, TResult> = GuardDefinitio
   maxUploadBytes?: number;
   successStatus?: number;
   /** For non-JSON answers (e.g. a CSV download). Must include the given headers. */
-  toResponse?: (data: TResult, headers: Record<string, string>) => Response;
+  toResponse?: (data: TResult, headers: Record<string, string>, request: Request) => Response;
   /**
    * "json" (default) answers with the handler's result as JSON. "response" returns
    * the handler's own Response (redirects), used only by the Google callback
@@ -114,7 +114,7 @@ export function defineRoute<TSchema extends z.ZodType, TResult>(
     );
 
     if (outcome.ok) {
-      if (definition.toResponse) return definition.toResponse(outcome.data, baseHeaders);
+      if (definition.toResponse) return definition.toResponse(outcome.data, baseHeaders, request);
       if (definition.respond === "response") {
         if (!(outcome.data instanceof Response)) throw new Error(`${definition.name} must return a Response`);
         const headers = new Headers(outcome.data.headers);

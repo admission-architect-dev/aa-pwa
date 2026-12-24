@@ -7,30 +7,16 @@ import { FormAlert } from "@/components/feedback/form-alert";
 import { Button } from "@/components/ui/button";
 
 import { startMockAttempt } from "../server/actions";
+import { ListeningPlayer } from "./listening-player";
 import { QuestionField } from "./question-field";
+import { useListening } from "./use-listening";
 import { formatRemaining, type RunningView, useTestSession } from "./use-test-session";
 
-/** Plays a listening track once: fetched a single time, then played from memory. */
-function AudioOnce({ attemptId, stimulusId, title }: { attemptId: string; stimulusId: string; title: string }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = async () => {
-    const response = await fetch(`/api/v1/mock/media?attemptId=${attemptId}&stimulusId=${stimulusId}`);
-    if (!response.ok) {
-      setError(response.status === 403 ? "This recording has already been played." : "The recording couldn't be loaded.");
-      return;
-    }
-    setUrl(URL.createObjectURL(await response.blob()));
-  };
-  if (error) return <p className="text-danger">{error}</p>;
-  if (!url) return <Button variant="secondary" onClick={() => void load()}>Play {title}</Button>;
-  return <audio src={url} controls autoPlay className="w-full" />;
-}
-
-/** The timed test for every exam except the beta IELTS tests (see practice-test-runner.tsx). */
+/** The timed test for every exam except the uploaded practice tests (see practice-test-runner.tsx). */
 export function TestRunner({ view }: { view: RunningView }) {
   const current = view.current;
   const { answers, change, onPaste, status, error, finish, finishing, remaining } = useTestSession(view);
+  const listening = useListening(view.attemptId, current.stimuli);
   const stimuli = new Map(current.stimuli.map((stimulus) => [stimulus.id, stimulus]));
 
   return (
@@ -54,7 +40,7 @@ export function TestRunner({ view }: { view: RunningView }) {
             {current.stimuli.map((stimulus) => (
               <article key={stimulus.id} className="rounded-card border border-line bg-surface p-5">
                 <h2 className="text-lg font-bold">{stimulus.title}</h2>
-                {stimulus.hasAudio ? <div className="mt-3"><AudioOnce attemptId={view.attemptId} stimulusId={stimulus.id} title={stimulus.title} /></div> : null}
+                {listening.tracks[stimulus.id] ? <ListeningPlayer stimulus={stimulus} track={listening.tracks[stimulus.id]!} busy={listening.activeId !== null && listening.activeId !== stimulus.id} onPlay={() => listening.play(stimulus.id)} /> : null}
                 {stimulus.paragraphs.map((paragraph, index) => <p key={index} className="mt-3 leading-7">{paragraph}</p>)}
               </article>
             ))}

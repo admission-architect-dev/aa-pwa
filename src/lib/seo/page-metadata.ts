@@ -25,6 +25,8 @@ type PageMetadataInput = {
   noindex?: boolean;
   publishedTime?: string;
   modifiedTime?: string;
+  /** The page's own share image, when it has one. */
+  image?: { url: string; alt: string };
 };
 
 /** The full title a page shows in the tab and in search results. */
@@ -34,10 +36,11 @@ export function fullTitle(title: string, absolute = false): string {
 
 /**
  * Title, description, self canonical, Open Graph and Twitter text for one page.
- * Every page shares one image (SHARE_IMAGE).
+ * Pages share one image (SHARE_IMAGE) unless they bring their own.
  */
 export function pageMetadata(input: PageMetadataInput): Metadata {
   const title = fullTitle(input.title, input.absolute);
+  const own = input.image ? { ...SHARE_IMAGE, ...input.image } : null;
   return {
     title: input.absolute ? { absolute: input.title } : input.title,
     description: input.description,
@@ -49,11 +52,11 @@ export function pageMetadata(input: PageMetadataInput): Metadata {
       title,
       description: input.description,
       url: input.path,
-      images: [SHARE_IMAGE],
+      images: [own ?? SHARE_IMAGE],
       ...(input.publishedTime ? { publishedTime: input.publishedTime } : {}),
       ...(input.modifiedTime ? { modifiedTime: input.modifiedTime } : {}),
     },
-    twitter: { card: "summary_large_image", title, description: input.description, images: [TWITTER_IMAGE] },
+    twitter: { card: "summary_large_image", title, description: input.description, images: [own ?? TWITTER_IMAGE] },
     ...(input.noindex ? { robots: { index: false, follow: false } } : {}),
   };
 }

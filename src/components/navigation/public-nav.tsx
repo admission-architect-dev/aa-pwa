@@ -4,9 +4,10 @@ import { Menu, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import clsx from "clsx";
 
-import type { NavItem } from "@/constants/navigation";
+import type { PublicNavItem } from "@/constants/navigation";
 
 import { NavLink } from "./nav-link";
+import { NavMenu } from "./nav-menu";
 
 const DESKTOP_LINK =
   "inline-flex min-h-11 items-center rounded-control px-1.5 text-[0.9375rem] font-semibold whitespace-nowrap text-neutral no-underline hover:text-brand";
@@ -15,7 +16,7 @@ const MOBILE_LINK =
 const ACTIVE = "text-brand underline decoration-accent decoration-2 underline-offset-8";
 
 type PublicNavProps = {
-  items: readonly NavItem[];
+  items: readonly PublicNavItem[];
   /** Log in and join buttons, repeated inside the phone menu. */
   mobileActions: ReactNode;
 };
@@ -42,7 +43,7 @@ export function PublicNav({ items, mobileActions }: PublicNavProps) {
       <ul className="hidden items-center gap-1 xl:flex">
         {items.map((item) => (
           <li key={item.href}>
-            <NavLink href={item.href} label={item.label} className={DESKTOP_LINK} activeClassName={ACTIVE} />
+            {item.menu ? <NavMenu item={item} className={DESKTOP_LINK} activeClassName={ACTIVE} /> : <NavLink href={item.href} label={item.label} className={DESKTOP_LINK} activeClassName={ACTIVE} />}
           </li>
         ))}
       </ul>
@@ -66,7 +67,11 @@ export function PublicNav({ items, mobileActions }: PublicNavProps) {
           <ul className="flex flex-col">
             {items.map((item) => (
               <li key={item.href}>
-                <NavLink href={item.href} label={item.label} className={MOBILE_LINK} activeClassName="bg-brand-soft" onClick={() => setOpen(false)} />
+                {item.menu ? (
+                  <NavMenu item={item} inline className={MOBILE_LINK} activeClassName="bg-brand-soft" onNavigate={() => setOpen(false)} />
+                ) : (
+                  <NavLink href={item.href} label={item.label} className={MOBILE_LINK} activeClassName="bg-brand-soft" onClick={() => setOpen(false)} />
+                )}
               </li>
             ))}
           </ul>

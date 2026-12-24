@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { allDestinations, bestForHref, destinationHref, eligibleTags, HUB_PATH } from "@/features/destinations/lib";
 import { internshipHref } from "@/features/content/constants/services";
 import { INTERNSHIP_COURSES } from "@/features/content/constants/virtual-internships";
+import { EXAM_SLUGS, examHref, PRACTICE_TESTS_PATH } from "@/features/practice-tests/exams";
 import { listSitemapArticles } from "@/features/content/server/content-queries";
 
 const PUBLIC_PATHS = [
@@ -17,6 +18,8 @@ const PUBLIC_PATHS = [
   "/insights",
   "/cost-calculator",
   "/ielts-sample",
+  PRACTICE_TESTS_PATH,
+  ...EXAM_SLUGS.map(examHref),
   "/assistant",
   "/contact",
   "/terms",

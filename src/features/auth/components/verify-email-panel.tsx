@@ -12,7 +12,7 @@ import { verifyEmail } from "@/features/auth/server/actions";
  * email security scanners open links automatically and would use up the
  * single-use token before the person does.
  */
-export function VerifyEmailPanel({ token }: { token: string | null }) {
+export function VerifyEmailPanel({ token, loginHref }: { token: string | null; loginHref: string }) {
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<{ ok: true; guardian: boolean } | { ok: false; message: string } | null>(null);
 
@@ -27,7 +27,7 @@ export function VerifyEmailPanel({ token }: { token: string | null }) {
             ? "Your email is confirmed. Because you're under 18, a parent or guardian needs to approve your account before you can book or pay. Log in, then send them a request from the Parent or guardian approval page."
             : "Your email is confirmed. You can log in now."}
         </FormAlert>
-        <Link href="/login" className={buttonClassName({ size: "lg" })}>
+        <Link href={loginHref} className={buttonClassName({ size: "lg" })}>
           Log in
         </Link>
       </div>

@@ -80,7 +80,7 @@ describe("A3 study abroad services page", () => {
       `Internships ${VIRTUAL_INTERNSHIPS_PATH}`,
       "Guides /guides",
       "Cost calculator /cost-calculator",
-      "Free IELTS mock /ielts-sample",
+      "Practice tests /practice-tests",
       "About /about",
     ]);
     expect(FOOTER_NAV.flatMap((group) => group.items).find((item) => item.href === "/ielts-sample")?.label).toBe("Free IELTS reading test");

@@ -71,9 +71,12 @@ describe("KB-09 AI test-prep tutor", () => {
     expectOk(await runAs(practiceDefinition, practice(), student, deps));
   });
 
-  it("AI assistant premium or Premium mock tests raise the limit to the premium setting", async () => {
+  it("only AI assistant premium raises the limit to the premium setting; practice test access does not", async () => {
     const student = await makeUser("student");
-    await EntitlementModel.create([{ userId: student.id, featureKey: "mock_premium", quantity: null, used: 0, scope: null, startsAt: new Date("2026-01-01"), expiresAt: null, sourceOrderId: null, revokedAt: null, reminderSentAt: null, createdAt: new Date() }]);
+    const entitlement = (featureKey: "mock_premium" | "ai_premium", scope: string | null) => ({ userId: student.id, featureKey, quantity: null, used: 0, scope, startsAt: new Date("2026-01-01"), expiresAt: null, sourceOrderId: null, revokedAt: null, reminderSentAt: null, createdAt: new Date() });
+    await EntitlementModel.create([entitlement("mock_premium", null), entitlement("mock_premium", "IELTS")]);
+    expect(await tutorAllowance(student.id, time.clock.now())).toMatchObject({ limit: 5, premium: false });
+    await EntitlementModel.create([entitlement("ai_premium", null)]);
     expect(await tutorAllowance(student.id, time.clock.now())).toMatchObject({ limit: 15, premium: true, used: 0 });
     for (let i = 0; i < 15; i += 1) expectOk(await runAs(practiceDefinition, practice(), student, deps));
     expect(await runAs(practiceDefinition, practice(), student, deps)).toMatchObject({ ok: false, status: 429 });

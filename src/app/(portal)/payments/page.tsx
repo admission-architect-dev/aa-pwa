@@ -43,8 +43,7 @@ async function PaymentsContent() {
               <li key={item.id} className="rounded-card border border-line bg-surface p-4">
                 <p className="font-semibold">{item.label}</p>
                 <p className="text-sm text-ink-muted">
-                  {item.remaining === null ? "Unlimited" : `${item.remaining} left`}
-                  {item.expiresAt ? `, until ${formatDate(item.expiresAt)}` : ""}
+                  {item.exam && item.expiresAt ? `Until ${formatDate(item.expiresAt)}` : `${item.remaining === null ? "Unlimited" : `${item.remaining} left`}${item.expiresAt ? `, until ${formatDate(item.expiresAt)}` : ""}`}
                 </p>
               </li>
             ))}

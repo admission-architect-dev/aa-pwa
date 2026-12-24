@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { VIRTUAL_INTERNSHIPS_PATH } from "@/features/content/constants/services";
 import { getInternshipCourse } from "@/features/content/constants/virtual-internships";
+import { isExamSlug, PRACTICE_TESTS_PATH } from "@/features/practice-tests/exams";
 import { loginPathFor } from "@/lib/auth/next-path";
 import { stagingGate } from "@/lib/http/staging-gate";
 
@@ -73,6 +74,13 @@ function isUnknownInternship(pathname: string): boolean {
   return !getInternshipCourse(pathname.slice(VIRTUAL_INTERNSHIPS_PATH.length + 1));
 }
 
+/** The same for an address under /practice-tests that isn't one of the exams (its share image is). */
+function isUnknownExam(pathname: string): boolean {
+  if (!pathname.startsWith(`${PRACTICE_TESTS_PATH}/`)) return false;
+  const [slug = "", rest] = pathname.slice(PRACTICE_TESTS_PATH.length + 1).split("/");
+  return !(slug === "opengraph-image" || isExamSlug(slug)) || (rest !== undefined && rest !== "opengraph-image");
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
@@ -88,6 +96,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL(loginPathFor(`${pathname}${search}`), request.url));
   }
   if (isUnknownInternship(pathname)) return NextResponse.rewrite(new URL(`${VIRTUAL_INTERNSHIPS_PATH}/unknown/not-found`, request.url));
+  if (isUnknownExam(pathname)) return NextResponse.rewrite(new URL(`${PRACTICE_TESTS_PATH}/unknown/not-found`, request.url));
   return NextResponse.next();
 }
 

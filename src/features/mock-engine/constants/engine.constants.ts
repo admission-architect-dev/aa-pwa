@@ -27,6 +27,7 @@ export const QUESTION_TYPES = {
   short_answer: "Short answer",
   matching: "Matching",
   numeric: "Numeric entry",
+  blanks: "Several choices (every part must be right)",
   essay: "Essay",
 } as const;
 export type QuestionType = keyof typeof QUESTION_TYPES;
@@ -43,8 +44,13 @@ export const ORIGIN_LIST = Object.keys(ORIGINS) as [Origin, ...Origin[]];
 /** What an author can choose. Unchecked AI content only comes in with an uploaded beta test (owner, 24 Dec 2026). */
 export const AUTHOR_ORIGIN_LIST = ["in_house", "licensed", "ai_reviewed"] as const satisfies readonly Origin[];
 
-/** Shown to students wherever an uploaded beta test appears. */
-export const BETA_LABEL = "Beta: not yet checked by an IELTS teacher";
+/** Shown to students wherever an uploaded test appears, until an Admin marks it as checked. */
+export function betaLabel(exam: ExamKey): string {
+  return `Beta: not yet checked by ${exam === "IELTS" ? "an IELTS" : "a qualified"} teacher`;
+}
+
+/** What the Admin sees on an uploaded test. */
+export const CHECK_LABELS = { unchecked: "AI-written, not yet checked by a teacher", checked: "AI-written, checked by a teacher" } as const;
 
 export const FORM_MODES = { full: "Full mock", practice: "Practice set" } as const;
 export type FormMode = keyof typeof FORM_MODES;
@@ -65,5 +71,9 @@ export const PRACTICE_REPEATS_PER_DAY = 3;
 export const PRACTICE_STARTS_PER_HOUR = 20;
 export const MAX_ESSAY_CHARS = 20_000;
 export const MAX_TEXT_ANSWER = 200;
+/** A chosen option, which can be a whole sentence. */
+export const MAX_CHOICE_ANSWER = 600;
+/** Listening: how often a recording may be asked for before it starts, and again to carry on after it started. */
+export const AUDIO_TRIES = 5;
 /** MOCK-07: AI tries per essay before it goes to a human. */
 export const ESSAY_AI_TRIES = 3;

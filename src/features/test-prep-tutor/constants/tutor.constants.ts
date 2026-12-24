@@ -1,4 +1,4 @@
-import { EXAMS, type ExamKey } from "@/features/mock-engine/constants/engine.constants";
+import { EXAM_LIST, type EXAMS, type ExamKey } from "@/features/mock-engine/constants/engine.constants";
 import { formatPakistanTime12 } from "@/lib/time/format-date";
 
 /**
@@ -43,4 +43,15 @@ export function tutorLimitMessage({ limit, premium, premiumForSale, resetsAt }: 
 
 export function isTutorSection(exam: ExamKey, section: string): boolean {
   return (TUTOR_SECTIONS[exam] as readonly string[]).includes(section);
+}
+
+/** Opens the tutor with the exam and section already chosen. Opening it uses no question. */
+export function tutorHref(exam: ExamKey, section?: string): string {
+  return `/test-prep?${new URLSearchParams({ exam, ...(section && isTutorSection(exam, section) ? { section } : {}) })}`;
+}
+
+/** The choice in the page's address; anything unknown falls back to the first exam or section. */
+export function tutorStart(exam: string | string[] | undefined, section: string | string[] | undefined): { exam: ExamKey; section: string } {
+  const chosen = EXAM_LIST.find((key) => key === exam) ?? "IELTS";
+  return { exam: chosen, section: typeof section === "string" && isTutorSection(chosen, section) ? section : (TUTOR_SECTIONS[chosen][0] as string) };
 }

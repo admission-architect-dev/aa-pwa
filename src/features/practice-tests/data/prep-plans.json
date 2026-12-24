@@ -1,0 +1,321 @@
+{
+ "plans": {
+  "ielts": {
+   "title": "8-week IELTS study plan",
+   "rhythm": "About 45 minutes a day, five or six days a week.",
+   "adjust": [
+    "Below band 5: start with 4 extra weeks of grammar, vocabulary and easy listening.",
+    "Band 5 to 6.5: follow the 8 weeks as they are.",
+    "Band 7 or more: use weeks 1, 5, 7 and 8 only."
+   ],
+   "weeks": [
+    [
+     "Find your level",
+     "Take our practice test. Go through your results and set a goal for each part.",
+     "You know your level and your three weakest skills"
+    ],
+    [
+     "Reading",
+     "Find answers quickly. Learn the difference between False and Not given. Match headings.",
+     "One passage in 20 minutes"
+    ],
+    [
+     "Listening",
+     "Predict the answer before you hear it. Practise numbers, spelling and changes of mind.",
+     "8 out of 10 in Part 1"
+    ],
+    [
+     "Writing Task 1",
+     "Choose the main features of a chart. Compare them, and don't list every number.",
+     "150 words in 20 minutes"
+    ],
+    [
+     "Writing Task 2",
+     "Plan for 5 minutes. Put one main idea in each paragraph. Write one full essay against the clock.",
+     "A complete essay in 40 minutes"
+    ],
+    [
+     "Speaking",
+     "Give longer answers with reasons. Practise the two-minute talk out loud and record yourself.",
+     "A two-minute talk without stopping"
+    ],
+    [
+     "Fix your weak points",
+     "Work only on the weakest skills in your results. Do each one against the clock.",
+     "Your three weakest skills have improved"
+    ],
+    [
+     "Official practice and test day",
+     "Take a free official practice test. Review it, rest, and check your ID and test centre.",
+     "You are ready for the real test"
+    ]
+   ]
+  },
+  "sat": {
+   "title": "SAT: 8-week self-study plan",
+   "rhythm": "About 45 minutes a day, five days a week.",
+   "adjust": [
+    "If your maths is stronger, spend three days a week on Reading and Writing.",
+    "If your English is stronger, spend three days a week on Math."
+   ],
+   "weeks": [
+    [
+     "Find your level",
+     "Take our practice test. Write down the question types that you got wrong.",
+     "A list of your weak skills"
+    ],
+    [
+     "Reading: main idea and evidence",
+     "Read short texts and say the main point in one sentence before you look at the choices.",
+     "You can explain why each wrong choice is wrong"
+    ],
+    [
+     "Grammar rules",
+     "Agreement, joining sentences, commas, colons and semicolons.",
+     "You can name the rule in each question"
+    ],
+    [
+     "Algebra",
+     "Linear equations, lines and systems of equations.",
+     "Most questions done in under 90 seconds"
+    ],
+    [
+     "Advanced maths",
+     "Quadratics, functions and exponential growth.",
+     "You can choose the quickest method"
+    ],
+    [
+     "Data, geometry and trigonometry",
+     "Percentages, averages, probability, circles and triangles.",
+     "No mistakes in reading tables"
+    ],
+    [
+     "Full official practice test",
+     "Take one in the official app, with the real timing. Review every mistake.",
+     "A real score to compare with your goal"
+    ],
+    [
+     "Final review",
+     "Repeat your weak skills. Take a second official test, then rest.",
+     "You are ready for the real test"
+    ]
+   ]
+  },
+  "gre": {
+   "title": "GRE: 8-week self-study plan",
+   "rhythm": "About one hour a day, five days a week, plus 10 new words a day.",
+   "adjust": [
+    "If you haven't studied maths for some years, start with two extra weeks of basic maths.",
+    "If English isn't your first language, start the word list a month earlier."
+   ],
+   "weeks": [
+    [
+     "Find your level",
+     "Take our practice test and write the essay. Start your word list.",
+     "A list of your weak skills"
+    ],
+    [
+     "Basic maths",
+     "Percentages, ratios, exponents and number properties.",
+     "You can do these without notes"
+    ],
+    [
+     "Text completion and word pairs",
+     "Guess your own word first, then look at the choices.",
+     "You use clues in the sentence, not guesses"
+    ],
+    [
+     "Quantitative comparison",
+     "Test zero, negatives and fractions before you answer.",
+     "You know when the answer can't be determined"
+    ],
+    [
+     "Reading",
+     "Find the purpose of each paragraph. Look for the author's limits and doubts.",
+     "You can state the main point in one line"
+    ],
+    [
+     "Data and word problems",
+     "Tables, graphs, rates and counting.",
+     "Each question set done on time"
+    ],
+    [
+     "Essay and full official test",
+     "Plan for 3 minutes and give a clear opinion. Take a free official test.",
+     "A real score to compare with your goal"
+    ],
+    [
+     "Final review",
+     "Repeat your weak skills and your word list. Take a second official test.",
+     "You are ready for the real test"
+    ]
+   ]
+  },
+  "gmat": {
+   "title": "GMAT: 8-week self-study plan",
+   "rhythm": "About one hour a day, five days a week, and two hours on one weekend day.",
+   "adjust": [
+    "If your maths is strong, give more time to Data Insights.",
+    "If you work full time, spread the plan over 12 weeks."
+   ],
+   "weeks": [
+    [
+     "Find your level",
+     "Take our practice test. Mark each mistake: knowledge, reading or time.",
+     "You know why you lose marks"
+    ],
+    [
+     "Quantitative basics",
+     "Ratios, percentages, rates and number properties.",
+     "You can do these without a calculator"
+    ],
+    [
+     "Quantitative problems",
+     "Mixtures, inequalities, speed and counting.",
+     "About 2 minutes for each question"
+    ],
+    [
+     "Critical reasoning",
+     "Find the conclusion first, then the gap in the argument.",
+     "You can say what the argument assumes"
+    ],
+    [
+     "Reading",
+     "Read for purpose and structure, not for every detail.",
+     "Three questions in about 6 minutes"
+    ],
+    [
+     "Data Insights",
+     "Data sufficiency, tables, graphs and two-part questions.",
+     "You stop as soon as you have enough information"
+    ],
+    [
+     "Full official practice exam",
+     "Take a free official exam with the real timing.",
+     "A real score to compare with your goal"
+    ],
+    [
+     "Final review",
+     "Work on your weak skills. Take the second free exam, then rest.",
+     "You are ready for the real test"
+    ]
+   ]
+  },
+  "ucat": {
+   "title": "UCAT: 8-week self-study plan",
+   "rhythm": "30 to 45 minutes a day, six days a week. Short and regular is better than long.",
+   "adjust": [
+    "If you run out of time, practise in short timed sets from week 2.",
+    "If you are accurate but slow, learn to skip a hard question and come back."
+   ],
+   "weeks": [
+    [
+     "Find your level",
+     "Take our practice test. Read the official guide to the four parts.",
+     "You know which part costs you most"
+    ],
+    [
+     "Verbal Reasoning",
+     "Look for key words. Learn the difference between False and Can't tell.",
+     "Four questions in 2 minutes"
+    ],
+    [
+     "Decision Making",
+     "Draw quick diagrams for logic and groups.",
+     "You can explain each answer"
+    ],
+    [
+     "Quantitative Reasoning",
+     "Tables, percentages and speed, with the on-screen calculator.",
+     "About 40 seconds for each question"
+    ],
+    [
+     "Situational Judgement",
+     "Read the official guidance on good medical practice. Put the patient's safety first.",
+     "You can explain why a response is appropriate"
+    ],
+    [
+     "Speed",
+     "Do timed sets for every part. Practise skipping and guessing.",
+     "No blank answers"
+    ],
+    [
+     "Full official mock",
+     "Take an official practice test in one sitting.",
+     "A real score to compare with other applicants"
+    ],
+    [
+     "Final review",
+     "Take two more official tests. Rest the day before.",
+     "You are ready. You can take it only once a year"
+    ]
+   ]
+  },
+  "lnat": {
+   "title": "LNAT: 6-week self-study plan",
+   "rhythm": "About 45 minutes a day, five days a week.",
+   "adjust": [
+    "If you don't read newspapers, begin with opinion articles now.",
+    "If essays are your weak point, write two a week from week 1."
+   ],
+   "weeks": [
+    [
+     "Find your level",
+     "Take our practice test and write one essay.",
+     "You know how you read and argue under time"
+    ],
+    [
+     "Read arguments",
+     "Read one opinion article a day. Write its main claim, its reasons and one weakness.",
+     "You can sum up an article in one sentence"
+    ],
+    [
+     "Question types",
+     "Main argument, assumption, meaning in context and what would weaken it.",
+     "You can explain why four choices are wrong"
+    ],
+    [
+     "Essay",
+     "Take a clear position. Give two strong reasons and answer the best objection.",
+     "A planned essay in 40 minutes"
+    ],
+    [
+     "Full official practice test",
+     "Take one with the real timing. Read the official comments on essays.",
+     "A real score out of 42"
+    ],
+    [
+     "Final review",
+     "Take a second official test and write one last essay.",
+     "You are ready. You can take it only once a cycle"
+    ]
+   ]
+  }
+ },
+ "officialPractice": {
+  "ielts": [
+   "British Council practice tests",
+   "https://takeielts.britishcouncil.org/prepare/ielts-free-practice-mock-tests/academic/listening"
+  ],
+  "sat": [
+   "College Board Bluebook app",
+   "https://bluebook.app.collegeboard.org"
+  ],
+  "gre": [
+   "ETS POWERPREP",
+   "https://www.ets.org/gre/test-takers/general-test/prepare/powerprep.html"
+  ],
+  "gmat": [
+   "Official starter kit",
+   "https://www.mba.com/exam-prep/gmat-official-starter-kit-practice-exams-1-and-2-free"
+  ],
+  "ucat": [
+   "UCAT practice tests",
+   "https://www.ucat.ac.uk/prepare/practice-tests/"
+  ],
+  "lnat": [
+   "LNAT preparation",
+   "https://lnat.ac.uk/how-to-prepare/"
+  ]
+ }
+}

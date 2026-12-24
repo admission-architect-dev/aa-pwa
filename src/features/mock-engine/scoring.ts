@@ -8,7 +8,7 @@ import type { QuestionType } from "./constants/engine.constants";
  */
 export type ScorableQuestion = {
   type: QuestionType;
-  /** single/TFNG: the right option; multiple: every right option; gap/short: accepted variants; matching: one answer per prompt, in order; numeric: the value. */
+  /** single/TFNG: the right option; multiple: every right option; gap/short: accepted variants; matching and blanks: one answer per prompt, in order; numeric: the value. */
   answer: string[];
   /** Numeric only: allowed difference. */
   tolerance: number;
@@ -16,6 +16,9 @@ export type ScorableQuestion = {
   marks: number;
   /** Multiple choice: true = a mark per right option minus wrong ones (floor 0); false = all or nothing. */
   partialCredit: boolean;
+  /** UCAT Situational Judgement: `options` is a four-step scale, and the step next to the right one on the same side gets half. */
+  halfForNeighbour?: boolean;
+  options?: string[];
 };
 
 export type AnswerValue = string | string[];
@@ -30,11 +33,14 @@ function asList(value: AnswerValue | undefined): string[] {
 }
 
 function parseNumber(value: string): number | null {
-  const text = value.trim().replace(/,/g, "");
+  const text = value.replace(/[,\s%]/g, "");
   if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(text)) return null;
   const parsed = Number(text);
   return Number.isFinite(parsed) ? parsed : null;
 }
+
+/** A typed answer: a full stop at the end doesn't matter. */
+const typed = (value: string) => normaliseText(value).replace(/\.$/, "");
 
 /** Marks for one answer (0…question.marks). Essays are graded elsewhere (MOCK-07). */
 export function scoreQuestion(question: ScorableQuestion, given: AnswerValue | undefined): number {
@@ -42,13 +48,18 @@ export function scoreQuestion(question: ScorableQuestion, given: AnswerValue | u
     case "single_choice":
     case "true_false_not_given": {
       const [value] = asList(given);
-      return value !== undefined && question.answer.some((accepted) => normaliseText(accepted) === normaliseText(value)) ? question.marks : 0;
+      if (value === undefined) return 0;
+      if (question.answer.some((accepted) => normaliseText(accepted) === normaliseText(value))) return question.marks;
+      if (!question.halfForNeighbour) return 0;
+      const step = (option: string | undefined) => (question.options ?? []).findIndex((candidate) => normaliseText(candidate) === normaliseText(option ?? ""));
+      const [chosen, right] = [step(value), step(question.answer[0])];
+      return chosen >= 0 && right >= 0 && Math.abs(chosen - right) === 1 && Math.floor(chosen / 2) === Math.floor(right / 2) ? question.marks / 2 : 0;
     }
     case "gap_fill":
     case "short_answer": {
       const [value] = asList(given);
-      if (value === undefined || normaliseText(value) === "") return 0;
-      return question.answer.some((accepted) => normaliseText(accepted) === normaliseText(value)) ? question.marks : 0;
+      if (value === undefined || typed(value) === "") return 0;
+      return question.answer.some((accepted) => typed(accepted) === typed(value)) ? question.marks : 0;
     }
     case "numeric": {
       const [value] = asList(given);
@@ -71,6 +82,11 @@ export function scoreQuestion(question: ScorableQuestion, given: AnswerValue | u
       if (question.answer.length === 0) return 0;
       const correct = question.answer.filter((accepted, index) => values[index] !== undefined && normaliseText(values[index] ?? "") === normaliseText(accepted)).length;
       return (correct / question.answer.length) * question.marks;
+    }
+    case "blanks": {
+      const values = asList(given);
+      const right = question.answer.length > 0 && question.answer.every((accepted, index) => normaliseText(values[index] ?? "") === normaliseText(accepted));
+      return right ? question.marks : 0;
     }
     case "essay":
       return 0;
