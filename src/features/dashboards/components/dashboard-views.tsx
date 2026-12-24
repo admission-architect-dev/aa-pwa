@@ -179,7 +179,7 @@ export async function StudentHome({ user }: { user: SessionUser }) {
           </DashCard>
 
           <DashCard id="scores" title="Test scores" href="/mock-tests" linkText="Practise">
-            {data.scores.length === 0 ? muted("No scores yet. Try a mock test.") : null}
+            {data.scores.length === 0 ? muted("No scores yet.") : null}
             {data.scores.length > 0 ? (
               <ul className="grid grid-cols-2 gap-2">
                 {data.scores.map((score) => (

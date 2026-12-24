@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { EmptyState } from "@/components/feedback/empty-state";
+import { isForSale } from "@/features/payments/server/catalog";
 import type { SessionUser } from "@/lib/auth/session";
 import { getServerDeps } from "@/lib/server-deps";
 
@@ -10,7 +11,8 @@ import { PsyBankModel } from "../server/psy.model";
 import { activeBank, type FullReport, latestReport, type SummaryReport } from "../server/psy";
 import { BankForm, CareerTestRunner, ExplainButton, UnlockButton } from "./career-test";
 
-function Report({ report, staff }: { report: SummaryReport | FullReport; staff: boolean }) {
+/** `forSale`: the full report can be bought now, so the student sees the link to buy it. */
+export function Report({ report, staff, forSale = false }: { report: SummaryReport | FullReport; staff: boolean; forSale?: boolean }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="rounded-card border border-line bg-surface p-5">
@@ -81,10 +83,15 @@ function Report({ report, staff }: { report: SummaryReport | FullReport; staff: 
         <UnlockButton resultId={report.id} />
       ) : (
         <div className="rounded-card border border-dashed border-line-strong p-4 text-sm">
-          The full report adds your scores for all six interests, matching careers and subjects, and a personal explanation. Ask your counsellor to unlock it, or{" "}
-          <Link href="/payments" className="font-semibold text-brand-strong underline">
-            get the full report
-          </Link>
+          The full report adds your scores for all six interests, matching careers and subjects, and a personal explanation. Ask your counsellor to unlock it
+          {forSale ? (
+            <>
+              , or{" "}
+              <Link href="/payments" className="font-semibold text-brand-strong underline">
+                get the full report
+              </Link>
+            </>
+          ) : null}
           .
         </div>
       )}
@@ -94,11 +101,12 @@ function Report({ report, staff }: { report: SummaryReport | FullReport; staff: 
 
 /** The student's page: their latest result, or the test. `?retake=1` shows the test again. */
 export async function CareerTestHome({ user, retake }: { user: SessionUser; retake: boolean }) {
-  const report = await latestReport(user, user.id, getServerDeps().clock.now());
+  const now = getServerDeps().clock.now();
+  const [report, forSale] = await Promise.all([latestReport(user, user.id, now), isForSale(["psy_full_report"], now)]);
   if (report && !retake) {
     return (
       <div className="mt-6 flex flex-col gap-6">
-        <Report report={report} staff={false} />
+        <Report report={report} staff={false} forSale={forSale} />
         <p>
           <Link href="/career-test?retake=1" className="text-sm underline">
             Take the test again

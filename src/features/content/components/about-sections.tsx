@@ -23,7 +23,7 @@ import { joinLabel } from "./home-hero";
 const WHAT_WE_DO = [
   { title: "Guidance, made personal", text: "A university finder that explains every match, and counsellors who build an application strategy around each student." },
   { title: "AI that knows its limits", text: "An assistant that answers from our own published guides, labels general answers clearly, and hands over to a person when it matters." },
-  { title: "Test preparation", text: "Mock tests and IELTS Speaking practice with instant, estimated feedback." },
+  { title: "Test preparation", text: "IELTS Speaking practice and an AI tutor, with instant, estimated feedback." },
   { title: "Virtual internships", text: "Four-week supervised projects for students aged 13 to 18, with a mentor and a certificate." },
 ] as const;
 

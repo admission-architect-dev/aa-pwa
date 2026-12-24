@@ -6,6 +6,7 @@ import { z } from "zod";
 import { roundIelts } from "@/features/mock-engine/scoring";
 import { ORIGIN_LIST } from "@/features/mock-engine/constants/engine.constants";
 import { notify, sendQueuedEmails } from "@/features/notifications/server/notify";
+import { isForSale } from "@/features/payments/server/catalog";
 import { hasEntitlement } from "@/features/payments/server/entitlements";
 import { recordMockScore } from "@/features/profiles/server/profile";
 import { getSettings } from "@/features/settings/server/settings";
@@ -99,8 +100,13 @@ function nextUtcMidnight(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
 }
 
+/** The Full Speaking test card shows to students who have it, and to everyone once Speaking premium is for sale. */
+export async function showFullSpeaking(user: SessionUser, now: Date): Promise<boolean> {
+  return (await hasEntitlement(user.id, "speaking_premium", now)) || (await isForSale(["speaking_premium"], now));
+}
+
 /**
- * Full tests need Speaking premium; free users get Part 2 practice. The daily
+ * Full tests need Speaking premium; free users get Part 2 cue card practice. The daily
  * limit is one atomic conditional increment, so parallel starts can't pass it.
  */
 export const startSpeakingDefinition = {
@@ -115,7 +121,9 @@ export const startSpeakingDefinition = {
     await assertGuardianConsent(user, ctx.deps);
     const now = ctx.deps.clock.now();
     const premium = await hasEntitlement(user.id, "speaking_premium", now);
-    if (input.mode === "full" && !premium) throw new AppError("ENTITLEMENT_REQUIRED", "Full Speaking tests are part of Speaking premium.");
+    if (input.mode === "full" && !premium) {
+      throw new AppError("ENTITLEMENT_REQUIRED", (await isForSale(["speaking_premium"], now)) ? "Full Speaking tests are part of Speaking premium." : "Full Speaking tests aren't available yet.");
+    }
     const settings = await getSettings();
     const limit = input.mode === "full" ? settings["limits.speakingPerDay"] : premium ? settings["limits.speakingPerDay"] : settings["limits.speakingFreePerDay"];
     const quotaKey = `${user.id}:${input.mode}:${now.toISOString().slice(0, 10)}`;

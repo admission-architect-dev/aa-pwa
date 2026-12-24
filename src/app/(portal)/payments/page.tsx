@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { isWaitingForParent } from "@/features/auth/components/needs-approval";
 import { BuyForm } from "@/features/payments/components/checkout-controls";
 import { formatDate, OrderStatusBadge } from "@/features/payments/components/order-labels";
-import { PRODUCT_TYPES } from "@/features/payments/constants/payment.constants";
+import { PRODUCT_TYPES, SHOP_TYPES } from "@/features/payments/constants/payment.constants";
 import { formatMoney } from "@/features/payments/money";
 import { listProducts } from "@/features/payments/server/catalog";
 import { listLiveEntitlements } from "@/features/payments/server/entitlements";
@@ -21,9 +21,6 @@ export const metadata: Metadata = {
   description: "What you've bought, your access and your invoices.",
 };
 
-/** Products bought from this page; sessions, services and internships are bought from their own pages. */
-const SHOP_TYPES = new Set(["package", "digital", "subscription"]);
-
 async function PaymentsContent() {
   const user = await requireUser();
   const now = getServerDeps().clock.now();
@@ -33,7 +30,7 @@ async function PaymentsContent() {
     listInvoicesForUser(user.id),
     listProducts(now),
   ]);
-  const shop = products.filter((product) => SHOP_TYPES.has(product.type) && product.prices.length > 0);
+  const shop = products.filter((product) => SHOP_TYPES.includes(product.type) && product.prices.length > 0);
   return (
     <div className="mt-8 flex flex-col gap-12">
       <section aria-labelledby="access-title">

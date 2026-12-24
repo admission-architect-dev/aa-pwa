@@ -13,7 +13,7 @@ type Tool = { title: string; text: string; icon: LucideIcon; tone?: "gold"; href
 /** Tools inside a free account (no links where a sign-in is needed). Copy from A-Home. */
 const TOOLS: readonly Tool[] = [
   { title: "Archie, your AI guide", text: "Answers from our published guides, with a counsellor one click away.", icon: MessageCircle },
-  { title: "IELTS & test prep", text: "Mock tests and Speaking practice with an estimated band and feedback.", icon: Mic },
+  { title: "IELTS & test prep", text: "Speaking practice and an AI tutor, with estimated scores and feedback.", icon: Mic },
   { title: "Document vault", text: "Upload once, private by default, approved by your counsellor.", icon: FileText },
   { title: "Virtual internships", text: "Four-week supervised projects for ages 13 to 18, with a certificate.", icon: Briefcase, tone: "gold", href: VIRTUAL_INTERNSHIPS_PATH },
 ];

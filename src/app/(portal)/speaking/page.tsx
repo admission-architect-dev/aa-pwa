@@ -3,9 +3,10 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
-import { StartSpeakingButton } from "@/features/speaking-ai/components/speaking-controls";
-import { listOwnSpeaking } from "@/features/speaking-ai/server/speaking";
+import { SpeakingOptions } from "@/features/speaking-ai/components/speaking-options";
+import { listOwnSpeaking, showFullSpeaking } from "@/features/speaking-ai/server/speaking";
 import { requireUser } from "@/lib/auth/require";
+import { getServerDeps } from "@/lib/server-deps";
 import { DISPLAY_TIME_ZONE } from "@/lib/time/format-date";
 
 export const metadata: Metadata = {
@@ -18,21 +19,10 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZ
 
 async function Speaking() {
   const user = await requireUser();
-  const attempts = await listOwnSpeaking(user);
+  const [attempts, showFull] = await Promise.all([listOwnSpeaking(user), showFullSpeaking(user, getServerDeps().clock.now())]);
   return (
     <div className="mt-6 flex flex-col gap-10">
-      <div className="flex flex-wrap gap-4">
-        <div className="rounded-card border border-line bg-surface p-5">
-          <h2 className="font-bold">Part 2 practice</h2>
-          <p className="mt-1 max-w-sm text-ink-muted">One cue card: plan for a minute, then speak for up to two.</p>
-          <div className="mt-3"><StartSpeakingButton mode="part2" label="Practise Part 2" /></div>
-        </div>
-        <div className="rounded-card border border-line bg-surface p-5">
-          <h2 className="font-bold">Full Speaking test</h2>
-          <p className="mt-1 max-w-sm text-ink-muted">All three parts, about 11 to 14 minutes. Part of Speaking premium.</p>
-          <div className="mt-3"><StartSpeakingButton mode="full" label="Start a full test" /></div>
-        </div>
-      </div>
+      <SpeakingOptions showFull={showFull} />
       <p className="text-sm text-ink-muted">
         Scores are estimates from our AI, not official IELTS results. Pronunciation is an indicative estimate. Recordings are deleted after 90 days.
       </p>

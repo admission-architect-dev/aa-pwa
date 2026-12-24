@@ -37,6 +37,12 @@ export function formatPakistanTime(instant: Date): string {
   return `${toLocalParts(instant, DISPLAY_TIME_ZONE).time} Pakistan time`;
 }
 
+/** "5:00 am Pakistan time": the same clock time as people say it. */
+export function formatPakistanTime12(instant: Date): string {
+  const [hour = 0, minute = 0] = toLocalParts(instant, DISPLAY_TIME_ZONE).time.split(":").map(Number);
+  return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "am" : "pm"} Pakistan time`;
+}
+
 /** "1 Feb 2027, 14:30" in Pakistan time. A calendar date has no time, so it's just the date. */
 export function formatDateTime(value: DateInput): string {
   const parts = partsOf(value);
