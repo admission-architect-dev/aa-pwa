@@ -1,0 +1,326 @@
+{
+ "ielts": {
+  "name": "IELTS Academic",
+  "menuLine": "English test for study abroad",
+  "intro": "IELTS shows universities that you can study in English. For most students applying abroad, it is the first test to plan.",
+  "usedFor": "Admission to universities that teach in English, and proof of English for many student visas. Each university and visa has its own rules, so always check them.",
+  "whyItMatters": "Without the score a university asks for, a good academic record may not be enough. Many courses also set a minimum for each part, not only the overall band.",
+  "howItHelps": [
+   "Meets the English condition of an offer",
+   "Opens courses that ask for a higher band",
+   "May save you from taking an extra English course first"
+  ],
+  "goodToKnow": "A high band does not replace good grades. It removes a barrier.",
+  "whoShouldTakeIt": "Students whose course asks for proof of English. Some universities accept other tests or your school English.",
+  "facts": [
+   [
+    "Score",
+    "0 to 9, in half bands"
+   ],
+   [
+    "Valid for",
+    "2 years is recommended"
+   ],
+   [
+    "Best time to take it",
+    "6 to 9 months before your course starts, or earlier for early deadlines"
+   ]
+  ],
+  "realTestParts": [
+   {
+    "part": "Listening",
+    "what": "40 questions",
+    "minutes": 30
+   },
+   {
+    "part": "Reading",
+    "what": "40 questions",
+    "minutes": 60
+   },
+   {
+    "part": "Writing",
+    "what": "2 tasks",
+    "minutes": 60
+   },
+   {
+    "part": "Speaking",
+    "what": "3 parts, with an examiner",
+    "minutes": 14
+   }
+  ],
+  "source": [
+   "ielts.org",
+   "https://ielts.org/take-a-test/test-types/ielts-academic-test"
+  ],
+  "ourPracticeTest": [
+   "All four parts, about 2 hours 45 minutes",
+   "Every answer explained at the end",
+   "Your answers are saved as you go"
+  ]
+ },
+ "sat": {
+  "name": "SAT",
+  "menuLine": "Bachelor's degrees, mainly in the USA",
+  "intro": "The SAT tests the reading, writing and maths you learn at school. US universities use it to compare students from different school systems.",
+  "usedFor": "Bachelor's admission in the USA, and in some universities in other countries. Some scholarships also look at it.",
+  "whyItMatters": "Your school marks may be hard for a US university to compare. The SAT gives them one score they already understand.",
+  "howItHelps": [
+   "Supports your grades with a score they know",
+   "Can strengthen a scholarship application",
+   "Shows you are ready for university maths and reading"
+  ],
+  "goodToKnow": "Many US universities let you choose whether to send a score. Send it when it makes your application stronger.",
+  "whoShouldTakeIt": "Students applying for a bachelor's degree in the USA, or to a university that asks for it.",
+  "facts": [
+   [
+    "Score",
+    "400 to 1600"
+   ],
+   [
+    "Two sections",
+    "200 to 800 each"
+   ],
+   [
+    "Best time to take it",
+    "The year before you apply, so you can take it again"
+   ]
+  ],
+  "realTestParts": [
+   {
+    "part": "Reading and Writing",
+    "what": "54 questions",
+    "minutes": 64
+   },
+   {
+    "part": "Math",
+    "what": "44 questions",
+    "minutes": 70
+   }
+  ],
+  "source": [
+   "College Board",
+   "https://satsuite.collegeboard.org/sat/whats-on-the-test/structure"
+  ],
+  "ourPracticeTest": [
+   "27 questions, about 37 minutes",
+   "Every question type included",
+   "Answers explained at the end"
+  ]
+ },
+ "gre": {
+  "name": "GRE General Test",
+  "menuLine": "Master's and PhD",
+  "intro": "The GRE tests how you reason with words and numbers, and how you write an argument. It is used for many master's and PhD courses.",
+  "usedFor": "Master's, PhD, business and some law programmes, mostly in the USA. Some programmes don't ask for it.",
+  "whyItMatters": "It lets a university compare graduates from different countries and subjects on the same scale.",
+  "howItHelps": [
+   "Can balance a lower CGPA",
+   "Shows maths strength if your degree had little maths",
+   "Can support funding or fellowship applications"
+  ],
+  "goodToKnow": "Check each course first. If a course does not look at the GRE, your time is better spent on your statement.",
+  "whoShouldTakeIt": "Graduates applying to courses that ask for it or say it's optional.",
+  "facts": [
+   [
+    "Score",
+    "130 to 170 each for Verbal and Quantitative, and 0 to 6 for Writing"
+   ],
+   [
+    "Valid for",
+    "5 years"
+   ],
+   [
+    "Best time to take it",
+    "3 to 6 months before your deadline"
+   ]
+  ],
+  "realTestParts": [
+   {
+    "part": "Writing",
+    "what": "1 essay",
+    "minutes": 30
+   },
+   {
+    "part": "Verbal Reasoning",
+    "what": "27 questions",
+    "minutes": 41
+   },
+   {
+    "part": "Quantitative Reasoning",
+    "what": "27 questions",
+    "minutes": 47
+   }
+  ],
+  "source": [
+   "ETS",
+   "https://www.ets.org/gre/test-takers/general-test/prepare/test-structure.html"
+  ],
+  "ourPracticeTest": [
+   "20 questions, about 33 minutes",
+   "One essay, 30 minutes",
+   "Answers explained at the end"
+  ]
+ },
+ "gmat": {
+  "name": "GMAT",
+  "menuLine": "MBA and business master's",
+  "intro": "The GMAT is made for business schools. It tests maths, reasoning and how well you make decisions from data.",
+  "usedFor": "MBA and business master's courses around the world, such as finance and management.",
+  "whyItMatters": "Business classes move fast and use numbers. The score tells the school you can keep up.",
+  "howItHelps": [
+   "Makes you more competitive at selective business schools",
+   "May support a scholarship application",
+   "Shows you are serious about business study"
+  ],
+  "goodToKnow": "Many business schools accept the GRE too. Choose the one that suits your strengths.",
+  "whoShouldTakeIt": "Applicants to an MBA or business master's that asks for the GMAT or GRE.",
+  "facts": [
+   [
+    "Score",
+    "205 to 805"
+   ],
+   [
+    "Valid for",
+    "5 years"
+   ],
+   [
+    "Best time to take it",
+    "3 to 6 months before your deadline"
+   ]
+  ],
+  "realTestParts": [
+   {
+    "part": "Quantitative",
+    "what": "21 questions",
+    "minutes": 45
+   },
+   {
+    "part": "Verbal",
+    "what": "23 questions",
+    "minutes": 45
+   },
+   {
+    "part": "Data Insights",
+    "what": "20 questions",
+    "minutes": 45
+   }
+  ],
+  "source": [
+   "mba.com",
+   "https://www.mba.com/exams/gmat-exam/about/exam-structure"
+  ],
+  "ourPracticeTest": [
+   "20 questions, about 42 minutes",
+   "All three sections included",
+   "Answers explained at the end"
+  ]
+ },
+ "ucat": {
+  "name": "UCAT",
+  "menuLine": "Medicine and dentistry in the UK",
+  "intro": "The UCAT tests how you think under time pressure. Many UK medical and dental schools require it.",
+  "usedFor": "Choosing applicants for medicine and dentistry at UCAT universities, alongside grades and interviews.",
+  "whyItMatters": "Most applicants have top grades, so the UCAT can decide who gets an interview.",
+  "howItHelps": [
+   "Helps you choose universities where your score is competitive",
+   "Can bring you closer to an interview",
+   "Shows judgement as well as speed"
+  ],
+  "goodToKnow": "You can take it only once a year, so practise before you book, not after.",
+  "whoShouldTakeIt": "Students applying for medicine or dentistry at a university that uses the UCAT.",
+  "facts": [
+   [
+    "Score",
+    "900 to 2700, plus Band 1 to 4 for Situational Judgement"
+   ],
+   [
+    "Attempts",
+    "Once a year"
+   ],
+   [
+    "Valid for",
+    "One application cycle"
+   ]
+  ],
+  "realTestParts": [
+   {
+    "part": "Verbal Reasoning",
+    "what": "44 questions",
+    "minutes": 22
+   },
+   {
+    "part": "Decision Making",
+    "what": "35 questions",
+    "minutes": 37
+   },
+   {
+    "part": "Quantitative Reasoning",
+    "what": "36 questions",
+    "minutes": 26
+   },
+   {
+    "part": "Situational Judgement",
+    "what": "69 questions",
+    "minutes": 26
+   }
+  ],
+  "source": [
+   "UCAT",
+   "https://www.ucat.ac.uk/about-ucat/test-format-and-scoring/"
+  ],
+  "ourPracticeTest": [
+   "40 questions, 25 minutes",
+   "All four parts included",
+   "Answers explained at the end"
+  ]
+ },
+ "lnat": {
+  "name": "LNAT",
+  "menuLine": "Law at some UK universities",
+  "intro": "The LNAT tests how you read an argument and build your own. You don't need any knowledge of law.",
+  "usedFor": "Undergraduate law at universities that ask for it, including Oxford, LSE and King’s College London.",
+  "whyItMatters": "Law courses get many applicants with excellent grades. The LNAT shows how you think.",
+  "howItHelps": [
+   "Shows the reading and reasoning that law needs",
+   "The essay lets the university see your own voice",
+   "Some universities may use your essay at interview"
+  ],
+  "goodToKnow": "You can take it once a cycle and there is no pass mark, so go in prepared.",
+  "whoShouldTakeIt": "Students applying for a law degree at an LNAT university.",
+  "facts": [
+   [
+    "Score",
+    "Out of 42. The essay is read by the university"
+   ],
+   [
+    "Attempts",
+    "Once a cycle, September to June"
+   ],
+   [
+    "Valid for",
+    "One application cycle"
+   ]
+  ],
+  "realTestParts": [
+   {
+    "part": "Multiple choice",
+    "what": "42 questions on 12 passages",
+    "minutes": 95
+   },
+   {
+    "part": "Essay",
+    "what": "1 from a choice of 3",
+    "minutes": 40
+   }
+  ],
+  "source": [
+   "LNAT",
+   "https://lnat.ac.uk/what-is-lnat/test-format/"
+  ],
+  "ourPracticeTest": [
+   "14 questions on 4 passages, about 32 minutes",
+   "One essay, 40 minutes",
+   "Answers explained at the end"
+  ]
+ }
+}

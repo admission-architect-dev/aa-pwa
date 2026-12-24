@@ -113,9 +113,12 @@ function PracticeQuestion({ question, number }: { question: TutorQuestion; numbe
   );
 }
 
-function PracticeSet({ onAllowance }: { onAllowance: (allowance: TutorAllowance) => void }) {
-  const [exam, setExam] = useState<ExamKey>("IELTS");
-  const [section, setSection] = useState<string>(TUTOR_SECTIONS.IELTS[0]!);
+/** An exam and section chosen by the link that opened the page. */
+export type TutorStart = { exam: ExamKey; section: string };
+
+function PracticeSet({ start, onAllowance }: { start: TutorStart; onAllowance: (allowance: TutorAllowance) => void }) {
+  const [exam, setExam] = useState<ExamKey>(start.exam);
+  const [section, setSection] = useState<string>(start.section);
   const [difficulty, setDifficulty] = useState<Difficulty>("medium");
   const [count, setCount] = useState(3);
   const [focus, setFocus] = useState("");
@@ -192,8 +195,8 @@ function PracticeSet({ onAllowance }: { onAllowance: (allowance: TutorAllowance)
   );
 }
 
-function AskTutor({ onAllowance }: { onAllowance: (allowance: TutorAllowance) => void }) {
-  const [exam, setExam] = useState<ExamKey>("IELTS");
+function AskTutor({ start, onAllowance }: { start: TutorStart; onAllowance: (allowance: TutorAllowance) => void }) {
+  const [exam, setExam] = useState<ExamKey>(start.exam);
   const [question, setQuestion] = useState("");
   const [reply, setReply] = useState<{ question: string; answer: string; followUps: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -259,15 +262,15 @@ function AskTutor({ onAllowance }: { onAllowance: (allowance: TutorAllowance) =>
 }
 
 /** KB-09: the student's AI tutor. Nothing here is saved; answers are AI practice. */
-export function TutorWorkspace({ initialAllowance }: { initialAllowance: TutorAllowance }) {
+export function TutorWorkspace({ initialAllowance, start }: { initialAllowance: TutorAllowance; start: TutorStart }) {
   const [allowance, setAllowance] = useState(initialAllowance);
   return (
     <div className="mt-6 flex flex-col gap-10">
       <AllowanceNote allowance={allowance} />
-      <PracticeSet onAllowance={setAllowance} />
-      <AskTutor onAllowance={setAllowance} />
+      <PracticeSet start={start} onAllowance={setAllowance} />
+      <AskTutor start={start} onAllowance={setAllowance} />
       <p className="text-sm text-ink-muted">
-        The tutor is AI: questions are original practice, not real exam questions, and answers can contain mistakes. Check important points with your teacher or a counsellor. Timed practice tests appear on the <Link href="/mock-tests">Mock tests</Link> page.
+        The tutor is AI: questions are original practice, not real exam questions, and answers can contain mistakes. Check important points with your teacher or a counsellor. Timed practice tests appear on the <Link href="/mock-tests">Practice tests</Link> page.
       </p>
     </div>
   );

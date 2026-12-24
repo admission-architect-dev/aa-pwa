@@ -44,7 +44,7 @@ async function Attempt({ params }: { params: Promise<{ attemptId: string }> }) {
   if (result.beta) {
     return (
       <>
-        <PageHeader title={result.title} description="Your results. These are estimates, not an official score." />
+        <PageHeader title={result.title} description="Your results" />
         <PracticeTestResults result={result} beta={result.beta} />
         <p className="mt-8"><Link href="/mock-tests">Back to mock tests</Link></p>
       </>

@@ -576,3 +576,23 @@ export const audioEventDefinition = {
     return { ok: true as const };
   },
 } satisfies GuardDefinition<typeof audioEventSchema, { ok: true }>;
+
+const replaySchema = z.object({ attemptId: z.uuid(), stimulusId: z.uuid() });
+
+/** GET /api/v1/mock/replay: a recording from the caller's own practice test, once it's handed in. */
+export const replayDefinition = {
+  name: "mock.replay",
+  access: { kind: "authenticated" },
+  input: replaySchema,
+  handler: async (input, ctx) => {
+    const user = ctx.user;
+    if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+    const attempt = await ownAttempt(user, input.attemptId);
+    if (attempt.status === "in_progress" || !attempt.beta) throw new AppError("NOT_FOUND", "Not available.");
+    const used = await QuestionModel.exists({ _id: op({ $in: attempt.sections.flatMap((section) => section.questionIds) }), stimulusId: input.stimulusId });
+    const stimulus = used ? await StimulusModel.findById(input.stimulusId, { audioFileId: 1 }).lean() : null;
+    const file = stimulus?.audioFileId ? await readFile(stimulus.audioFileId) : null;
+    if (!file) throw new AppError("NOT_FOUND", "Not available.");
+    return { bytes: file.bytes, contentType: file.contentType };
+  },
+} satisfies GuardDefinition<typeof replaySchema, { bytes: Uint8Array; contentType: string }>;
