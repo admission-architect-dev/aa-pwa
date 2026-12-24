@@ -122,7 +122,7 @@ export function AssistantChat({
                 Estimate living costs
               </Link>
               <Link href="/ielts-sample" className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 text-brand no-underline hover:border-brand">
-                Try the free IELTS test
+                Try the free IELTS reading test
               </Link>
               <Link href="/contact?utm_source=assistant" className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 text-brand no-underline hover:border-brand">
                 Talk to a counsellor

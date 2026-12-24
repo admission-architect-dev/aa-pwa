@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/feedback/empty-state";
 import { buttonClassName } from "@/components/ui/button";
 import { StatusPill, type StatusTone } from "@/components/ui/status-pill";
 import { isWaitingForParent, NeedsApprovalNote } from "@/features/auth/components/needs-approval";
+import { INTERNSHIPS_SUMMARY, InternshipCourseCards } from "@/features/content/components/internship-course-cards";
 import { DocumentModel } from "@/features/document-vault/server/document.model";
 import { formatMoney } from "@/features/payments/money";
 import type { SessionUser } from "@/lib/auth/session";
@@ -87,6 +88,68 @@ function Section({ id, title, children }: { id: string; title: string; children:
 
 // ─── Students ──────────────────────────────────────────────────────────────
 
+type BrowseProps = { programmes: Awaited<ReturnType<typeof browseProgrammes>>; anyOpen: boolean; field?: string; maxWeeks?: number };
+
+/** Open programmes with their filters. With none open at all, our own virtual internships instead (owner, 24 Dec 2026). */
+export function BrowseProgrammes({ programmes, anyOpen, field, maxWeeks }: BrowseProps) {
+  if (!anyOpen) {
+    return (
+      <Section id="browse" title="Virtual internships">
+        <p className="text-ink-muted">{INTERNSHIPS_SUMMARY}</p>
+        <InternshipCourseCards />
+      </Section>
+    );
+  }
+  return (
+    <Section id="browse" title="Open programmes">
+      <form className="flex flex-wrap items-end gap-3 text-sm" method="get">
+        <label className="flex flex-col gap-1 font-semibold">
+          Field
+          <select name="field" defaultValue={field ?? ""} className="min-h-11 rounded-lg border border-line-strong bg-surface px-3">
+            <option value="">Any</option>
+            {FIELD_KEYS.map((key) => (
+              <option key={key} value={key}>
+                {FIELDS[key]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 font-semibold">
+          Up to
+          <select name="maxWeeks" defaultValue={maxWeeks ? String(maxWeeks) : ""} className="min-h-11 rounded-lg border border-line-strong bg-surface px-3">
+            <option value="">Any length</option>
+            {[4, 6, 8, 12].map((weeks) => (
+              <option key={weeks} value={weeks}>
+                {weeks} weeks
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit" className="min-h-11 rounded-lg border border-line-strong px-4 font-semibold">
+          Filter
+        </button>
+      </form>
+      {programmes.length === 0 ? <EmptyState title="No open programmes" description="New programmes are added as partners join. Check back soon." /> : null}
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {programmes.map((programme) => (
+          <li key={programme.id} className={CARD}>
+            <Link href={`/internships/${programme.id}`} className="font-semibold underline">
+              {programme.title}
+            </Link>
+            <p className="text-sm text-ink-muted">
+              {programme.partnerName} · {programme.fieldLabel} · {programme.durationWeeks} weeks · {programme.weeklyHours} h/week
+            </p>
+            <p className="text-sm">
+              Starts {formatDate(programme.startDate)} · apply by {formatDate(programme.deadline)} · {programme.fee ? formatMoney(programme.fee.amountMinor, programme.fee.currency) : "Free"}
+              {programme.rating !== null ? ` · ★ ${programme.rating}` : ""}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
 export async function StudentInternshipsHome({ user, filter }: { user: SessionUser; filter: { field?: string; maxWeeks?: string } }) {
   const field = FIELD_KEYS.find((key) => key === filter.field);
   const maxWeeks = filter.maxWeeks && /^\d{1,2}$/.test(filter.maxWeeks) ? Number(filter.maxWeeks) : undefined;
@@ -96,6 +159,8 @@ export async function StudentInternshipsHome({ user, filter }: { user: SessionUs
     listOwnEnrolments(user.id),
     listOwnCertificates(user, getServerDeps().env),
   ]);
+  // An empty filtered list doesn't mean nothing is open.
+  const anyOpen = programmes.length > 0 || ((field || maxWeeks) !== undefined && (await browseProgrammes({}, now())).length > 0);
   return (
     <div className="mt-6 flex flex-col gap-10">
       {enrolments.length > 0 ? (
@@ -150,52 +215,7 @@ export async function StudentInternshipsHome({ user, filter }: { user: SessionUs
           </ul>
         </Section>
       ) : null}
-      <Section id="browse" title="Open programmes">
-        <form className="flex flex-wrap items-end gap-3 text-sm" method="get">
-          <label className="flex flex-col gap-1 font-semibold">
-            Field
-            <select name="field" defaultValue={field ?? ""} className="min-h-11 rounded-lg border border-line-strong bg-surface px-3">
-              <option value="">Any</option>
-              {FIELD_KEYS.map((key) => (
-                <option key={key} value={key}>
-                  {FIELDS[key]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 font-semibold">
-            Up to
-            <select name="maxWeeks" defaultValue={maxWeeks ? String(maxWeeks) : ""} className="min-h-11 rounded-lg border border-line-strong bg-surface px-3">
-              <option value="">Any length</option>
-              {[4, 6, 8, 12].map((weeks) => (
-                <option key={weeks} value={weeks}>
-                  {weeks} weeks
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="submit" className="min-h-11 rounded-lg border border-line-strong px-4 font-semibold">
-            Filter
-          </button>
-        </form>
-        {programmes.length === 0 ? <EmptyState title="No open programmes" description="New programmes are added as partners join. Check back soon." /> : null}
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {programmes.map((programme) => (
-            <li key={programme.id} className={CARD}>
-              <Link href={`/internships/${programme.id}`} className="font-semibold underline">
-                {programme.title}
-              </Link>
-              <p className="text-sm text-ink-muted">
-                {programme.partnerName} · {programme.fieldLabel} · {programme.durationWeeks} weeks · {programme.weeklyHours} h/week
-              </p>
-              <p className="text-sm">
-                Starts {formatDate(programme.startDate)} · apply by {formatDate(programme.deadline)} · {programme.fee ? formatMoney(programme.fee.amountMinor, programme.fee.currency) : "Free"}
-                {programme.rating !== null ? ` · ★ ${programme.rating}` : ""}
-              </p>
-            </li>
-          ))}
-        </ul>
-      </Section>
+      <BrowseProgrammes programmes={programmes} anyOpen={anyOpen} field={field} maxWeeks={maxWeeks} />
     </div>
   );
 }

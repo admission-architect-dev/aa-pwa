@@ -5,12 +5,14 @@ import { describe, expect, it, vi } from "vitest";
 
 import { generateStaticParams } from "@/app/(public)/virtual-internships-for-students/[course]/page";
 import { CONTACT } from "@/config/contact";
+import { BrowseProgrammes } from "@/features/internships/components/internship-views";
 import { llmsText } from "@/lib/seo/llms";
 import { jsonLdFaq, jsonLdNodes, visibleFaq, visibleText } from "@/lib/seo/test-helpers";
 
 import { SERVICES } from "../constants/services";
 import { INTERNSHIP_COURSES, INTERNSHIP_PRICE, VIRTUAL_INTERNSHIP_FAQ } from "../constants/virtual-internships";
 import { AboutPage } from "./about-sections";
+import { HomeInternships } from "./home-internships";
 import { HomeTools } from "./home-tools";
 import { InternshipCourseFromParams, InternshipCoursePage, VirtualInternshipsPage } from "./internship-pages";
 import { ServicesPage } from "./services-pages";
@@ -171,5 +173,36 @@ describe("internship wording on the rest of the public site", () => {
     expect(SERVICES.find((service) => service.id === "virtual-internships")?.text).toBe(
       "Supervised, project-based internships for students aged 13 to 18, run online by our mentors. Students complete a project in four weeks and receive a certificate.",
     );
+  });
+});
+
+describe("the four courses on the home page and the student Internships tab (owner, 24 Dec 2026)", () => {
+  const home = () => renderToStaticMarkup(<HomeInternships />);
+  const tab = () => renderToStaticMarkup(<BrowseProgrammes programmes={[]} anyOpen={false} />);
+
+  it("both show every course's name and tagline, linked to its page, with no price", () => {
+    for (const html of [home(), tab()]) {
+      expect(plain(html)).toContain("Four-week, online, mentor-supervised projects for ages 13 to 18, with a certificate.");
+      for (const course of INTERNSHIP_COURSES) {
+        expect(linkHref(html, course.name)).toBe(`/virtual-internships-for-students/${course.slug}`);
+        expect(plain(html)).toContain(course.tagline);
+      }
+      expect(html).not.toMatch(/USD|\b120\b|£|\$\d|€|PKR/);
+    }
+  });
+
+  it("the home page has one button to the main page, and its tools card goes there too", () => {
+    expect(linkHref(home(), "See our virtual internships")).toBe("/virtual-internships-for-students");
+    expect(home().match(/<a /g)).toHaveLength(5);
+    const links = [...renderToStaticMarkup(<HomeTools />).matchAll(/<a [^>]*href="([^"]*)"/g)].map(([, href]) => href);
+    expect(links).toEqual(["/virtual-internships-for-students"]);
+  });
+
+  it("the tab keeps the programme list and filters while anything is open", () => {
+    const html = renderToStaticMarkup(<BrowseProgrammes programmes={[]} anyOpen field="it" />);
+    expect(html).toContain("Open programmes");
+    expect(html).toContain("No open programmes");
+    expect(html).toContain('name="maxWeeks"');
+    expect(html).not.toContain("/virtual-internships-for-students");
   });
 });

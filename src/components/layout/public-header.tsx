@@ -76,7 +76,7 @@ function Actions({ place }: { place: Place }) {
 /**
  * Phones: logo and Menu (the account buttons sit inside the menu).
  * Tablets and small laptops: logo, account buttons and Menu.
- * Wide screens (xl): logo, the five links and the account buttons in one row.
+ * Wide screens (xl): logo, the links and the account buttons in one row.
  */
 export function PublicHeader() {
   return (

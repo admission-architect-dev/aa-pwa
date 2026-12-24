@@ -8,15 +8,16 @@ export type NavItem = {
 
 /**
  * Main public navigation (redesign, Dec 2026), one row on desktop.
- * Only pages that exist today; Contact lives in the footer.
+ * Only pages that exist today; Contact and Archie live in the footer (Archie also has his floating button).
+ * "Free IELTS mock" is the menu's short name only: everywhere else says "reading", because it is a Reading-only test.
  */
 export const PUBLIC_NAV: readonly NavItem[] = [
   { href: "/study-in", label: "Destinations" },
   { href: "/study-abroad-services", label: "Services" },
+  { href: "/virtual-internships-for-students", label: "Internships" },
   { href: "/guides", label: "Guides" },
   { href: "/cost-calculator", label: "Cost calculator" },
-  { href: "/ielts-sample", label: "Free IELTS test" },
-  { href: "/assistant", label: "Ask Archie" },
+  { href: "/ielts-sample", label: "Free IELTS mock" },
   { href: "/about", label: "About" },
 ];
 
