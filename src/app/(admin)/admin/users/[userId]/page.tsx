@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
-import { UserActions } from "@/features/admin/components/user-actions";
+import { MentorJobsForm, UserActions } from "@/features/admin/components/user-actions";
 import { RoleAndStatus } from "@/features/admin/components/user-list";
 import { getUserForAdmin } from "@/features/admin/server/admin-users";
 import { requirePermission } from "@/lib/auth/require";
@@ -87,6 +87,14 @@ async function User({ params }: { params: Promise<{ userId: string }> }) {
         {viewer.permissions.has("psy:unlock") && user.role === "student" ? <Link href={`/admin/career-test/${user.id}`} className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 text-sm font-bold text-brand no-underline hover:border-brand">Career test</Link> : null}
         {viewer.permissions.has("audit:read") ? <Link href={`/admin/audit?targetId=${user.id}`} className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 text-sm font-bold text-brand no-underline hover:border-brand">Audit history</Link> : null}
       </p>
+      {viewer.permissions.has("account:manage") && user.mentorJobs ? (
+        <section aria-labelledby="mentor-jobs" className="mt-8">
+          <h2 id="mentor-jobs" className="mb-3 text-lg font-semibold">
+            Mentor&apos;s jobs
+          </h2>
+          <MentorJobsForm userId={user.id} jobs={user.mentorJobs} />
+        </section>
+      ) : null}
       {viewer.permissions.has("account:manage") ? (
         <section aria-labelledby="actions" className="mt-8">
           <h2 id="actions" className="mb-3 text-lg font-semibold">

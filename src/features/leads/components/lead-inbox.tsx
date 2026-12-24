@@ -9,7 +9,7 @@ import { AppError } from "@/lib/errors/app-error";
 import type { Role } from "@/lib/permissions/roles";
 import { getServerDeps } from "@/lib/server-deps";
 
-import { LEAD_SOURCES, LEAD_STATUSES } from "../constants/lead.constants";
+import { ENQUIRY_KIND_LABELS, LEAD_SOURCES, LEAD_STATUSES } from "../constants/lead.constants";
 import { listLeadsFor, listLeadsSchema, type LeadStaffView } from "../server/lead-staff";
 import { formatLeadDate, LeadStatusBadge, leadLevelLabel, leadSourceLabel } from "./lead-labels";
 
@@ -50,7 +50,7 @@ function FilterLink({ href, active, label, capitalize = false }: { href: string;
   );
 }
 
-function LeadRow({ lead, basePath }: { lead: LeadStaffView; basePath: string }) {
+function LeadRow({ lead, basePath, showOwner }: { lead: LeadStaffView; basePath: string; showOwner: boolean }) {
   return (
     <li>
       <Link href={`${basePath}/${lead.id}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-ink no-underline hover:bg-canvas">
@@ -60,6 +60,13 @@ function LeadRow({ lead, basePath }: { lead: LeadStaffView; basePath: string }) 
             {lead.email} · {lead.destination}
             {lead.level ? ` · ${leadLevelLabel(lead.level)}` : ""} · {leadSourceLabel(lead.source)}
           </span>
+          {lead.enquiryKind ? (
+            <span className="block text-sm">
+              {ENQUIRY_KIND_LABELS[lead.enquiryKind]}
+              {showOwner ? " · " : null}
+              {showOwner ? lead.ownerName ? `Assigned to ${lead.ownerName}` : <span className="font-semibold">Unassigned</span> : null}
+            </span>
+          ) : null}
         </span>
         <span className="flex items-center gap-3 text-sm text-ink-muted">
           {lead.isOverdue ? <span className="font-semibold text-danger">Overdue</span> : null}
@@ -106,7 +113,7 @@ export async function LeadInbox({ basePath, searchParams }: { basePath: string; 
       ) : (
         <ul className="divide-y divide-line overflow-hidden rounded-[22px] border border-line bg-surface">
           {page.items.map((lead) => (
-            <LeadRow key={lead.id} lead={lead} basePath={basePath} />
+            <LeadRow key={lead.id} lead={lead} basePath={basePath} showOwner={user.permissions.has("lead:assign")} />
           ))}
         </ul>
       )}

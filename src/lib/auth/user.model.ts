@@ -30,6 +30,13 @@ export const PROFILE_INCOMPLETE_STATUSES: ReadonlySet<AccountStatus> = new Set([
 export const SIGNED_IN_OR_PROFILE_STATUSES: ReadonlySet<AccountStatus> = new Set([...SIGNED_IN_STATUSES, ...PROFILE_INCOMPLETE_STATUSES]);
 
 /**
+ * What a mentor does for us (owner decision, 24 Dec 2026). Internal: admins tick it on the
+ * mentor's account and it's never shown to students. It changes no permission.
+ */
+export const MENTOR_JOBS = ["counsellor", "internship_mentor"] as const;
+export type MentorJob = (typeof MENTOR_JOBS)[number];
+
+/**
  * The `users` collection, owned by Better Auth (it creates and signs in
  * users). This model is for our own reads and for the fields Better Auth
  * doesn't manage (status). Never write `email`, `emailVerified` or ids here
@@ -47,6 +54,8 @@ export type UserRecord = {
   countryCode: string | null;
   termsVersion: string | null;
   termsAcceptedAt: Date | null;
+  /** Missing until an admin ticks one. */
+  mentorJobs?: MentorJob[];
   createdAt: Date;
   updatedAt: Date;
 };
@@ -64,6 +73,7 @@ const userSchema = new Schema<UserRecord>(
     countryCode: { type: String, default: null },
     termsVersion: { type: String, default: null },
     termsAcceptedAt: { type: Date, default: null },
+    mentorJobs: { type: [{ type: String, enum: MENTOR_JOBS }], default: undefined },
     createdAt: { type: Date, required: true },
     updatedAt: { type: Date, required: true },
   },

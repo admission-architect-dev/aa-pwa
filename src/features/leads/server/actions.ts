@@ -2,6 +2,7 @@
 
 import { defineAction } from "@/lib/access/define-action";
 
+import { assignLeadDefinition } from "./lead-assignment";
 import { unsubscribeLeadDefinition } from "./lead-consent";
 import { changeLeadStatusDefinition } from "./lead-staff";
 import { joinWaitlistDefinition, submitLeadDefinition } from "./lead-submit";
@@ -10,4 +11,5 @@ import { joinWaitlistDefinition, submitLeadDefinition } from "./lead-submit";
 export const submitEnquiry = defineAction(submitLeadDefinition);
 export const joinWaitlist = defineAction(joinWaitlistDefinition);
 export const changeLeadStatus = defineAction(changeLeadStatusDefinition);
+export const assignLead = defineAction(assignLeadDefinition);
 export const unsubscribeFromMarketing = defineAction(unsubscribeLeadDefinition);

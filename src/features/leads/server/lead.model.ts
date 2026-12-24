@@ -45,6 +45,8 @@ export type Lead = {
   slaDueAt: Date;
   slaAlertedAt: Date | null;
   confirmationSentAt: Date | null;
+  /** When the team was last emailed about this enquiry (at most once an hour). */
+  teamAlertedAt?: Date | null;
   lastSubmittedAt: Date;
   submissionCount: number;
   createdAt: Date;
@@ -80,6 +82,7 @@ const leadSchema = new Schema<Lead>(
     slaDueAt: { type: Date, required: true },
     slaAlertedAt: { type: Date, default: null },
     confirmationSentAt: { type: Date, default: null },
+    teamAlertedAt: { type: Date, default: null },
     lastSubmittedAt: { type: Date, required: true },
     submissionCount: { type: Number, required: true, default: 1 },
   },

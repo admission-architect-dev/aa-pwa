@@ -6,8 +6,10 @@ import { PageHeader } from "@/components/layout/page-header";
 import { AppError } from "@/lib/errors/app-error";
 import { getServerDeps } from "@/lib/server-deps";
 
-import type { LeadActivityType } from "../constants/lead.constants";
+import { ENQUIRY_KIND_LABELS, type LeadActivityType } from "../constants/lead.constants";
+import { listAssignees } from "../server/lead-assignment";
 import { getLeadFor, type LeadActivityView, type LeadDetail } from "../server/lead-staff";
+import { LeadAssignForm } from "./lead-assign-form";
 import { requireLeadStaff } from "./lead-inbox";
 import { formatLeadDate, LeadStatusBadge, leadLevelLabel, leadSourceLabel } from "./lead-labels";
 import { LeadStatusForm } from "./lead-status-form";
@@ -21,6 +23,7 @@ const ACTIVITY_LABELS: Record<LeadActivityType, string> = {
   sample_completed: "Finished the free IELTS sample",
   unsubscribed: "Unsubscribed from marketing",
   converted: "Became a student account",
+  assigned: "Assigned",
 };
 
 function text(value: unknown): string | null {
@@ -39,6 +42,7 @@ function ActivityItem({ activity }: { activity: LeadActivityView }) {
     <li className="px-4 py-3">
       <p className="text-sm font-semibold">
         {ACTIVITY_LABELS[activity.type]}
+        {activity.assignment ? <span className="font-normal"> ({activity.assignment.from ?? "Unassigned"} → {activity.assignment.to ?? "Unassigned"})</span> : null}
         {from && to ? <span className="font-normal capitalize"> ({from} → {to})</span> : null}
       </p>
       <p className="text-xs text-ink-muted">{formatLeadDate(activity.createdAt)}</p>
@@ -73,6 +77,10 @@ export async function LeadDetailView({ basePath, params }: { basePath: string; p
   const { lead, activities } = detail;
   const utm = [lead.utm.source, lead.utm.medium, lead.utm.campaign].filter(Boolean).join(" / ");
 
+  // Only Admins assign, and a sample isn't an enquiry anyone may follow up.
+  const canAssign = user.permissions.has("lead:assign") && lead.enquiryKind !== null;
+  const assignees = canAssign && lead.enquiryKind ? await listAssignees(user.id, lead.enquiryKind) : [];
+
   return (
     <>
       <Link href={basePath} className="mb-2 inline-flex min-h-11 items-center text-sm font-bold text-link underline-offset-2 hover:underline">
@@ -86,6 +94,7 @@ export async function LeadDetailView({ basePath, params }: { basePath: string; p
             <Fact label="Destination" value={lead.destination} />
             <Fact label="Level" value={leadLevelLabel(lead.level)} />
             <Fact label="Source" value={leadSourceLabel(lead.source)} />
+            {lead.enquiryKind ? <Fact label="About" value={ENQUIRY_KIND_LABELS[lead.enquiryKind]} /> : null}
             <Fact label="Reply due" value={formatLeadDate(lead.slaDueAt)} />
             <Fact label="Marketing emails" value={lead.marketingConsent ? "Yes" : "No"} />
             <Fact label="Campaign" value={utm || null} />
@@ -107,9 +116,21 @@ export async function LeadDetailView({ basePath, params }: { basePath: string; p
             )}
           </section>
         </div>
-        <aside className="h-fit rounded-card border border-line bg-surface p-4">
-          <h2 className="mb-3 text-lg font-semibold">Status</h2>
-          <LeadStatusForm leadId={lead.id} status={lead.status} />
+        <aside className="flex h-fit flex-col gap-6">
+          {canAssign ? (
+            <section aria-labelledby="lead-assign" className="rounded-card border border-line bg-surface p-4">
+              <h2 id="lead-assign" className="mb-3 text-lg font-semibold">
+                Assigned to
+              </h2>
+              <LeadAssignForm key={lead.ownerId ?? "none"} leadId={lead.id} ownerId={lead.ownerId} ownerName={lead.ownerName} assignees={assignees} />
+            </section>
+          ) : null}
+          <section aria-labelledby="lead-status" className="rounded-card border border-line bg-surface p-4">
+            <h2 id="lead-status" className="mb-3 text-lg font-semibold">
+              Status
+            </h2>
+            <LeadStatusForm leadId={lead.id} status={lead.status} />
+          </section>
         </aside>
       </div>
     </>

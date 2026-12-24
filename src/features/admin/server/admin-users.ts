@@ -12,7 +12,7 @@ import type { GuardDefinition } from "@/lib/access/guard";
 import { actorOf, recordAudit } from "@/lib/audit/record-audit";
 import { GuardianLinkModel } from "@/lib/auth/guardian.model";
 import { revokeSessions } from "@/lib/auth/revoked-sessions";
-import { ACCOUNT_STATUSES, type AccountStatus, ADULT_AGE, UserModel, type UserRecord } from "@/lib/auth/user.model";
+import { ACCOUNT_STATUSES, type AccountStatus, ADULT_AGE, MENTOR_JOBS, type MentorJob, UserModel, type UserRecord } from "@/lib/auth/user.model";
 import { op } from "@/lib/db/connect";
 import { AppError } from "@/lib/errors/app-error";
 import { ROLES, type Role } from "@/lib/permissions/roles";
@@ -78,6 +78,8 @@ export type AdminUserDetail = AdminUserRow & {
   dateOfBirth: string | null;
   phone: string | null;
   hasTwoStep: boolean;
+  /** Null unless this is a mentor. */
+  mentorJobs: MentorJob[] | null;
   parents: { id: string; name: string; email: string }[];
   children: { id: string; name: string; email: string }[];
   counts: { orders: number; bookings: number; documents: number };
@@ -106,6 +108,7 @@ export async function getUserForAdmin(userId: string, now: Date): Promise<AdminU
     dateOfBirth: user.dateOfBirth,
     phone: profile?.phone ?? null,
     hasTwoStep: mfa > 0,
+    mentorJobs: user.role === "mentor" ? (user.mentorJobs ?? []) : null,
     parents,
     children: links.filter((link) => link.guardianId === userId).map((link) => person(link.studentId)),
     counts: { orders, bookings, documents },
@@ -161,6 +164,25 @@ export const changeRoleDefinition = {
     return { ok: true as const };
   },
 } satisfies GuardDefinition<typeof roleSchema, { ok: true }>;
+
+const mentorJobsSchema = z.object({ userId: z.string().trim().min(1).max(64), jobs: z.array(z.enum(MENTOR_JOBS)).max(MENTOR_JOBS.length) });
+
+/** What a mentor does for us: counselling, internships or both. Internal, and changes no permission. */
+export const setMentorJobsDefinition = {
+  name: "admin.mentor-jobs",
+  access: { kind: "permission", permission: "account:manage" },
+  input: mentorJobsSchema,
+  handler: async (input, ctx) => {
+    const user = ctx.user;
+    if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+    const target = await targetFor(user, input.userId);
+    const jobs = MENTOR_JOBS.filter((job) => input.jobs.includes(job));
+    const updated = await UserModel.updateOne({ _id: target._id, role: "mentor" }, { $set: { mentorJobs: jobs, updatedAt: ctx.deps.clock.now() } });
+    if (updated.matchedCount === 0) throw new AppError("INVALID_STATE", "Only mentors have these jobs.");
+    await recordAudit({ actor: actorOf(user), action: "user.mentor_jobs_changed", targetType: "user", targetId: target._id, meta: ctx.meta, before: { mentorJobs: target.mentorJobs ?? [] }, after: { mentorJobs: jobs } });
+    return { jobs };
+  },
+} satisfies GuardDefinition<typeof mentorJobsSchema, { jobs: MentorJob[] }>;
 
 const userIdSchema = z.object({ userId: z.string().trim().min(1).max(64) });
 

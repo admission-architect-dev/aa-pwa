@@ -30,6 +30,7 @@ const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   admin: [
     "lead:read",
     "lead:update",
+    "lead:assign",
     "content:manage",
     "user:read",
     "audit:read",
@@ -57,6 +58,7 @@ const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   super_admin: [
     "lead:read",
     "lead:update",
+    "lead:assign",
     "content:manage",
     "cost-rates:manage",
     "user:read",

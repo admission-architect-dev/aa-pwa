@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { changeRoleDefinition, getUserForAdmin, isUnder18, resetTwoStepDefinition, searchUsers, setUserStatusDefinition } from "@/features/admin/server/admin-users";
+import { changeRoleDefinition, getUserForAdmin, isUnder18, resetTwoStepDefinition, searchUsers, setMentorJobsDefinition, setUserStatusDefinition } from "@/features/admin/server/admin-users";
 import { computeReports, exportAuditDay, exportCsvDefinition, listAudit } from "@/features/admin/server/reports";
 import { csvCell } from "@/lib/files/csv";
 import { recordAudit } from "@/lib/audit/record-audit";
@@ -28,6 +28,22 @@ describe("ADM and AUD", () => {
     for (const collection of await mongoose.connection.db!.listCollections().toArray()) {
       if (!collection.name.startsWith("system.")) await mongoose.connection.collection(collection.name).deleteMany({});
     }
+  });
+
+  it("lets admins tick what a mentor does, and nobody else", async () => {
+    const admin = await makeUser("admin");
+    const mentor = await makeUser("mentor");
+    const student = await makeUser("student");
+    expect((await getUserForAdmin(mentor.id, time.clock.now()))?.mentorJobs).toEqual([]);
+    expect((await getUserForAdmin(student.id, time.clock.now()))?.mentorJobs).toBeNull();
+    expect(expectOk(await runAs(setMentorJobsDefinition, { userId: mentor.id, jobs: ["internship_mentor", "counsellor"] }, admin, deps))).toEqual({ jobs: ["counsellor", "internship_mentor"] });
+    expect((await getUserForAdmin(mentor.id, time.clock.now()))?.mentorJobs).toEqual(["counsellor", "internship_mentor"]);
+    expect(await AuditEntryModel.exists({ action: "user.mentor_jobs_changed", targetId: mentor.id })).not.toBeNull();
+    expect(await runAs(setMentorJobsDefinition, { userId: student.id, jobs: ["counsellor"] }, admin, deps)).toMatchObject({ ok: false, status: 409 });
+    expect(await runAs(setMentorJobsDefinition, { userId: mentor.id, jobs: ["boss"] }, admin, deps)).toMatchObject({ ok: false, status: 400 });
+    expect(await runAs(setMentorJobsDefinition, { userId: mentor.id, jobs: [] }, mentor, deps)).toMatchObject({ ok: false, status: 403 });
+    expectOk(await runAs(setMentorJobsDefinition, { userId: mentor.id, jobs: [] }, admin, deps));
+    expect((await getUserForAdmin(mentor.id, time.clock.now()))?.mentorJobs).toEqual([]);
   });
 
   it("searches safely: regex characters are treated as text", async () => {
