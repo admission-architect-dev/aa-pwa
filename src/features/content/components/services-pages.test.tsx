@@ -74,7 +74,16 @@ describe("A3 study abroad services page", () => {
     const disallowed = [robots().rules].flat().flatMap((rule) => [rule.disallow ?? []].flat());
     expect(disallowed.some((path) => SERVICES_PATH.startsWith(path) || VIRTUAL_INTERNSHIPS_PATH.startsWith(path))).toBe(false);
     expect(disallowed).toContain("/mentorship");
-    expect(PUBLIC_NAV.map((item) => item.href)).toContain(SERVICES_PATH);
+    expect(PUBLIC_NAV.map((item) => `${item.label} ${item.href}`)).toEqual([
+      "Destinations /study-in",
+      `Services ${SERVICES_PATH}`,
+      `Internships ${VIRTUAL_INTERNSHIPS_PATH}`,
+      "Guides /guides",
+      "Cost calculator /cost-calculator",
+      "Free IELTS mock /ielts-sample",
+      "About /about",
+    ]);
+    expect(FOOTER_NAV.flatMap((group) => group.items).find((item) => item.href === "/ielts-sample")?.label).toBe("Free IELTS reading test");
     const footer = FOOTER_NAV.flatMap((group) => group.items.map((item) => item.href));
     expect(footer).toEqual(expect.arrayContaining([SERVICES_PATH, VIRTUAL_INTERNSHIPS_PATH]));
   });
