@@ -125,7 +125,7 @@ describe("beta IELTS practice test", () => {
       expect(outcome).toBe("created");
       const student = await makeUser("student");
       expect(await listCatalogue(student, time.clock.now())).toEqual([]);
-      expect(await getPracticeTestPage(student, formId)).toBeNull();
+      expect(await getPracticeTestPage(student, formId, time.clock.now())).toBeNull();
       expect(await start(student, formId)).toMatchObject({ ok: false, status: 404 });
       expect(await runAs(startSpeakingDefinition, { mode: "full", formId }, student, deps)).toMatchObject({ ok: false, status: 404 });
 
@@ -246,7 +246,7 @@ describe("beta IELTS practice test", () => {
 
     it("numbers run on through the sections, half minutes work, and nothing secret is sent", async () => {
       const { formId, student, attemptId } = await live("UCAT");
-      expect(await getPracticeTestPage(student, formId)).toMatchObject({ exam: "UCAT", hasSpeaking: false, sections: [{ minutes: 8.5, questions: 5 }, { minutes: 4.5, questions: 1 }] });
+      expect(await getPracticeTestPage(student, formId, time.clock.now())).toMatchObject({ exam: "UCAT", hasSpeaking: false, sections: [{ minutes: 8.5, questions: 5 }, { minutes: 4.5, questions: 1 }] });
       const first = (await view(student, attemptId)).current!;
       expect(Date.parse(first.deadlineAt) - Date.parse(first.serverNow)).toBe(8.5 * 60_000);
       const ids = await openQuestions(student, attemptId);
@@ -320,12 +320,12 @@ describe("beta IELTS practice test", () => {
       const student = await makeUser("student");
       const { attemptId } = expectOk(await start(student, formId));
       const beta = "Beta: not yet checked by an IELTS teacher";
-      const seen = async () => [(await getPracticeTestPage(student, formId))?.label, (await listCatalogue(student, time.clock.now()))[0]?.label, (await view(student, attemptId)).label];
+      const seen = async () => [(await getPracticeTestPage(student, formId, time.clock.now()))?.label, (await listCatalogue(student, time.clock.now()))[0]?.label, (await view(student, attemptId)).label];
       expect(await seen()).toEqual([beta, beta, beta]);
       expect(await mark(formId, check, student)).toMatchObject({ ok: false, status: 403 });
       expectOk(await mark(formId, check));
       expect(await seen()).toEqual([null, null, null]);
-      expect(JSON.stringify([await getPracticeTestPage(student, formId), await listCatalogue(student, time.clock.now()), await view(student, attemptId)])).not.toContain("Made-up Checker");
+      expect(JSON.stringify([await getPracticeTestPage(student, formId, time.clock.now()), await listCatalogue(student, time.clock.now()), await view(student, attemptId)])).not.toContain("Made-up Checker");
       expect((await getPracticeTestPreview(formId))?.check).toEqual(check);
       expect(await QuestionModel.countDocuments({ origin: "ai_unreviewed" })).toBe(0);
 
@@ -363,7 +363,7 @@ describe("beta IELTS practice test", () => {
       return value;
     };
     record(await listCatalogue(student, time.clock.now()));
-    record(await getPracticeTestPage(student, formId));
+    record(await getPracticeTestPage(student, formId, time.clock.now()));
     const { attemptId } = expectOk(record(await start(student, formId)));
     for (const section of [0, 1]) {
       const open = record(await view(student, attemptId)).current!;
@@ -372,7 +372,7 @@ describe("beta IELTS practice test", () => {
       record(await runAs(saveAnswersBatchDefinition, { attemptId, answers: [{ questionId: first!.id, value: "wrong", seq }] }, student, deps));
       record(await getResult(student, attemptId));
       record(await getStats(student));
-      record(await getPracticeTestPage(student, formId));
+      record(await getPracticeTestPage(student, formId, time.clock.now()));
       if (section === 0) record(await finish(student, attemptId, 0));
     }
     const text = JSON.stringify(sent);
@@ -534,12 +534,12 @@ describe("beta IELTS practice test", () => {
     await setStatus(formId, "retired");
 
     expect(await listCatalogue(newcomer, time.clock.now())).toEqual([]);
-    expect(await getPracticeTestPage(newcomer, formId)).toBeNull();
+    expect(await getPracticeTestPage(newcomer, formId, time.clock.now())).toBeNull();
     expect(await start(newcomer, formId)).toMatchObject({ ok: false, status: 404 });
     expect(await runAs(startSpeakingDefinition, { mode: "full", formId }, newcomer, deps)).toMatchObject({ ok: false, status: 404 });
 
     expect(await listCatalogue(started, time.clock.now())).toMatchObject([{ id: formId, openAttemptId: attemptId }]);
-    expect(await getPracticeTestPage(started, formId)).toMatchObject({ attempt: { attemptId } });
+    expect(await getPracticeTestPage(started, formId, time.clock.now())).toMatchObject({ attempt: { attemptId } });
     expect(expectOk(await start(started, formId)).attemptId).toBe(attemptId);
     await finish(started, attemptId, 0);
     await finish(started, attemptId, 1);
@@ -593,7 +593,7 @@ describe("beta IELTS practice test", () => {
         time.advanceMinutes(minutes);
         await runSpeakingJob(deps);
       }
-      expect((await getPracticeTestPage(student, formId))?.speaking?.status).toBe("failed");
+      expect((await getPracticeTestPage(student, formId, time.clock.now()))?.speaking?.status).toBe("failed");
       const second = expectOk(await runAs(startSpeakingDefinition, { mode: "full", formId }, student, deps)).attemptId;
       expect(second).not.toBe(first);
     });

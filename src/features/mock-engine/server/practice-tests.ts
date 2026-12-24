@@ -20,6 +20,7 @@ import { toLocalParts } from "@/lib/time/zoned";
 import { betaLabel, type ExamKey } from "../constants/engine.constants";
 import { type BuiltTest, firstNumber, type Numbered, numberQuestions, parsePracticeTest } from "../practice-test-file";
 import { MAX_FILE_CHARS, MAX_MP3_BYTES } from "../practice-test-limits";
+import { attemptKey, canTakeTest } from "./practice-access";
 import { ExamAttemptModel, type ExamAttemptRecord, type FormRecord, type FormSection, type FormSpeakingPart, QuestionModel, type QuestionRecord, StimulusModel, type StimulusRecord, type TeacherCheck, TestFormModel } from "./engine.model";
 
 /**
@@ -315,14 +316,16 @@ export type PracticeTestPage = {
   speaking: { attemptId: string; status: SpeakingAttemptRecord["status"] } | null;
 };
 
-/** The student's page for one beta test: where they are in it, and nothing from inside it. */
-export async function getPracticeTestPage(user: SessionUser, formId: string): Promise<PracticeTestPage | null> {
+/** The student's page for one uploaded test they may take: where they are in it, and nothing from inside it. */
+export async function getPracticeTestPage(user: SessionUser, formId: string, now: Date): Promise<PracticeTestPage | null> {
   const form = await findStartableForm(user.id, formId);
-  if (!form?.beta) return null;
+  if (!form?.beta || !(await canTakeTest(user.id, form, now))) return null;
+  const freeKey = attemptKey(user.id, form.formKey);
   const [questions, attempt, speaking] = await Promise.all([
     QuestionModel.find({ ownerFormKey: form.formKey }, { type: 1, prompts: 1 }).lean(),
-    ExamAttemptModel.findOne({ userId: user.id, formId: form._id }, { status: 1 }).sort({ _id: -1 }).lean(),
-    SpeakingAttemptModel.findOne({ userId: user.id, formId: form._id }, { status: 1 }).sort({ createdAt: -1 }).lean(),
+    ExamAttemptModel.findOne({ freeKey }, { status: 1 }).lean(),
+    // A failed one gave its key back, so it can be started again.
+    SpeakingAttemptModel.findOne({ userId: user.id, formId: form._id }, { status: 1, freeKey: 1 }).sort({ createdAt: -1 }).lean(),
   ]);
   const byId = new Map(questions.map((question) => [question._id, question]));
   const count = (ids: readonly string[]) => numberQuestions(ids.map((id) => byId.get(id)).filter((question) => question !== undefined)).reduce((sum, question) => sum + question.count, 0);
@@ -334,6 +337,6 @@ export async function getPracticeTestPage(user: SessionUser, formId: string): Pr
     sections: form.sections.map((section) => ({ key: section.key, title: section.title, minutes: section.minutes, questions: count(section.questionIds) })),
     hasSpeaking: form.speaking.length > 0,
     attempt: attempt ? { attemptId: attempt._id, status: attempt.status } : null,
-    speaking: speaking ? { attemptId: speaking._id, status: speaking.status } : null,
+    speaking: speaking && (speaking.freeKey || speaking.status === "failed") ? { attemptId: speaking._id, status: speaking.status } : null,
   };
 }

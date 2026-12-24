@@ -1,4 +1,5 @@
-import { type ExamSlug, officialPractice, studyPlan } from "../content";
+import { officialPractice, studyPlan } from "../content";
+import type { ExamSlug } from "../exams";
 
 /** One exam's week-by-week plan, on its public page and under its results. */
 export function StudyPlan({ slug }: { slug: ExamSlug }) {

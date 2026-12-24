@@ -30,6 +30,9 @@ describe("sitemap", () => {
     const urls = (await sitemap()).map((entry) => new URL(entry.url).pathname);
     expect(urls).toEqual(expect.arrayContaining([
         "/study-abroad-services",
+        "/ielts-sample",
+        "/practice-tests",
+        ...["ielts", "sat", "gre", "gmat", "ucat", "lnat"].map((exam) => `/practice-tests/${exam}`),
         "/virtual-internships-for-students",
         "/virtual-internships-for-students/artificial-intelligence",
         "/virtual-internships-for-students/data-science",

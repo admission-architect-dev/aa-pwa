@@ -23,6 +23,8 @@ export const signUpSchema = z.object({
   dateOfBirth: dateOfBirthSchema,
   countryCode: countryCodeSchema,
   acceptTerms: z.literal(true, "Accept the Terms and Privacy Policy to continue"),
+  /** The page to come back to after confirming the email and logging in (checked by isSafeNextPath). A bad one is ignored. */
+  next: z.string().trim().max(300).optional().catch(undefined),
 });
 
 /** AUTH-03 sign-in form. `turnstileToken` is only needed after many failed attempts from one IP. */
@@ -37,6 +39,7 @@ export const signInSchema = z.object({
 /** AUTH-02 resend verification email. */
 export const resendVerificationSchema = z.object({
   email: emailSchema,
+  next: z.string().trim().max(300).optional().catch(undefined),
 });
 
 /** AUTH-04 "Finish your account": the sign-up details Google doesn't give us (SRD 3.3 step 1). */

@@ -18,7 +18,7 @@ export function BarChart({ chart }: { chart: BuiltChart }) {
               <span aria-hidden="true" className="h-6 rounded-sm bg-canvas">
                 <span className="block h-full rounded-sm bg-brand" style={{ width: `${(value / highest) * 100}%` }} />
               </span>
-              <span className="text-right font-bold tabular-nums">{value.toLocaleString("en-GB")}</span>
+              <span className="text-right font-bold tabular-nums">{new Intl.NumberFormat("en-GB").format(value)}</span>
             </li>
           );
         })}

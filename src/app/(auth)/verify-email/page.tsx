@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { VerifyEmailPanel } from "@/features/auth/components/verify-email-panel";
+import { isSafeNextPath, loginPathFor } from "@/lib/auth/next-path";
 
 export const metadata: Metadata = {
   title: "Verify your email",
@@ -16,8 +17,8 @@ type VerifyEmailPageProps = {
 };
 
 async function TokenPanel({ searchParams }: VerifyEmailPageProps) {
-  const token = (await searchParams).token;
-  return <VerifyEmailPanel token={typeof token === "string" ? token : null} />;
+  const { token, next } = await searchParams;
+  return <VerifyEmailPanel token={typeof token === "string" ? token : null} loginHref={isSafeNextPath(next) ? loginPathFor(next) : "/login"} />;
 }
 
 export default function VerifyEmailPage({ searchParams }: VerifyEmailPageProps) {

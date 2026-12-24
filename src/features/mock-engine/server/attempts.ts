@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { isForSale } from "@/features/payments/server/catalog";
 import { consumeEntitlement, hasEntitlement } from "@/features/payments/server/entitlements";
+import { SpeakingAttemptModel } from "@/features/speaking-ai/server/speaking.model";
 import type { GuardDefinition } from "@/lib/access/guard";
 import type { SessionUser } from "@/lib/auth/session";
 import { op, withTransaction } from "@/lib/db/connect";
@@ -29,8 +30,9 @@ import {
 } from "../constants/engine.constants";
 import { type BuiltChart, firstNumber, numberQuestions } from "../practice-test-file";
 import { scoreQuestion } from "../scoring";
-import { type AttemptSection, ExamAttemptModel, type ExamAttemptRecord, ExposureModel, QuestionModel, type QuestionRecord, StimulusModel, type StimulusTable, TestFormModel } from "./engine.model";
+import { type AttemptSection, ExamAttemptModel, type ExamAttemptRecord, ExposureModel, type FormRecord, QuestionModel, type QuestionRecord, StimulusModel, type StimulusTable, TestFormModel } from "./engine.model";
 import { submitAttempt } from "./grading";
+import { attemptKey, canTakeTest, examScope, testAccessFor } from "./practice-access";
 import { findStartableForm, startedBetaForms, studentLabel } from "./practice-tests";
 
 type EngineDeps = Pick<ServerDeps, "env" | "clock" | "email">;
@@ -54,24 +56,36 @@ export type CatalogueItem = {
   sections: string[];
   access: "free" | "premium" | "locked" | "used";
   openAttemptId: string | null;
+  /** When this student's access to a later test ends; null when it's free or has no end. */
+  accessUntil: string | null;
 };
 
 /**
- * Locked tests are left out until Premium mock tests are for sale. An unpublished
- * beta test stays for the students who had started it, so they can finish.
+ * Locked tests are left out until Premium mock tests are for sale, and locked
+ * uploaded tests always. An unpublished or no longer open uploaded test stays for the
+ * students who had started it, so they can finish.
  */
 export async function listCatalogue(user: SessionUser, now: Date): Promise<CatalogueItem[]> {
   const started = [...(await startedBetaForms(user.id))];
-  const [forms, open, usedFree, premium, forSale] = await Promise.all([
+  const [forms, open, usedFree, spoken, accessFor, forSale] = await Promise.all([
     TestFormModel.find({ $or: [{ status: "live" }, { status: "retired", beta: true, _id: op({ $in: started }) }] }).sort({ exam: 1, title: 1 }).lean(),
     ExamAttemptModel.find({ userId: user.id, status: "in_progress" }, { formId: 1 }).lean(),
     ExamAttemptModel.find({ userId: user.id, freeKey: op({ $ne: null }) }, { formKey: 1 }).lean(),
-    hasEntitlement(user.id, "mock_premium", now),
+    SpeakingAttemptModel.find({ userId: user.id, formId: op({ $ne: null }), freeKey: op({ $ne: null }) }, { formId: 1 }).lean(),
+    testAccessFor(user.id, now),
     isForSale(["mock_premium"], now),
   ]);
   const openByForm = new Map(open.map((attempt) => [attempt.formId, attempt._id]));
   const used = new Set(usedFree.map((attempt) => attempt.formKey));
-  const items = forms.map((form): CatalogueItem => ({
+  const speaking = new Set(spoken.map((attempt) => attempt.formId));
+  const accessOf = (form: FormRecord, open: boolean): CatalogueItem["access"] => {
+    if (used.has(form.formKey) && (form.free || form.beta)) return "used";
+    if (form.free) return "free";
+    return open || (form.beta && speaking.has(form._id)) ? "premium" : "locked";
+  };
+  const items = forms.map((form): CatalogueItem => {
+    const access = form.free ? null : accessFor(form.exam);
+    return {
     id: form._id,
     title: form.title,
     description: form.description,
@@ -82,10 +96,12 @@ export async function listCatalogue(user: SessionUser, now: Date): Promise<Catal
     label: form.beta ? studentLabel(form) : null,
     minutes: form.sections.reduce((sum, section) => sum + section.minutes, 0),
     sections: [...form.sections.map((section) => section.title), ...(form.speaking?.length ? ["Speaking"] : [])],
-    access: form.free ? (used.has(form.formKey) ? "used" : "free") : premium ? "premium" : "locked",
+    access: accessOf(form, access !== null),
     openAttemptId: openByForm.get(form._id) ?? null,
-  }));
-  return items.filter((item) => forSale || item.access !== "locked" || item.openAttemptId !== null);
+    accessUntil: access?.until ? new Date(access.until.getTime() - 1).toISOString() : null,
+    };
+  });
+  return items.filter((item) => (forSale && !item.beta) || item.access !== "locked" || item.openAttemptId !== null);
 }
 
 // ─── Starting (MOCK-08, MOCK-10) ───────────────────────────────────────────
@@ -120,8 +136,9 @@ async function drawPractice(userId: string, exam: ExamKey, section: string, coun
 const startSchema = z.object({ formId: z.uuid() });
 
 /**
- * SRD 4.8 step 2: starts (or resumes) an attempt. Free forms allow one attempt
- * per person; others need mock_premium, used atomically (MOCK-08). The first
+ * SRD 4.8 step 2: starts (or resumes) an attempt. Free forms and uploaded tests
+ * allow one attempt per person; tests that aren't free need mock_premium for that
+ * exam, used atomically (MOCK-08). The first
  * section's deadline is set on the server (MOCK-03).
  */
 export const startAttemptDefinition = {
@@ -141,8 +158,8 @@ export const startAttemptDefinition = {
       const limited = await hitRateLimit("mock.practice-start.user", user.id, { limit: PRACTICE_STARTS_PER_HOUR, windowMs: HOUR_MS }, ctx.deps.clock);
       if (!limited.allowed) throw new AppError("RATE_LIMITED", "Too many practice sets in a short time. Take a break and try again later.");
     }
-    if (!form.free && !(await hasEntitlement(user.id, "mock_premium", now))) {
-      throw new AppError("ENTITLEMENT_REQUIRED", (await isForSale(["mock_premium"], now)) ? "This test is part of Premium mock tests." : "This test isn't available yet.");
+    if (!(await canTakeTest(user.id, form, now))) {
+      throw new AppError("ENTITLEMENT_REQUIRED", !form.beta && (await isForSale(["mock_premium"], now)) ? "This test is part of Premium mock tests." : "This test isn't available yet.");
     }
 
     const sections: AttemptSection[] = [];
@@ -176,7 +193,7 @@ export const startAttemptDefinition = {
               sections,
               answers: [],
               openKey: `${user.id}:${form._id}`,
-              freeKey: form.free ? `${user.id}:${form.formKey}` : null,
+              freeKey: form.free || form.beta ? attemptKey(user.id, form.formKey) : null,
               entitlementId: null,
               integrity: [],
               audio: [],
@@ -190,8 +207,9 @@ export const startAttemptDefinition = {
           { session },
         );
         if (!created) throw new Error("Attempt not created");
-        if (!form.free) {
-          const { entitlementId } = await consumeEntitlement(user.id, "mock_premium", now, session);
+        // Without live access they had started this test's Speaking, so there's nothing to use up.
+        if (!form.free && (await hasEntitlement(user.id, "mock_premium", now, examScope(form.exam)))) {
+          const { entitlementId } = await consumeEntitlement(user.id, "mock_premium", now, session, examScope(form.exam));
           await ExamAttemptModel.updateOne({ _id: created._id }, { $set: { entitlementId } }, { session });
         }
         return created._id;
@@ -201,7 +219,7 @@ export const startAttemptDefinition = {
       if (error instanceof mongoose.mongo.MongoServerError && error.code === 11000) {
         const again = await ExamAttemptModel.findOne({ openKey: `${user.id}:${form._id}` }, { _id: 1 }).lean();
         if (again) return { attemptId: again._id };
-        throw new AppError("BUSINESS_RULE_VIOLATION", "You've already used your free attempt at this test.");
+        throw new AppError("BUSINESS_RULE_VIOLATION", form.beta ? "You've already used your attempt at this test." : "You've already used your free attempt at this test.");
       }
       throw error;
     }
@@ -354,7 +372,7 @@ export async function getCandidateView(user: SessionUser, attemptId: string, dep
     title: section.title,
     state: (attempt.status !== "in_progress" || index < attempt.currentSection ? "done" : index === attempt.currentSection ? "current" : "upcoming") as "done" | "current" | "upcoming",
   }));
-  const base = { attemptId: attempt._id, title: form?.title ?? "Mock test", exam: attempt.exam, mode: attempt.mode, beta: Boolean(attempt.beta), label: attempt.beta && form ? studentLabel(form) : null, formId: attempt.formId, status: attempt.status, sections };
+  const base = { attemptId: attempt._id, title: form?.title ?? "Practice test", exam: attempt.exam, mode: attempt.mode, beta: Boolean(attempt.beta), label: attempt.beta && form ? studentLabel(form) : null, formId: attempt.formId, status: attempt.status, sections };
   const section = attempt.sections[attempt.currentSection];
   if (attempt.status !== "in_progress" || !section?.deadlineAt) return { ...base, current: null };
   const questions = await QuestionModel.find({ _id: op({ $in: section.questionIds }) }).lean<QuestionRecord[]>();

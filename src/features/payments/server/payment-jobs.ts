@@ -52,7 +52,7 @@ export async function runPaymentsJob(deps: JobDeps): Promise<{ expired: number; 
     }).lean();
     for (const entitlement of ending) {
       // Already renewed: a later entitlement for the same feature exists.
-      const renewed = await EntitlementModel.exists({ userId: entitlement.userId, featureKey: entitlement.featureKey, revokedAt: null, expiresAt: op({ $gt: entitlement.expiresAt }) });
+      const renewed = await EntitlementModel.exists({ userId: entitlement.userId, featureKey: entitlement.featureKey, scope: entitlement.scope, revokedAt: null, expiresAt: op({ $gt: entitlement.expiresAt }) });
       if (renewed) continue;
       const claimed = await EntitlementModel.updateOne({ _id: entitlement._id, reminderSentAt: null }, { $set: { reminderSentAt: now } });
       if (claimed.modifiedCount === 0) continue;

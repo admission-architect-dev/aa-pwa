@@ -146,6 +146,9 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   "user.registered": "Account created",
   "user.role_changed": "Role changed",
   "user.suspended": "Account suspended",
+  "user.test_access_given": "Practice test access given",
+  "user.test_access_removed": "Practice test access removed",
+  "user.test_extra_attempt": "One more practice test attempt allowed",
 };
 
 /** "payment.paid" → "Payment received"; an action not in the map → its raw code. */

@@ -20,7 +20,7 @@ export default function manifest(): MetadataRoute.Manifest {
     categories: ["education"],
     shortcuts: [
       { name: "Dashboard", url: "/dashboard" },
-      { name: "Mock tests", url: "/mock-tests" },
+      { name: "Test prep", url: "/mock-tests" },
       { name: "Ask Archie", url: "/ai-assistant" },
     ],
     display: "standalone",

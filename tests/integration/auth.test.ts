@@ -138,6 +138,7 @@ describe("AUTH-01/02/03 with Better Auth", () => {
       const account = await UserModel.db.collection("accounts").findOne({ userId: user?._id });
       expect(account?.password).toMatch(/^\$argon2id\$/);
       expect(outbox.map((m) => m.subject)).toEqual(["Confirm your email address"]);
+      expect(outbox[0]!.text).not.toContain("&next=");
     });
 
     it.each([
@@ -155,6 +156,16 @@ describe("AUTH-01/02/03 with Better Auth", () => {
       expect(outcome.status).toBe(400);
       expect(outcome.error.details.map((d) => d.field)).toContain(field);
       expect(await UserModel.countDocuments()).toBe(0);
+    });
+
+    it("the confirmation link remembers the page the student wanted, and ignores other sites", async () => {
+      await call(signUpDefinition, { ...adult, next: "/mock-tests/form-1" });
+      expect(outbox.at(-1)!.text).toContain("&next=%2Fmock-tests%2Fform-1");
+      for (const next of ["https://evil.example", "//evil.example", "/x".repeat(400)]) {
+        const { outcome } = await call(signUpDefinition, { ...adult, email: `p${next.length}@example.com`, next });
+        expect(outcome.ok, next).toBe(true);
+        expect(outbox.at(-1)!.text).not.toContain("next=");
+      }
     });
 
     it("answers identically for an email that already has an account, and tells the owner instead", async () => {

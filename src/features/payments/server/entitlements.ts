@@ -2,6 +2,7 @@ import "server-only";
 
 import type { ClientSession } from "mongoose";
 
+import { EXAM_LIST, EXAMS } from "@/features/mock-engine/constants/engine.constants";
 import { op } from "@/lib/db/connect";
 import { AppError } from "@/lib/errors/app-error";
 import { DAY_MS } from "@/lib/time/clock";
@@ -9,8 +10,11 @@ import { DAY_MS } from "@/lib/time/clock";
 import { FEATURE_KEYS, type FeatureKey } from "../constants/payment.constants";
 import { EntitlementModel, type EntitlementRecord, type ProductGrant } from "./payment.model";
 
+/** What an entitlement must cover: one scope, or a filter on it. Left out, any scope counts. */
+type ScopeFilter = string | null | ReturnType<typeof op>;
+
 /** Live = started, not expired, not revoked, and (if counted) not used up. */
-function liveFilter(userId: string, featureKey: FeatureKey, now: Date, scope?: string | null) {
+function liveFilter(userId: string, featureKey: FeatureKey, now: Date, scope?: ScopeFilter) {
   return {
     userId,
     featureKey,
@@ -24,15 +28,20 @@ function liveFilter(userId: string, featureKey: FeatureKey, now: Date, scope?: s
   };
 }
 
-export async function hasEntitlement(userId: string, featureKey: FeatureKey, now: Date, scope?: string | null): Promise<boolean> {
+export async function hasEntitlement(userId: string, featureKey: FeatureKey, now: Date, scope?: ScopeFilter): Promise<boolean> {
   return Boolean(await EntitlementModel.exists(liveFilter(userId, featureKey, now, scope)));
+}
+
+/** Everything live for one feature, whatever it covers. */
+export async function liveEntitlements(userId: string, featureKey: FeatureKey, now: Date): Promise<EntitlementRecord[]> {
+  return EntitlementModel.find(liveFilter(userId, featureKey, now)).sort({ expiresAt: 1, _id: 1 }).lean<EntitlementRecord[]>();
 }
 
 /**
  * PAY-05 guard: protected endpoints call this. Answers 402 ENTITLEMENT_REQUIRED
  * when the user has nothing live for the feature.
  */
-export async function requireEntitlement(userId: string, featureKey: FeatureKey, now: Date, scope?: string | null): Promise<void> {
+export async function requireEntitlement(userId: string, featureKey: FeatureKey, now: Date, scope?: ScopeFilter): Promise<void> {
   if (!(await hasEntitlement(userId, featureKey, now, scope))) {
     throw new AppError("ENTITLEMENT_REQUIRED", `You need ${FEATURE_KEYS[featureKey].toLowerCase()} to use this.`);
   }
@@ -48,7 +57,7 @@ export async function consumeEntitlement(
   featureKey: FeatureKey,
   now: Date,
   session?: ClientSession,
-  scope?: string | null,
+  scope?: ScopeFilter,
 ): Promise<{ entitlementId: string }> {
   const candidates = await EntitlementModel.find(liveFilter(userId, featureKey, now, scope))
     .sort({ expiresAt: 1, _id: 1 })
@@ -84,7 +93,7 @@ export async function grantFromProduct(
     let startsAt = now;
     // Subscriptions renew from the end of the current period, not from today.
     if (options.extendExisting && grant.validityDays !== null) {
-      const current = await EntitlementModel.findOne({ userId, featureKey: grant.featureKey, revokedAt: null, expiresAt: op({ $gt: now }) })
+      const current = await EntitlementModel.findOne({ userId, featureKey: grant.featureKey, scope: options.scope ?? null, revokedAt: null, expiresAt: op({ $gt: now }) })
         .sort({ expiresAt: -1 })
         .session(session)
         .lean();
@@ -123,6 +132,8 @@ export type EntitlementView = {
   label: string;
   remaining: number | null;
   expiresAt: string | null;
+  /** Access to one exam's practice tests, given by our team. */
+  exam: boolean;
 };
 
 export async function listLiveEntitlements(userId: string, now: Date): Promise<EntitlementView[]> {
@@ -135,11 +146,16 @@ export async function listLiveEntitlements(userId: string, now: Date): Promise<E
     .lean();
   return records
     .filter((record) => record.quantity === null || record.used < record.quantity)
-    .map((record) => ({
-      id: record._id,
-      featureKey: record.featureKey,
-      label: FEATURE_KEYS[record.featureKey],
-      remaining: record.quantity === null ? null : record.quantity - record.used,
-      expiresAt: record.expiresAt?.toISOString() ?? null,
-    }));
+    .map((record) => {
+      const exam = record.featureKey === "mock_premium" ? EXAM_LIST.find((key) => key === record.scope) : undefined;
+      return {
+        id: record._id,
+        featureKey: record.featureKey,
+        label: exam ? `${EXAMS[exam].label} practice tests` : FEATURE_KEYS[record.featureKey],
+        remaining: record.quantity === null ? null : record.quantity - record.used,
+        // Exam access ends at midnight: the day to show is the one before.
+        expiresAt: record.expiresAt ? new Date(record.expiresAt.getTime() - (exam ? 1 : 0)).toISOString() : null,
+        exam: Boolean(exam),
+      };
+    });
 }

@@ -4,6 +4,7 @@ import { SITE_CONFIG } from "@/config/site";
 import { internshipHref, VIRTUAL_INTERNSHIPS_PATH } from "@/features/content/constants/services";
 import { INTERNSHIP_COURSES } from "@/features/content/constants/virtual-internships";
 import { allDestinations, destinationHref, HUB_PATH, serviceSummary } from "@/features/destinations/lib";
+import { EXAM_MENU, examHref, PRACTICE_TESTS_PATH } from "@/features/practice-tests/exams";
 
 /**
  * The text of public/llms.txt (llmstxt.org): a short map of the public site for AI search tools.
@@ -40,6 +41,8 @@ export function llmsText(): string {
     "",
     link("UK student living cost calculator", "/cost-calculator"),
     link("Free IELTS Reading practice test", "/ielts-sample"),
+    link("Practice tests and study plans", PRACTICE_TESTS_PATH, "short practice tests, not official ones, with every answer explained"),
+    ...EXAM_MENU.map((exam) => link(`${exam.name}: what it's for, what's in it and a study plan`, examHref(exam.slug))),
     link("Ask Archie, our AI study guide", "/assistant"),
     "",
   ].join("\n");

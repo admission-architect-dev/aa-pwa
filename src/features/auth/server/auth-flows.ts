@@ -102,7 +102,7 @@ export const signUpDefinition = {
     ctx.defer(async () => {
       const created = await UserModel.findById(userId).lean();
       if (created) {
-        const url = await issueVerificationLink(created._id, deps);
+        const url = await issueVerificationLink(created._id, deps, input.next);
         await sendVerificationEmail(created, url, deps);
         await recordAudit({
           actor: { type: "user", id: created._id, role: created.role },
@@ -146,7 +146,7 @@ export const resendVerificationDefinition = {
     ctx.defer(async () => {
       const user = await UserModel.findOne({ email: input.email }).lean();
       if (!user || user.status !== "pending_verification") return;
-      const url = await issueVerificationLink(user._id, deps);
+      const url = await issueVerificationLink(user._id, deps, input.next);
       await sendVerificationEmail(user, url, deps);
     });
     return { status: "check_your_email" as const };

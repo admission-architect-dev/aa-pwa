@@ -11,6 +11,7 @@ import { resendVerification, signIn } from "@/features/auth/server/actions";
 import { WAITLIST_HREF } from "@/features/auth/sign-up-status";
 
 import { fieldErrors, formValues } from "./field-errors";
+import { KeepNextLink } from "./keep-next-link";
 import { TurnstileWidget } from "./turnstile-widget";
 
 /** AUTH-03 sign-in form, with the CAPTCHA step and a resend-link option for unconfirmed emails. */
@@ -65,7 +66,7 @@ export function SignInForm({ signUpOpen }: { signUpOpen: boolean }) {
   function onResend() {
     if (!unverifiedEmail) return;
     startTransition(async () => {
-      const result = await resendVerification({ email: unverifiedEmail });
+      const result = await resendVerification({ email: unverifiedEmail, next: new URLSearchParams(window.location.search).get("next") ?? undefined });
       setFormError(null);
       setNotice(result.ok ? "We've sent a new link. It works once and expires in 24 hours." : result.error.message);
     });
@@ -89,7 +90,7 @@ export function SignInForm({ signUpOpen }: { signUpOpen: boolean }) {
       <p className="text-center text-sm text-ink-muted">
         <Link href="/forgot-password">Forgot your password?</Link>
         <span aria-hidden="true"> · </span>
-        {signUpOpen ? <Link href="/register">Create an account</Link> : <Link href={WAITLIST_HREF}>Join the waitlist</Link>}
+        {signUpOpen ? <KeepNextLink href="/register">Create an account</KeepNextLink> : <Link href={WAITLIST_HREF}>Join the waitlist</Link>}
       </p>
     </form>
   );

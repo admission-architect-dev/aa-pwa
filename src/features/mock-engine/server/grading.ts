@@ -452,7 +452,7 @@ export async function getResult(user: SessionUser, attemptId: string): Promise<R
   return {
     beta,
     attemptId,
-    title: form?.title ?? "Mock test",
+    title: form?.title ?? "Practice test",
     exam: EXAMS[attempt.exam].label,
     status: attempt.status,
     submittedAt: attempt.submittedAt?.toISOString() ?? null,

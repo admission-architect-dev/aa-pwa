@@ -177,7 +177,7 @@ export const SETTINGS = {
   "limits.tutorPerDay": define({
     group: "limits",
     label: "AI tutor uses per day (premium)",
-    help: "Practice sets or tutor questions a student with AI assistant premium or Premium mock tests can ask each day.",
+    help: "Practice sets or tutor questions a student with AI assistant premium can ask each day.",
     schema: wholeNumber(0, 200),
     default: 15,
   }),

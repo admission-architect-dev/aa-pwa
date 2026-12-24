@@ -6,6 +6,7 @@ import { Schema } from "mongoose";
 
 import { convertLeadForVerifiedUser } from "@/features/leads/server/lead-conversion";
 import { recordAudit } from "@/lib/audit/record-audit";
+import { isSafeNextPath } from "@/lib/auth/next-path";
 import { type AccountStatus, statusAfterEmailConfirmed, UserModel } from "@/lib/auth/user.model";
 import { defineModel } from "@/lib/db/connect";
 import { AppError } from "@/lib/errors/app-error";
@@ -47,9 +48,9 @@ function hashToken(token: string): string {
 
 /**
  * Creates a fresh link for `userId` and cancels any earlier unused ones, so
- * only the newest email works.
+ * only the newest email works. `next` is the page the person was on their way to.
  */
-export async function issueVerificationLink(userId: string, deps: ServerDeps): Promise<string> {
+export async function issueVerificationLink(userId: string, deps: ServerDeps, next?: string): Promise<string> {
   const now = deps.clock.now();
   await VerificationTokenModel.updateMany({ userId, usedAt: null }, { $set: { usedAt: now } });
   const token = randomBytes(32).toString("base64url");
@@ -59,7 +60,7 @@ export async function issueVerificationLink(userId: string, deps: ServerDeps): P
     expiresAt: new Date(now.getTime() + LINK_LIFETIME_MS),
     usedAt: null,
   });
-  return `${deps.env.appUrl}/verify-email?token=${token}`;
+  return `${deps.env.appUrl}/verify-email?token=${token}${isSafeNextPath(next) ? `&next=${encodeURIComponent(next)}` : ""}`;
 }
 
 export async function sendVerificationEmail(to: { email: string; name: string }, url: string, deps: ServerDeps): Promise<void> {

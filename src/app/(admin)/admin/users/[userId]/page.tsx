@@ -4,9 +4,11 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { TestAccess } from "@/features/admin/components/test-access";
 import { MentorJobsForm, UserActions } from "@/features/admin/components/user-actions";
 import { RoleAndStatus } from "@/features/admin/components/user-list";
 import { getUserForAdmin } from "@/features/admin/server/admin-users";
+import { getAdminTestAccess } from "@/features/mock-engine/server/practice-access";
 import { requirePermission } from "@/lib/auth/require";
 import { getServerDeps } from "@/lib/server-deps";
 import { countryNameOf, countryOptions } from "@/lib/countries";
@@ -22,6 +24,7 @@ async function User({ params }: { params: Promise<{ userId: string }> }) {
   if (!/^[\w-]{1,64}$/.test(userId)) notFound();
   const user = await getUserForAdmin(userId, getServerDeps().clock.now());
   if (!user) notFound();
+  const testAccess = viewer.permissions.has("account:manage") && user.role === "student" ? await getAdminTestAccess(user.id, getServerDeps().clock.now()) : null;
   return (
     <>
       <p className="mb-2">
@@ -93,6 +96,14 @@ async function User({ params }: { params: Promise<{ userId: string }> }) {
             Mentor&apos;s jobs
           </h2>
           <MentorJobsForm userId={user.id} jobs={user.mentorJobs} />
+        </section>
+      ) : null}
+      {testAccess ? (
+        <section aria-labelledby="test-access" className="mt-8">
+          <h2 id="test-access" className="mb-3 text-lg font-semibold">
+            Practice test access
+          </h2>
+          <TestAccess key={JSON.stringify(testAccess)} userId={user.id} name={user.name} data={testAccess} />
         </section>
       ) : null}
       {viewer.permissions.has("account:manage") ? (

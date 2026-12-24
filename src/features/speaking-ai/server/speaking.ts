@@ -6,6 +6,7 @@ import { z } from "zod";
 import { roundIelts } from "@/features/mock-engine/scoring";
 import { AUTHOR_ORIGIN_LIST } from "@/features/mock-engine/constants/engine.constants";
 import { TestFormModel } from "@/features/mock-engine/server/engine.model";
+import { attemptKey, canTakeTest } from "@/features/mock-engine/server/practice-access";
 import { findStartableForm, studentLabel } from "@/features/mock-engine/server/practice-tests";
 import { notify, sendQueuedEmails } from "@/features/notifications/server/notify";
 import { isForSale } from "@/features/payments/server/catalog";
@@ -136,7 +137,9 @@ function toItems(prompts: PromptParts): SpeakingItem[] {
 async function startPracticeSpeaking(user: SessionUser, formId: string, now: Date): Promise<{ attemptId: string }> {
   const form = await findStartableForm(user.id, formId);
   if (!form?.beta || form.speaking.length === 0) throw new AppError("NOT_FOUND", "This test isn't available.");
-  const freeKey = `${user.id}:${form.formKey}`;
+  // Access to IELTS practice tests covers their Speaking part, and no other Speaking premium.
+  if (!(await canTakeTest(user.id, form, now))) throw new AppError("ENTITLEMENT_REQUIRED", "This test isn't available yet.");
+  const freeKey = attemptKey(user.id, form.formKey);
   const existing = async () => {
     const attempt = await SpeakingAttemptModel.findOne({ freeKey }, { status: 1 }).lean();
     if (!attempt) return null;

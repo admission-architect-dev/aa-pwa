@@ -13,7 +13,7 @@ import { requireUser } from "@/lib/auth/require";
 import { AppError } from "@/lib/errors/app-error";
 import { getServerDeps } from "@/lib/server-deps";
 
-export const metadata: Metadata = { title: "Mock test", robots: { index: false } };
+export const metadata: Metadata = { title: "Practice test", robots: { index: false } };
 
 async function Attempt({ params }: { params: Promise<{ attemptId: string }> }) {
   const user = await requireUser();
@@ -46,7 +46,7 @@ async function Attempt({ params }: { params: Promise<{ attemptId: string }> }) {
       <>
         <PageHeader title={result.title} description="Your results" />
         <PracticeTestResults result={result} beta={result.beta} />
-        <p className="mt-8"><Link href="/mock-tests">Back to mock tests</Link></p>
+        <p className="mt-8"><Link href="/mock-tests">Back to practice tests</Link></p>
       </>
     );
   }
@@ -101,7 +101,7 @@ async function Attempt({ params }: { params: Promise<{ attemptId: string }> }) {
           </ol>
         </section>
       ) : null}
-      <p className="mt-8"><Link href="/mock-tests">Back to mock tests</Link></p>
+      <p className="mt-8"><Link href="/mock-tests">Back to practice tests</Link></p>
     </>
   );
 }

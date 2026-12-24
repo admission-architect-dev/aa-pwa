@@ -2,14 +2,10 @@ import type { ExamKey } from "@/features/mock-engine/constants/engine.constants"
 
 import plans from "./data/prep-plans.json";
 import pages from "./data/test-pages.json";
-
-/** The six exams, in menu order. The slug is the public address: /practice-tests/ielts. */
-export const EXAM_SLUGS = ["ielts", "sat", "gre", "gmat", "ucat", "lnat"] as const;
-export type ExamSlug = (typeof EXAM_SLUGS)[number];
+import type { ExamSlug } from "./exams";
 
 export const slugOf = (exam: ExamKey) => exam.toLowerCase() as ExamSlug;
 export const examOf = (slug: ExamSlug) => slug.toUpperCase() as ExamKey;
-export const isExamSlug = (value: string): value is ExamSlug => (EXAM_SLUGS as readonly string[]).includes(value);
 
 export type PlanWeek = { title: string; what: string; goal: string };
 export type StudyPlanText = { title: string; rhythm: string; adjust: string[]; weeks: PlanWeek[] };
