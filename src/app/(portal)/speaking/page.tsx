@@ -33,7 +33,7 @@ async function Speaking() {
             {attempts.map((attempt) => (
               <li key={attempt.id}>
                 <Link href={`/speaking/${attempt.id}`} className="flex flex-wrap justify-between gap-3 px-4 py-3 text-ink no-underline hover:bg-canvas">
-                  <span>{attempt.mode === "full" ? "Full test" : "Part 2"} · {dateFormat.format(new Date(attempt.createdAt))}</span>
+                  <span>{attempt.beta ? "Practice test (beta)" : attempt.mode === "full" ? "Full test" : "Part 2"} · {dateFormat.format(new Date(attempt.createdAt))}</span>
                   <span className="font-semibold">{attempt.overall !== null ? `Estimated band ${attempt.overall}` : STATUS[attempt.status]}</span>
                 </Link>
               </li>

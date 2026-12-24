@@ -74,6 +74,7 @@ export const PUSH_TYPES: Record<string, { urgent: boolean }> = {
   "internship.offer": { urgent: false },
   "support.replied": { urgent: false },
   "mock.result_ready": { urgent: false },
+  "speaking.result_ready": { urgent: false },
   "service.updated": { urgent: false },
   "certificate.issued": { urgent: false },
   "uni.shortlist_updated": { urgent: false },

@@ -77,6 +77,10 @@ export type SpeakingAttemptRecord = {
   /** SPEAK-02: recording → queued → transcribing → scoring → done / failed / no_score. */
   status: "recording" | "queued" | "transcribing" | "scoring" | "done" | "failed" | "no_score";
   items: SpeakingItem[];
+  /** The uploaded beta test this belongs to: its own Parts 1, 2 and 3, and nothing saved to the profile. */
+  formId: string | null;
+  /** One attempt per person per uploaded test; cleared if our scoring fails, so they can try again. */
+  freeKey: string | null;
   quotaKey: string;
   tries: number;
   nextAttemptAt: Date | null;
@@ -114,6 +118,8 @@ const attemptSchema = new Schema<SpeakingAttemptRecord>(
     mode: { type: String, required: true, enum: ["full", "part2"] },
     status: { type: String, required: true, enum: ["recording", "queued", "transcribing", "scoring", "done", "failed", "no_score"] },
     items: { type: [itemSchema], default: [] },
+    formId: { type: String, default: null },
+    freeKey: { type: String, default: null },
     quotaKey: { type: String, required: true },
     tries: { type: Number, required: true, default: 0 },
     nextAttemptAt: { type: Date, default: null },
@@ -127,6 +133,7 @@ const attemptSchema = new Schema<SpeakingAttemptRecord>(
   { collection: "speakingAttempts", versionKey: false, strict: true },
 );
 attemptSchema.index({ userId: 1, _id: -1 });
+attemptSchema.index({ freeKey: 1 }, { unique: true, partialFilterExpression: { freeKey: { $type: "string" } } });
 attemptSchema.index({ status: 1, nextAttemptAt: 1 });
 attemptSchema.index({ audioDeletedAt: 1, createdAt: 1 });
 

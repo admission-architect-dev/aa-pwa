@@ -98,6 +98,7 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   "mock.essay_reviewed": "Essay reviewed",
   "mock.form_created": "Test form created",
   "mock.form_status": "Test form status changed",
+  "mock.practice_test_uploaded": "Uploaded an IELTS practice test",
   "mock.question_saved": "Question saved",
   "mock.question_status": "Question status changed",
   "mock.scale_set": "Score scale set",

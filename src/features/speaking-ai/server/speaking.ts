@@ -4,7 +4,9 @@ import mongoose from "mongoose";
 import { z } from "zod";
 
 import { roundIelts } from "@/features/mock-engine/scoring";
-import { ORIGIN_LIST } from "@/features/mock-engine/constants/engine.constants";
+import { AUTHOR_ORIGIN_LIST } from "@/features/mock-engine/constants/engine.constants";
+import { TestFormModel } from "@/features/mock-engine/server/engine.model";
+import { findStartableForm } from "@/features/mock-engine/server/practice-tests";
 import { notify, sendQueuedEmails } from "@/features/notifications/server/notify";
 import { isForSale } from "@/features/payments/server/catalog";
 import { hasEntitlement } from "@/features/payments/server/entitlements";
@@ -49,7 +51,7 @@ const promptSchema = z
     topic: z.string().trim().min(2).max(120),
     questions: z.array(z.string().trim().min(5).max(500)).min(1).max(8),
     points: z.array(z.string().trim().min(2).max(200)).max(6),
-    origin: z.enum(ORIGIN_LIST),
+    origin: z.enum(AUTHOR_ORIGIN_LIST),
   })
   .superRefine((value, ctx) => {
     if (value.part === 2 && (value.questions.length !== 1 || value.points.length < 2)) ctx.addIssue({ code: "custom", path: ["points"], message: "A cue card has one task and at least two points" });
@@ -94,10 +96,67 @@ async function randomPrompt(part: 1 | 2 | 3): Promise<SpeakingPromptRecord | nul
 
 // ─── Starting (SPEAK step 1, SPEAK-06) ─────────────────────────────────────
 
-const startSchema = z.object({ mode: z.enum(["full", "part2"]) });
+/** `formId`: the Speaking half of an uploaded beta test, from its own page. */
+const startSchema = z.object({ mode: z.enum(["full", "part2"]), formId: z.uuid().optional() });
 
 function nextUtcMidnight(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+}
+
+type PromptParts = Pick<SpeakingPromptRecord, "part" | "topic" | "questions" | "points">[];
+
+/** One recording per question; Part 2 is one card. Keys count up within a part ("p1q1"…). */
+function toItems(prompts: PromptParts): SpeakingItem[] {
+  const used = { 1: 0, 2: 0, 3: 0 };
+  return prompts.flatMap((prompt) => {
+    const questions = prompt.part === 2 ? [prompt.questions[0] ?? prompt.topic] : prompt.questions;
+    return questions.map((question) => ({
+      key: `p${prompt.part}q${(used[prompt.part] += 1)}`,
+      part: prompt.part,
+      prompt: question,
+      points: prompt.part === 2 ? prompt.points : [],
+      maxSeconds: PART_SECONDS[prompt.part],
+      fileId: null,
+      mime: null,
+      status: "none" as const,
+      transcript: null,
+      words: [],
+      language: null,
+      durationSeconds: null,
+      features: null,
+    }));
+  });
+}
+
+/**
+ * The Speaking half of a beta test: free, once per person, with the test's own
+ * parts together. Outside the daily limit, because it can only happen once; the
+ * AI and speech budgets and the kill switch still apply when it's scored.
+ */
+async function startPracticeSpeaking(user: SessionUser, formId: string, now: Date): Promise<{ attemptId: string }> {
+  const form = await findStartableForm(user.id, formId);
+  if (!form?.beta || form.speaking.length === 0) throw new AppError("NOT_FOUND", "This test isn't available.");
+  const freeKey = `${user.id}:${form.formKey}`;
+  const existing = async () => {
+    const attempt = await SpeakingAttemptModel.findOne({ freeKey }, { status: 1 }).lean();
+    if (!attempt) return null;
+    if (attempt.status !== "recording") throw new AppError("BUSINESS_RULE_VIOLATION", "You've already used your attempt at this Speaking test.");
+    return { attemptId: attempt._id };
+  };
+  const open = await existing();
+  if (open) return open;
+  try {
+    const [created] = await SpeakingAttemptModel.create([
+      { userId: user.id, mode: "full", formId: form._id, freeKey, status: "recording", items: toItems(form.speaking), quotaKey: `${user.id}:test:${form.formKey}`, tries: 0, nextAttemptAt: null, lockedUntil: null, result: null, audioDeletedAt: null, submittedAt: null, createdAt: now, updatedAt: now },
+    ]);
+    return { attemptId: created?._id ?? "" };
+  } catch (error) {
+    // Two starts at once: the unique freeKey lets one through, and both open it.
+    if (!(error instanceof mongoose.mongo.MongoServerError && error.code === 11000)) throw error;
+    const winner = await existing();
+    if (!winner) throw error;
+    return winner;
+  }
 }
 
 /** The Full Speaking test card shows to students who have it, and to everyone once Speaking premium is for sale. */
@@ -120,6 +179,7 @@ export const startSpeakingDefinition = {
     // AUTH-08, QA #5: voice recordings are uploads, so they wait for parent approval too.
     await assertGuardianConsent(user, ctx.deps);
     const now = ctx.deps.clock.now();
+    if (input.formId) return startPracticeSpeaking(user, input.formId, now);
     const premium = await hasEntitlement(user.id, "speaking_premium", now);
     if (input.mode === "full" && !premium) {
       throw new AppError("ENTITLEMENT_REQUIRED", (await isForSale(["speaking_premium"], now)) ? "Full Speaking tests are part of Speaking premium." : "Full Speaking tests aren't available yet.");
@@ -138,9 +198,7 @@ export const startSpeakingDefinition = {
     });
     if (!used || limit === 0) throw new AppError("RATE_LIMITED", `You've reached today's Speaking limit. It resets at ${formatPakistanTime(reset)}.`);
 
-    const items: SpeakingItem[] = [];
-    const add = (part: 1 | 2 | 3, prompt: string, points: string[], index: number) =>
-      items.push({ key: `p${part}q${index + 1}`, part, prompt, points, maxSeconds: PART_SECONDS[part], fileId: null, mime: null, status: "none", transcript: null, words: [], language: null, durationSeconds: null, features: null });
+    const prompts: PromptParts = [];
     const parts: (1 | 2 | 3)[] = input.mode === "full" ? [1, 2, 3] : [2];
     for (const part of parts) {
       const prompt = await randomPrompt(part);
@@ -148,11 +206,10 @@ export const startSpeakingDefinition = {
         await SpeakingQuotaModel.updateOne({ _id: quotaKey }, { $inc: { count: -1 } });
         throw new AppError("NOT_FOUND", "Speaking practice isn't ready yet. Please try again soon.");
       }
-      if (part === 2) add(2, prompt.questions[0] ?? prompt.topic, prompt.points, 0);
-      else prompt.questions.slice(0, part === 1 ? 4 : 3).forEach((question, index) => add(part, question, [], index));
+      prompts.push({ part, topic: prompt.topic, points: prompt.points, questions: part === 2 ? prompt.questions : prompt.questions.slice(0, part === 1 ? 4 : 3) });
     }
     const [created] = await SpeakingAttemptModel.create([
-      { userId: user.id, mode: input.mode, status: "recording", items, quotaKey, tries: 0, nextAttemptAt: null, lockedUntil: null, result: null, audioDeletedAt: null, submittedAt: null, createdAt: now, updatedAt: now },
+      { userId: user.id, mode: input.mode, status: "recording", items: toItems(prompts), quotaKey, tries: 0, nextAttemptAt: null, lockedUntil: null, result: null, audioDeletedAt: null, submittedAt: null, createdAt: now, updatedAt: now },
     ]);
     return { attemptId: created?._id ?? "" };
   },
@@ -241,10 +298,10 @@ const scoreJsonSchema = {
 async function failOrRetry(attempt: SpeakingAttemptRecord, now: Date, deps: SpeakDeps, reason: string, permanent = false): Promise<void> {
   const tries = permanent ? MAX_TRIES : attempt.tries + 1;
   if (tries >= MAX_TRIES) {
-    await SpeakingAttemptModel.updateOne({ _id: attempt._id }, { $set: { status: "failed", tries, lockedUntil: null, updatedAt: now } });
+    await SpeakingAttemptModel.updateOne({ _id: attempt._id }, { $set: { status: "failed", tries, freeKey: null, lockedUntil: null, updatedAt: now } });
     // SPEAK-02: the attempt goes back to the student's daily allowance.
     await SpeakingQuotaModel.updateOne({ _id: attempt.quotaKey, count: op({ $gt: 0 }) }, { $inc: { count: -1 } });
-    const sent = await notify(attempt.userId, "account.notice", { title: "Speaking test couldn't be scored", message: "Something went wrong while scoring your Speaking test, so it doesn't count towards today's limit. Please try again." }, deps);
+    const sent = await notify(attempt.userId, "account.notice", { title: "Speaking test couldn't be scored", message: `Something went wrong while scoring your Speaking test, ${attempt.formId ? "so it doesn't count as your attempt" : "so it doesn't count towards today's limit"}. Please try again.` }, deps);
     await sendQueuedEmails(sent.deliveryIds, deps);
   } else {
     await SpeakingAttemptModel.updateOne({ _id: attempt._id }, { $set: { status: "queued", tries, lockedUntil: null, nextAttemptAt: new Date(now.getTime() + (RETRY_DELAYS[tries - 1] ?? HOUR_MS)), updatedAt: now } });
@@ -305,8 +362,9 @@ export async function processSpeakingAttempt(attemptId: string, deps: SpeakDeps)
     const overall = roundIelts(scored.criteria.reduce((sum, criterion) => sum + criterion.band, 0) / scored.criteria.length);
     const result: SpeakingResult = { criteria: scored.criteria, overall, pronunciationIndicative: true, examples: scored.examples, noScoreReason: null };
     await SpeakingAttemptModel.updateOne({ _id: attempt._id }, { $set: { status: "done", result, lockedUntil: null, updatedAt: deps.clock.now() } });
-    if (attempt.mode === "full") await recordMockScore(attempt.userId, "IELTS", "speaking", overall, deps.clock.now()).catch(() => undefined);
-    const sent = await notify(attempt.userId, "mock.result_ready", { testName: "your Speaking test", attemptId: attempt._id }, deps);
+    // PROF-03, but never from a beta test.
+    if (attempt.mode === "full" && !attempt.formId) await recordMockScore(attempt.userId, "IELTS", "speaking", overall, deps.clock.now()).catch(() => undefined);
+    const sent = await notify(attempt.userId, "speaking.result_ready", { testName: "your Speaking test", attemptId: attempt._id }, deps);
     await sendQueuedEmails(sent.deliveryIds, deps);
     return "done";
   } catch (error) {
@@ -361,6 +419,8 @@ export const speakingJobDefinition = {
 export type SpeakingView = {
   id: string;
   mode: "full" | "part2";
+  /** Set for the Speaking half of a beta test. */
+  test: { formId: string; title: string } | null;
   status: SpeakingAttemptRecord["status"];
   items: { key: string; part: number; prompt: string; points: string[]; maxSeconds: number; recorded: boolean; transcript: string | null; hasAudio: boolean }[];
   result: SpeakingResult | null;
@@ -370,9 +430,11 @@ export type SpeakingView = {
 export async function getOwnSpeaking(user: SessionUser, attemptId: string): Promise<SpeakingView | null> {
   const attempt = await SpeakingAttemptModel.findOne({ _id: attemptId, userId: user.id }).lean<SpeakingAttemptRecord>();
   if (!attempt) return null;
+  const form = attempt.formId ? await TestFormModel.findById(attempt.formId, { title: 1 }).lean() : null;
   return {
     id: attempt._id,
     mode: attempt.mode,
+    test: attempt.formId ? { formId: attempt.formId, title: form?.title ?? "Practice test" } : null,
     status: attempt.status,
     items: attempt.items.map((item) => ({ key: item.key, part: item.part, prompt: item.prompt, points: item.points, maxSeconds: item.maxSeconds, recorded: item.status !== "none", transcript: item.transcript, hasAudio: Boolean(item.fileId) })),
     result: attempt.result,
@@ -380,9 +442,9 @@ export async function getOwnSpeaking(user: SessionUser, attemptId: string): Prom
   };
 }
 
-export async function listOwnSpeaking(user: SessionUser): Promise<{ id: string; mode: string; status: string; overall: number | null; createdAt: string }[]> {
+export async function listOwnSpeaking(user: SessionUser): Promise<{ id: string; mode: string; beta: boolean; status: string; overall: number | null; createdAt: string }[]> {
   const attempts = await SpeakingAttemptModel.find({ userId: user.id }).sort({ _id: -1 }).limit(50).lean<SpeakingAttemptRecord[]>();
-  return attempts.map((attempt) => ({ id: attempt._id, mode: attempt.mode, status: attempt.status, overall: attempt.result?.overall ?? null, createdAt: attempt.createdAt.toISOString() }));
+  return attempts.map((attempt) => ({ id: attempt._id, mode: attempt.mode, beta: Boolean(attempt.formId), status: attempt.status, overall: attempt.result?.overall ?? null, createdAt: attempt.createdAt.toISOString() }));
 }
 
 const audioSchema = z.object({ attemptId: z.uuid(), item: z.string().regex(/^p[123]q\d$/) });

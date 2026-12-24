@@ -7,7 +7,7 @@ import { FormAlert } from "@/components/feedback/form-alert";
 import { inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
 import { Button } from "@/components/ui/button";
 
-import { EXAMS, type ExamKey, ORIGINS, QUESTION_TYPES, type QuestionType } from "../constants/engine.constants";
+import { AUTHOR_ORIGIN_LIST, EXAMS, type ExamKey, ORIGINS, QUESTION_TYPES, type QuestionType } from "../constants/engine.constants";
 import { createStimulus, createTestForm, reviewEssay, saveQuestion, setScoreScale, setTestFormStatus, transitionQuestion } from "../server/actions";
 
 type Message = { tone: "error" | "success"; text: string } | null;
@@ -160,7 +160,7 @@ export function QuestionForm({ initial, stimuli, rubrics }: { initial: EditableQ
       <label className={LABEL_CLASS}>
         Where it came from (MOCK-14)
         <select name="origin" defaultValue={initial?.origin ?? "in_house"} className={inputClassName()}>
-          {Object.entries(ORIGINS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          {AUTHOR_ORIGIN_LIST.map((key) => <option key={key} value={key}>{ORIGINS[key]}</option>)}
         </select>
       </label>
       <label className={LABEL_CLASS}>Source note (licence, reviewer)<input name="originNote" defaultValue={initial?.originNote} maxLength={500} className={inputClassName()} /></label>
@@ -202,7 +202,7 @@ export function PassageForm() {
       <label className={LABEL_CLASS}>Kind<select name="kind" className={inputClassName()}><option value="passage">Reading passage</option><option value="data">Data set</option></select></label>
       <label className={`${LABEL_CLASS} sm:col-span-2`}>Title<input name="title" required maxLength={200} className={inputClassName()} /></label>
       <label className={`${LABEL_CLASS} sm:col-span-2`}>Text (blank line between paragraphs)<textarea name="text" required rows={10} className={`${inputClassName()} py-2`} /></label>
-      <label className={LABEL_CLASS}>Where it came from<select name="origin" className={inputClassName()}>{Object.entries(ORIGINS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+      <label className={LABEL_CLASS}>Where it came from<select name="origin" className={inputClassName()}>{AUTHOR_ORIGIN_LIST.map((key) => <option key={key} value={key}>{ORIGINS[key]}</option>)}</select></label>
       <div className="self-end"><Button type="submit" disabled={pending}>Save passage</Button></div>
     </form>
   );
@@ -236,7 +236,7 @@ export function AudioUploadForm() {
       {message ? <div className="sm:col-span-2"><FormAlert tone={message.tone}>{message.text}</FormAlert></div> : null}
       <label className={LABEL_CLASS}>Exam<select name="exam" className={inputClassName()}>{Object.entries(EXAMS).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}</select></label>
       <label className={LABEL_CLASS}>Title<input name="title" required maxLength={200} className={inputClassName()} /></label>
-      <label className={LABEL_CLASS}>Where it came from<select name="origin" className={inputClassName()}>{Object.entries(ORIGINS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+      <label className={LABEL_CLASS}>Where it came from<select name="origin" className={inputClassName()}>{AUTHOR_ORIGIN_LIST.map((key) => <option key={key} value={key}>{ORIGINS[key]}</option>)}</select></label>
       <label className={LABEL_CLASS}>Audio file<input name="file" type="file" accept="audio/*" required className="text-sm" /></label>
       <div><Button type="submit" disabled={pending}>Upload recording</Button></div>
     </form>

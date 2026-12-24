@@ -19,6 +19,9 @@ async function Bank() {
       <p>
         Questions, passages and audio are written in the <Link href="/studio/questions">Content Studio</Link>, where you also publish them.
       </p>
+      <p>
+        AI-written IELTS tests are uploaded as one file in <Link href="/admin/question-bank/practice-tests">Practice tests (beta)</Link>.
+      </p>
       <section aria-labelledby="forms">
         <h2 id="forms" className="text-xl font-bold tracking-tight">Test forms</h2>
         <ul className="mt-4 divide-y divide-line rounded-card border border-line bg-surface">
@@ -27,10 +30,10 @@ async function Bank() {
               <span>
                 <span className="block font-semibold">{form.title}</span>
                 <span className="block text-sm text-ink-muted">
-                  {form.formKey} · {EXAMS[form.exam].label} · {form.mode} · {form.sections} section(s){form.free ? " · free" : ""} · {form.status}
+                  {form.formKey} · {EXAMS[form.exam].label} · {form.beta ? "beta practice test" : form.mode} · {form.sections} section(s){form.free ? " · free" : ""} · {form.status}
                 </span>
               </span>
-              <FormStatusButton formId={form.id} status={form.status} />
+              {form.beta ? <Link href={`/admin/question-bank/practice-tests/${form.id}`} className="font-semibold">Preview, publish or unpublish</Link> : <FormStatusButton formId={form.id} status={form.status} />}
             </li>
           ))}
         </ul>

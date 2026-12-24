@@ -25,9 +25,11 @@ import {
   type QuestionType,
   SAVE_GRACE_MS,
 } from "../constants/engine.constants";
+import { numberQuestions } from "../practice-test-file";
 import { scoreQuestion } from "../scoring";
-import { type AttemptSection, ExamAttemptModel, type ExamAttemptRecord, ExposureModel, QuestionModel, type QuestionRecord, StimulusModel, TestFormModel } from "./engine.model";
+import { type AttemptSection, ExamAttemptModel, type ExamAttemptRecord, ExposureModel, QuestionModel, type QuestionRecord, StimulusModel, type StimulusTable, TestFormModel } from "./engine.model";
 import { submitAttempt } from "./grading";
+import { findStartableForm, startedBetaForms } from "./practice-tests";
 
 type EngineDeps = Pick<ServerDeps, "env" | "clock" | "email">;
 
@@ -42,16 +44,22 @@ export type CatalogueItem = {
   exam: ExamKey;
   mode: FormMode;
   free: boolean;
+  /** An uploaded test no teacher has checked: it has its own page. */
+  beta: boolean;
   minutes: number;
   sections: string[];
   access: "free" | "premium" | "locked" | "used";
   openAttemptId: string | null;
 };
 
-/** Locked tests are left out until Premium mock tests are for sale. */
+/**
+ * Locked tests are left out until Premium mock tests are for sale. An unpublished
+ * beta test stays for the students who had started it, so they can finish.
+ */
 export async function listCatalogue(user: SessionUser, now: Date): Promise<CatalogueItem[]> {
+  const started = [...(await startedBetaForms(user.id))];
   const [forms, open, usedFree, premium, forSale] = await Promise.all([
-    TestFormModel.find({ status: "live" }).sort({ exam: 1, title: 1 }).lean(),
+    TestFormModel.find({ $or: [{ status: "live" }, { status: "retired", beta: true, _id: op({ $in: started }) }] }).sort({ exam: 1, title: 1 }).lean(),
     ExamAttemptModel.find({ userId: user.id, status: "in_progress" }, { formId: 1 }).lean(),
     ExamAttemptModel.find({ userId: user.id, freeKey: op({ $ne: null }) }, { formKey: 1 }).lean(),
     hasEntitlement(user.id, "mock_premium", now),
@@ -66,8 +74,9 @@ export async function listCatalogue(user: SessionUser, now: Date): Promise<Catal
     exam: form.exam,
     mode: form.mode,
     free: form.free,
+    beta: Boolean(form.beta),
     minutes: form.sections.reduce((sum, section) => sum + section.minutes, 0),
-    sections: form.sections.map((section) => section.title),
+    sections: [...form.sections.map((section) => section.title), ...(form.speaking?.length ? ["Speaking"] : [])],
     access: form.free ? (used.has(form.formKey) ? "used" : "free") : premium ? "premium" : "locked",
     openAttemptId: openByForm.get(form._id) ?? null,
   }));
@@ -80,7 +89,7 @@ export async function listCatalogue(user: SessionUser, now: Date): Promise<Catal
 async function drawPractice(userId: string, exam: ExamKey, section: string, count: number, now: Date): Promise<string[]> {
   const day = now.toISOString().slice(0, 10);
   const pool = await QuestionModel.aggregate<{ _id: string; questionKey: string }>([
-    { $match: { exam, section, status: "live", type: op({ $ne: "essay" }) } },
+    { $match: { exam, section, status: "live", ownerFormKey: null, type: op({ $ne: "essay" }) } },
     { $sample: { size: count * 4 } },
     { $project: { _id: 1, questionKey: 1 } },
   ]);
@@ -117,7 +126,7 @@ export const startAttemptDefinition = {
   handler: async (input, ctx) => {
     const user = ctx.user;
     if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
-    const form = await TestFormModel.findOne({ _id: input.formId, status: "live" }).lean();
+    const form = await findStartableForm(user.id, input.formId);
     if (!form || form.sections.length === 0) throw new AppError("NOT_FOUND", "This test isn't available.");
     const open = await ExamAttemptModel.findOne({ openKey: `${user.id}:${form._id}` }, { _id: 1 }).lean();
     if (open) return { attemptId: open._id };
@@ -156,6 +165,7 @@ export const startAttemptDefinition = {
               formKey: form.formKey,
               exam: form.exam,
               mode: form.mode,
+              beta: Boolean(form.beta),
               status: "in_progress",
               currentSection: 0,
               sections,
@@ -214,9 +224,10 @@ async function sectionPercent(attempt: ExamAttemptRecord, sectionKey: string): P
 /**
  * Locks the current section and opens the next one (choosing its adaptive
  * variant), or submits the attempt after the last. Conditional on the section
- * index, so two callers can't advance twice.
+ * index, so two callers can't advance twice. `startsAt` is when the next section's
+ * clock starts.
  */
-export async function advanceSection(attempt: ExamAttemptRecord, now: Date, deps: EngineDeps): Promise<ExamAttemptRecord> {
+export async function advanceSection(attempt: ExamAttemptRecord, now: Date, deps: EngineDeps, startsAt: Date = now): Promise<ExamAttemptRecord> {
   const index = attempt.currentSection;
   const nextIndex = index + 1;
   const form = await TestFormModel.findById(attempt.formId).lean();
@@ -246,8 +257,8 @@ export async function advanceSection(attempt: ExamAttemptRecord, now: Date, deps
         [`sections.${index}.lockedAt`]: now,
         [`sections.${nextIndex}.questionIds`]: questionIds,
         [`sections.${nextIndex}.variant`]: variant,
-        [`sections.${nextIndex}.startedAt`]: now,
-        [`sections.${nextIndex}.deadlineAt`]: new Date(now.getTime() + next.minutes * MINUTE_MS),
+        [`sections.${nextIndex}.startedAt`]: startsAt,
+        [`sections.${nextIndex}.deadlineAt`]: new Date(startsAt.getTime() + next.minutes * MINUTE_MS),
         currentSection: nextIndex,
         updatedAt: now,
       },
@@ -263,7 +274,8 @@ export async function settleDeadlines(attempt: ExamAttemptRecord, now: Date, dep
   for (let guard = 0; guard < 10 && current.status === "in_progress"; guard += 1) {
     const section = current.sections[current.currentSection];
     if (!section?.deadlineAt || now.getTime() <= section.deadlineAt.getTime() + SAVE_GRACE_MS) break;
-    current = await advanceSection(current, now, deps);
+    // A beta test's clock never stops: the next section starts when this one ended, even if nobody was looking.
+    current = await advanceSection(current, now, deps, current.beta ? section.deadlineAt : now);
   }
   return current;
 }
@@ -286,13 +298,15 @@ export type CandidateQuestion = {
   minWords: number | null;
 };
 
-export type CandidateStimulus = { id: string; title: string; kind: string; paragraphs: string[]; hasAudio: boolean };
+export type CandidateStimulus = { id: string; title: string; kind: string; paragraphs: string[]; hasAudio: boolean; table: StimulusTable | null };
 
 export type CandidateView = {
   attemptId: string;
   title: string;
   exam: ExamKey;
   mode: FormMode;
+  beta: boolean;
+  formId: string;
   status: ExamAttemptRecord["status"];
   sections: { key: string; title: string; state: "done" | "current" | "upcoming" }[];
   current: {
@@ -302,7 +316,8 @@ export type CandidateView = {
     isLast: boolean;
     deadlineAt: string;
     serverNow: string;
-    questions: CandidateQuestion[];
+    /** `number` and `count`: exam numbering, where a matching question covers several numbers. */
+    questions: (CandidateQuestion & { number: number; count: number })[];
     stimuli: CandidateStimulus[];
     answers: Record<string, { value: string | string[]; seq: number }>;
   } | null;
@@ -322,7 +337,7 @@ export async function getCandidateView(user: SessionUser, attemptId: string, dep
     title: section.title,
     state: (attempt.status !== "in_progress" || index < attempt.currentSection ? "done" : index === attempt.currentSection ? "current" : "upcoming") as "done" | "current" | "upcoming",
   }));
-  const base = { attemptId: attempt._id, title: form?.title ?? "Mock test", exam: attempt.exam, mode: attempt.mode, status: attempt.status, sections };
+  const base = { attemptId: attempt._id, title: form?.title ?? "Mock test", exam: attempt.exam, mode: attempt.mode, beta: Boolean(attempt.beta), formId: attempt.formId, status: attempt.status, sections };
   const section = attempt.sections[attempt.currentSection];
   if (attempt.status !== "in_progress" || !section?.deadlineAt) return { ...base, current: null };
   const questions = await QuestionModel.find({ _id: op({ $in: section.questionIds }) }).lean<QuestionRecord[]>();
@@ -341,8 +356,8 @@ export async function getCandidateView(user: SessionUser, attemptId: string, dep
       isLast: attempt.currentSection === attempt.sections.length - 1,
       deadlineAt: section.deadlineAt.toISOString(),
       serverNow: now.toISOString(),
-      questions: ordered.map(toCandidateQuestion),
-      stimuli: stimuli.map((stimulus) => ({ id: stimulus._id, title: stimulus.title, kind: stimulus.kind, paragraphs: stimulus.kind === "audio" ? [] : stimulus.text.split(/\n\s*\n/), hasAudio: Boolean(stimulus.audioFileId) })),
+      questions: numberQuestions(ordered.map(toCandidateQuestion)),
+      stimuli: stimuli.sort((a, b) => stimulusIds.indexOf(a._id) - stimulusIds.indexOf(b._id)).map((stimulus) => ({ id: stimulus._id, title: stimulus.title, kind: stimulus.kind, paragraphs: stimulus.kind === "audio" ? [] : stimulus.text.split(/\n\s*\n/).filter(Boolean), hasAudio: Boolean(stimulus.audioFileId), table: stimulus.table ? { note: stimulus.table.note, columns: stimulus.table.columns, rows: stimulus.table.rows } : null })),
       answers,
     },
   };
@@ -435,23 +450,24 @@ export const saveAnswersBatchDefinition = {
   },
 } satisfies GuardDefinition<typeof batchSchema, { saved: { questionId: string; seq: number }[] }>;
 
-const attemptIdSchema = z.object({ attemptId: z.uuid() });
+/** `section`: the section on the student's screen, so a late click can't close the one after it. */
+const finishSchema = z.object({ attemptId: z.uuid(), section: z.number().int().min(0).max(20).optional() });
 
 /** The student ends the current section early; it locks and can't be reopened (SRD 4.8 step 5). */
 export const finishSectionDefinition = {
   name: "mock.finish-section",
   access: { kind: "authenticated" },
-  input: attemptIdSchema,
+  input: finishSchema,
   handler: async (input, ctx) => {
     const user = ctx.user;
     if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
     const now = ctx.deps.clock.now();
     const attempt = await settleDeadlines(await ownAttempt(user, input.attemptId), now, ctx.deps);
-    if (attempt.status !== "in_progress") return { status: attempt.status };
+    if (attempt.status !== "in_progress" || (input.section !== undefined && input.section !== attempt.currentSection)) return { status: attempt.status };
     const next = await advanceSection(attempt, now, ctx.deps);
     return { status: next.status };
   },
-} satisfies GuardDefinition<typeof attemptIdSchema, { status: ExamAttemptRecord["status"] }>;
+} satisfies GuardDefinition<typeof finishSchema, { status: ExamAttemptRecord["status"] }>;
 
 const integritySchema = z.object({ attemptId: z.uuid(), type: z.enum(["tab_hidden", "paste"]), detail: z.string().trim().max(200) });
 

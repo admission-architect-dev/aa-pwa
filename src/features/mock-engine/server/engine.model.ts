@@ -51,6 +51,8 @@ export type QuestionRecord = {
   rubric: string | null;
   origin: Origin;
   originNote: string;
+  /** Belongs to one uploaded test: never offered to authors, practice sets or other tests. */
+  ownerFormKey: string | null;
   createdBy: string;
   reviewedBy: string | null;
   createdAt: Date;
@@ -81,6 +83,7 @@ const questionSchema = new Schema<QuestionRecord>(
     rubric: { type: String, default: null },
     origin: { type: String, required: true, enum: ORIGIN_LIST },
     originNote: { type: String, default: "" },
+    ownerFormKey: { type: String, default: null },
     createdBy: { type: String, required: true },
     reviewedBy: { type: String, default: null },
     createdAt: { type: Date, required: true },
@@ -94,6 +97,8 @@ questionSchema.index({ status: 1, updatedAt: -1 });
 
 export const QuestionModel = defineModel<QuestionRecord>("Question", questionSchema);
 
+export type StimulusTable = { note: string; columns: string[]; rows: string[][] };
+
 /** A passage, audio track or data set shared by several questions. */
 export type StimulusRecord = {
   _id: string;
@@ -104,7 +109,10 @@ export type StimulusRecord = {
   text: string;
   /** Audio file in the private store (served through the attempt only). */
   audioFileId: string | null;
+  /** Data sets: shown as a table (its caption is the title). */
+  table: StimulusTable | null;
   origin: Origin;
+  ownerFormKey: string | null;
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
@@ -118,6 +126,8 @@ const stimulusSchema = new Schema<StimulusRecord>(
     kind: { type: String, required: true, enum: ["passage", "audio", "data"] },
     text: { type: String, default: "" },
     audioFileId: { type: String, default: null },
+    table: { type: new Schema<StimulusTable>({ note: String, columns: [String], rows: [[String]] }, { _id: false }), default: null },
+    ownerFormKey: { type: String, default: null },
     origin: { type: String, required: true, enum: ORIGIN_LIST },
     createdBy: { type: String, required: true },
     createdAt: { type: Date, required: true },
@@ -147,6 +157,9 @@ export type FormSection = {
   poolCount: number;
 };
 
+/** One part of an uploaded test's own Speaking test, in order. */
+export type FormSpeakingPart = { part: 1 | 2 | 3; topic: string; questions: string[]; points: string[] };
+
 export type FormRecord = {
   _id: string;
   formKey: string;
@@ -157,6 +170,12 @@ export type FormRecord = {
   sections: FormSection[];
   /** MOCK-08: one free attempt per person (the sample); otherwise mock_premium is needed. */
   free: boolean;
+  /** An uploaded test no teacher has checked yet: no Reading band, no overall band, nothing saved to the profile. */
+  beta: boolean;
+  /** The test's own Speaking parts, used together. Empty for every other form. */
+  speaking: FormSpeakingPart[];
+  /** Uploaded tests: a fingerprint of the content, so the same file twice changes nothing. */
+  contentHash: string | null;
   status: "draft" | "live" | "retired";
   createdBy: string;
   createdAt: Date;
@@ -187,6 +206,9 @@ const formSchema = new Schema<FormRecord>(
     mode: { type: String, required: true, enum: ["full", "practice"] },
     sections: { type: [formSectionSchema], default: [] },
     free: { type: Boolean, required: true, default: false },
+    beta: { type: Boolean, default: false },
+    speaking: { type: [new Schema<FormSpeakingPart>({ part: Number, topic: String, questions: [String], points: [String] }, { _id: false })], default: [] },
+    contentHash: { type: String, default: null },
     status: { type: String, required: true, enum: ["draft", "live", "retired"] },
     createdBy: { type: String, required: true },
     createdAt: { type: Date, required: true },
@@ -269,6 +291,8 @@ export type ExamAttemptRecord = {
   formKey: string;
   exam: ExamKey;
   mode: FormMode;
+  /** Copied from the form at the start. */
+  beta: boolean;
   status: AttemptStatus;
   currentSection: number;
   sections: AttemptSection[];
@@ -295,6 +319,7 @@ const attemptSchema = new Schema<ExamAttemptRecord>(
     formKey: { type: String, required: true },
     exam: { type: String, required: true, enum: EXAM_LIST },
     mode: { type: String, required: true, enum: ["full", "practice"] },
+    beta: { type: Boolean, default: false },
     status: { type: String, required: true, enum: ATTEMPT_STATUSES },
     currentSection: { type: Number, required: true, default: 0 },
     sections: {

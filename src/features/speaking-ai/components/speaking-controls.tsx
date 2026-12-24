@@ -9,17 +9,19 @@ import { Button } from "@/components/ui/button";
 
 import { deleteRecordings, saveSpeakingPrompt, setSpeakingPromptStatus, startSpeaking, submitSpeaking } from "../server/actions";
 
-export function StartSpeakingButton({ mode, label }: { mode: "full" | "part2"; label: string }) {
+/** `formId` starts the Speaking half of that beta test. */
+export function StartSpeakingButton({ mode, label, formId, disabled = false, describedBy }: { mode: "full" | "part2"; label: string; formId?: string; disabled?: boolean; describedBy?: string }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   return (
     <span className="inline-flex flex-col gap-1">
       <Button
-        disabled={pending}
+        disabled={pending || disabled}
+        aria-describedby={describedBy}
         onClick={() =>
           startTransition(async () => {
-            const result = await startSpeaking({ mode });
+            const result = await startSpeaking(formId ? { mode, formId } : { mode });
             if (!result.ok) return setError(result.error.message);
             router.push(`/speaking/${result.data.attemptId}`);
           })

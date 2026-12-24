@@ -4,8 +4,9 @@ import { Suspense } from "react";
 
 import { EmptyState } from "@/components/feedback/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
+import { StatusPill } from "@/components/ui/status-pill";
 import { StartTestButton } from "@/features/mock-engine/components/test-runner";
-import { EXAMS, FORM_MODES } from "@/features/mock-engine/constants/engine.constants";
+import { BETA_LABEL, EXAMS, FORM_MODES } from "@/features/mock-engine/constants/engine.constants";
 import { listCatalogue } from "@/features/mock-engine/server/attempts";
 import { getStats } from "@/features/mock-engine/server/grading";
 import { requireUser } from "@/lib/auth/require";
@@ -33,13 +34,16 @@ async function Catalogue() {
             {items.map((item) => (
               <li key={item.id} className="flex flex-col gap-2 rounded-card border border-line bg-surface p-5">
                 <p className="text-sm font-semibold text-ink-muted">
-                  {EXAMS[item.exam].label} · {FORM_MODES[item.mode]} · {item.minutes} min{item.free ? " · free" : ""}
+                  {item.beta ? `${EXAMS[item.exam].label} · Practice test · free` : `${EXAMS[item.exam].label} · ${FORM_MODES[item.mode]} · ${item.minutes} min${item.free ? " · free" : ""}`}
                 </p>
                 <h3 className="text-lg font-bold">{item.title}</h3>
+                {item.beta ? <p><StatusPill tone="warning" className="whitespace-normal!">{BETA_LABEL}</StatusPill></p> : null}
                 {item.description ? <p className="text-ink-muted">{item.description}</p> : null}
                 <p className="text-sm text-ink-muted">Sections: {item.sections.join(", ")}</p>
                 <div className="mt-2">
-                  {item.openAttemptId ? (
+                  {item.beta ? (
+                    <Link href={`/mock-tests/${item.id}`} className="inline-flex min-h-11 items-center font-semibold">{item.openAttemptId ? "Resume your test" : item.access === "used" ? "Open your test" : "About this test and how to start"}</Link>
+                  ) : item.openAttemptId ? (
                     <Link href={`/mock-tests/attempts/${item.openAttemptId}`} className="font-semibold">Resume your test</Link>
                   ) : item.access === "locked" ? (
                     <Link href="/payments" className="font-semibold">Unlock with Premium mock tests</Link>
@@ -69,7 +73,7 @@ async function Catalogue() {
                       <span className="block font-semibold">{attempt.title}</span>
                       <span className="block text-sm text-ink-muted">{dateFormat.format(new Date(attempt.date))}</span>
                     </span>
-                    <span className="font-semibold">{attempt.overall !== null ? `Estimated ${attempt.overall}` : attempt.sections.map((section) => section.scaled ?? "–").join(" / ")}</span>
+                    <span className="font-semibold">{attempt.beta ? `Reading: ${attempt.beta.score} out of ${attempt.beta.outOf} (beta)` : attempt.overall !== null ? `Estimated ${attempt.overall}` : attempt.sections.map((section) => section.scaled ?? "–").join(" / ")}</span>
                   </Link>
                 </li>
               ))}
