@@ -142,6 +142,6 @@ export function fakeExam(exam: keyof typeof FAKE_SECTIONS, number = 1) {
     questions.push({ n: 6, section: "Situational Judgement", type: "single", stem: "How good is this made-up idea?", options: [...FAKE_SCALE], answer: FAKE_SCALE[0], why: fakeExplanation(6), skill: "Made-up judgement" });
   }
   const titles = ["Made-up title one.", "Made-up title two.", "Made-up title three."];
-  const essays: { title: string; minutes: number; choose: number; prompts: string[] }[] = exam === "LNAT" ? [{ title: "Essay", minutes: 40, choose: 1, prompts: titles }] : exam === "GRE" ? [{ title: "Analytical Writing", minutes: 30, choose: 1, prompts: titles.slice(0, 1) }] : [];
+  const essays: { title: string; minutes: number; choose: number; prompts: string[] }[] = exam === "LNAT" ? [{ title: "Essay", minutes: 40, choose: 3, prompts: titles }] : exam === "GRE" ? [{ title: "Analytical Writing", minutes: 30, choose: 1, prompts: titles.slice(0, 1) }] : [];
   return { formKey: `fake-${exam.toLowerCase()}-${number}`, exam, title: `Made-up ${exam} practice test ${number}`, status: "made up", origin: "made up", sections, questions, essays };
 }

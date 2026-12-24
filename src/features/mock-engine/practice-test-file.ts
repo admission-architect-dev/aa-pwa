@@ -220,7 +220,8 @@ const examSchema = z
     origin: z.string().max(300).optional(),
     sections: z.array(z.strictObject({ name: text(60), minutes, questions: z.number().int().min(1).max(100) })).min(1).max(6),
     questions: z.array(examQuestion).min(1).max(200),
-    essays: z.array(z.strictObject({ title: text(60), minutes, choose: z.literal(1, "must be 1"), prompts: z.array(text(4000)).min(1).max(6) })).max(1),
+    // `choose` is how many titles the student picks one from.
+    essays: z.array(z.strictObject({ title: text(60), minutes, choose: z.number().int(), prompts: z.array(text(4000)).min(1).max(6) }).refine((essay) => essay.choose === essay.prompts.length, { path: ["choose"], message: "must be the number of titles" })).max(1),
   })
   .superRefine((file, ctx) => {
     const fail = (path: (string | number)[], message: string) => ctx.addIssue({ code: "custom", path, message });
