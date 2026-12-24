@@ -71,5 +71,9 @@ export const PRACTICE_REPEATS_PER_DAY = 3;
 export const PRACTICE_STARTS_PER_HOUR = 20;
 export const MAX_ESSAY_CHARS = 20_000;
 export const MAX_TEXT_ANSWER = 200;
+/** A chosen option, which can be a whole sentence. */
+export const MAX_CHOICE_ANSWER = 600;
+/** Listening: how often a recording may be asked for before it starts, and again to carry on after it started. */
+export const AUDIO_TRIES = 5;
 /** MOCK-07: AI tries per essay before it goes to a human. */
 export const ESSAY_AI_TRIES = 3;

@@ -21,8 +21,9 @@ export function PracticeTestResults({ result, beta }: { result: ResultView; beta
         {result.status === "grading" ? <p role="status" className="mt-3 rounded-lg bg-brand-soft px-4 py-3">Your Writing is being marked. We&apos;ll let you know when it&apos;s ready.</p> : null}
         {result.essays.map((essay, index) => (
           <article key={index} className="mt-4 rounded-card border border-line bg-surface p-4">
-            <h3 className="font-bold">Task {index + 1}: {essay.score !== null ? `estimated band ${essay.score}` : essay.status === "needs_review" ? "waiting to be checked by our team" : "being marked"}</h3>
+            <h3 className="font-bold">Task {index + 1}: {essay.score !== null ? `estimated band ${essay.score}` : essay.waiting === "limit" ? "saved, but not marked yet" : essay.status === "needs_review" ? "waiting to be checked by our team" : "being marked"}</h3>
             <p className="text-sm text-ink-muted">{essay.words} words</p>
+            {essay.waiting === "limit" ? <p className="mt-2 rounded-lg bg-brand-soft px-4 py-3">We&apos;ve reached our limit for AI marking for now. Your essay is saved, and we&apos;ll mark it as soon as we can. You don&apos;t need to do anything.</p> : null}
             {essay.criteria.length > 0 ? (
               <dl className="mt-3 flex flex-col gap-2">
                 {essay.criteria.map((criterion) => (

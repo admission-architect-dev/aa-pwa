@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { getCandidateView, mediaDefinition, recordIntegrityDefinition, saveAnswerDefinition, finishSectionDefinition, startAttemptDefinition } from "@/features/mock-engine/server/attempts";
+import { getCandidateView, audioEventDefinition, mediaDefinition, recordIntegrityDefinition, saveAnswerDefinition, finishSectionDefinition, startAttemptDefinition } from "@/features/mock-engine/server/attempts";
 import { copyrightReport, createFormDefinition, saveQuestionDefinition, setFormStatusDefinition, setScaleDefinition, transitionQuestionDefinition } from "@/features/mock-engine/server/authoring";
 import { runMockEngineJob } from "@/features/mock-engine/server/engine-jobs";
 import { EssayGradeModel, ExamAttemptModel, QuestionModel } from "@/features/mock-engine/server/engine.model";
@@ -288,7 +288,7 @@ describe("MOCK engine", () => {
     expect(report.licensedWithoutNote).toHaveLength(1);
   });
 
-  it("audio plays once per track in a full mock and only for the attempt's owner", async () => {
+  it("a recording plays once in a full test, counts only when it starts, carries on after a refresh, and is only for the attempt's owner", async () => {
     const stimulus = await mongoose.connection.collection("stimuli").insertOne({ _id: crypto.randomUUID() as never, exam: "IELTS", title: "Track 1", kind: "audio", text: "", audioFileId: null, origin: "in_house", createdBy: "x", createdAt: new Date(), updatedAt: new Date() });
     const { putFile } = await import("@/lib/storage/file-store");
     const fileId = await putFile(new Uint8Array([0x49, 0x44, 0x33, 1, 2, 3, 4, 5, 6, 7, 8, 9]), { ownerId: "mock-bank", kind: "mock-audio", contentType: "audio/mpeg" });
@@ -298,8 +298,34 @@ describe("MOCK engine", () => {
     const student = await makeUser("student");
     await premium(student);
     const { attemptId } = expectOk(await runAs(startAttemptDefinition, { formId }, student, deps));
-    expect(await runAs(mediaDefinition, { attemptId, stimulusId: String(stimulus.insertedId) }, await makeUser("student"), deps)).toMatchObject({ ok: false, status: 404 });
-    expectOk(await runAs(mediaDefinition, { attemptId, stimulusId: String(stimulus.insertedId) }, student, deps));
-    expect(await runAs(mediaDefinition, { attemptId, stimulusId: String(stimulus.insertedId) }, student, deps)).toMatchObject({ ok: false, status: 403 });
+    const track = { attemptId, stimulusId: String(stimulus.insertedId) };
+    const ask = (play: string, user = student) => runAs(mediaDefinition, { ...track, play }, user, deps);
+    const tell = async (play: string, event: "playing" | "ended", position: number, user = student) => expectOk(await runAs(audioEventDefinition, { ...track, play, event, position }, user, deps));
+    const state = async () => (await getCandidateView(student, attemptId, deps)).current?.stimuli[0]?.audio;
+    const stranger = await makeUser("student");
+    const press = () => crypto.randomUUID();
+
+    expect(await ask(press(), stranger)).toMatchObject({ ok: false, status: 404 });
+    // Four tries that never start don't count as played. One press can ask for the file in pieces, even at once.
+    for (let i = 0; i < 4; i += 1) expectOk(await ask(press()));
+    expect(await state()).toEqual({ state: "ready", position: 0 });
+    const first = press();
+    for (const result of await Promise.all([ask(first), ask(first), ask(first)])) expectOk(result);
+    expect(await ask(press())).toMatchObject({ ok: false, status: 403 });
+
+    // It starts. Nobody else, and no made-up press, can change it; the place only moves forward.
+    await tell(first, "playing", 0);
+    await tell(first, "playing", 42);
+    await tell(first, "playing", 10);
+    await tell(first, "ended", 400, stranger);
+    await tell(press(), "ended", 400);
+    expect(await state()).toEqual({ state: "started", position: 42 });
+
+    // After a refresh it can carry on with a new press, but not for ever.
+    for (let i = 0; i < 4; i += 1) expectOk(await ask(press()));
+    expect(await ask(press())).toMatchObject({ ok: false, status: 403 });
+    await tell(first, "ended", 60);
+    expect(await state()).toEqual({ state: "played", position: 60 });
+    expect(await ask(first)).toMatchObject({ ok: false, status: 403 });
   });
 });

@@ -236,6 +236,81 @@ describe("beta IELTS practice test", () => {
     expect((await getPracticeTestPreview(expectOk(await upload(fakeExam("SAT", 2))).formId))?.free).toBe(false);
   });
 
+  describe("the other five exams", () => {
+    const live = async (exam: Parameters<typeof fakeExam>[0]) => {
+      const { formId } = expectOk(await upload(fakeExam(exam)));
+      await setStatus(formId, "live");
+      const student = await makeUser("student");
+      return { formId, student, attemptId: expectOk(await start(student, formId)).attemptId };
+    };
+
+    it("numbers run on through the sections, half minutes work, and nothing secret is sent", async () => {
+      const { formId, student, attemptId } = await live("UCAT");
+      expect(await getPracticeTestPage(student, formId)).toMatchObject({ exam: "UCAT", hasSpeaking: false, sections: [{ minutes: 8.5, questions: 5 }, { minutes: 4.5, questions: 1 }] });
+      const first = (await view(student, attemptId)).current!;
+      expect(Date.parse(first.deadlineAt) - Date.parse(first.serverNow)).toBe(8.5 * 60_000);
+      const ids = await openQuestions(student, attemptId);
+      expectOk(await save(student, attemptId, ids.get(3)!, ["One", "Three"]));
+      expectOk(await save(student, attemptId, ids.get(5)!, ["Yes", "Down"]));
+      expect(await save(student, attemptId, ids.get(5)!, "Yes")).toMatchObject({ ok: false, status: 400 });
+      expect(JSON.stringify(first)).not.toMatch(/Made-up explanation|Made-up pairs|"answer"/);
+      // The next section starts when the first one's time ended.
+      time.advanceMinutes(9);
+      const second = (await view(student, attemptId)).current!;
+      expect(second.questions.map((question) => question.number)).toEqual([6]);
+      expect(Date.parse(second.deadlineAt) - Date.parse(second.serverNow)).toBe(4 * 60_000);
+    });
+
+    const LNAT = { criteria: ["Argument", "Structure", "Clarity"].map((name) => ({ name, score: 4, feedback: "Clear." })) };
+
+    it("LNAT: the student chooses a title, and the AI marks the essay against that title", async () => {
+      const ai = deps.ai;
+      const prompts: string[] = [];
+      deps.ai = { completeJson: async (request) => { prompts.push(request.user); return request.schema.parse(LNAT); } };
+      try {
+        const { student, attemptId } = await live("LNAT");
+        await finish(student, attemptId, 0);
+        const [essay] = (await view(student, attemptId)).current!.questions;
+        expect(essay).toMatchObject({ options: ["Made-up title one.", "Made-up title two.", "Made-up title three."] });
+        for (const wrong of ["Just text", ["A title of my own", "Text"]]) expect(await save(student, attemptId, essay!.id, wrong)).toMatchObject({ ok: false, status: 400 });
+        expectOk(await save(student, attemptId, essay!.id, ["Made-up title two.", ESSAY]));
+        await finish(student, attemptId, 1);
+        await runMockEngineJob(deps);
+        expect(prompts).toHaveLength(1);
+        expect(prompts[0]).toContain("Task: Made-up title two.");
+        expect(prompts[0]).not.toContain("Made-up title one.");
+        expect((await getResult(student, attemptId))?.essays).toMatchObject([{ stem: "Made-up title two.", words: 260, score: 4 }]);
+      } finally {
+        deps.ai = ai;
+      }
+    });
+
+    it("when our AI limit is reached, the essay is kept, says so, and is marked later", async () => {
+      const ai = deps.ai;
+      deps.ai = { completeJson: async (request) => request.schema.parse(LNAT) };
+      const { env } = deps;
+      try {
+        const { student, attemptId } = await live("LNAT");
+        await finish(student, attemptId, 0);
+        const [essay] = (await view(student, attemptId)).current!.questions;
+        expectOk(await save(student, attemptId, essay!.id, ["Made-up title one.", ESSAY]));
+        await finish(student, attemptId, 1);
+        deps.env = { ...env, paidCallsOff: true };
+        for (let i = 0; i < 5; i += 1) {
+          await runMockEngineJob(deps);
+          time.advanceMinutes(61);
+        }
+        expect((await getResult(student, attemptId))?.essays).toMatchObject([{ status: "queued", waiting: "limit", words: 260, score: null }]);
+        deps.env = env;
+        await runMockEngineJob(deps);
+        expect(await getResult(student, attemptId)).toMatchObject({ status: "completed", essays: [{ waiting: null, score: 4 }] });
+      } finally {
+        deps.ai = ai;
+        deps.env = env;
+      }
+    });
+  });
+
   describe("Mark as checked", () => {
     const check = { name: "Made-up Checker", qualification: "Made-up certificate", checkedOn: "2026-12-24" };
     const mark = (formId: string, value: typeof check | null, user = admin) => runAs(setPracticeTestCheckDefinition, { formId, check: value }, user, deps);
@@ -422,7 +497,7 @@ describe("beta IELTS practice test", () => {
     expect(await runAs(startSpeakingDefinition, { mode: "full", formId }, newcomer, deps)).toMatchObject({ ok: false, status: 404 });
 
     expect(await listCatalogue(started, time.clock.now())).toMatchObject([{ id: formId, openAttemptId: attemptId }]);
-    expect(await getPracticeTestPage(started, formId)).toMatchObject({ exam: { attemptId } });
+    expect(await getPracticeTestPage(started, formId)).toMatchObject({ attempt: { attemptId } });
     expect(expectOk(await start(started, formId)).attemptId).toBe(attemptId);
     await finish(started, attemptId, 0);
     await finish(started, attemptId, 1);

@@ -315,6 +315,13 @@ export type AttemptResult = {
   byType: Record<string, { seconds: number; count: number }>;
 };
 
+/**
+ * Listening: one recording in one attempt. It counts as played only once the browser
+ * says it started. `plays` holds the ids of the recent presses of Play (at most
+ * AUDIO_TRIES before it starts, and as many again to carry on after a refresh).
+ */
+export type AudioPlay = { stimulusId: string; plays: string[]; startedAt: Date | null; endedAt: Date | null; position: number };
+
 export type ExamAttemptRecord = {
   _id: string;
   userId: string;
@@ -333,7 +340,7 @@ export type ExamAttemptRecord = {
   freeKey: string | null;
   entitlementId: string | null;
   integrity: { type: IntegrityType; at: Date; detail: string }[];
-  mediaServed: string[];
+  audio: AudioPlay[];
   /** MOCK-09: sessions that saved answers (more than one is flagged). */
   sessionIds: string[];
   result: AttemptResult | null;
@@ -379,7 +386,7 @@ const attemptSchema = new Schema<ExamAttemptRecord>(
     freeKey: { type: String, default: null },
     entitlementId: { type: String, default: null },
     integrity: { type: [new Schema({ type: String, at: Date, detail: String }, { _id: false })], default: [] },
-    mediaServed: { type: [String], default: [] },
+    audio: { type: [new Schema<AudioPlay>({ stimulusId: String, plays: [String], startedAt: { type: Date, default: null }, endedAt: { type: Date, default: null }, position: { type: Number, default: 0 } }, { _id: false })], default: [] },
     sessionIds: { type: [String], default: [] },
     result: { type: Schema.Types.Mixed, default: null },
     submittedAt: { type: Date, default: null },
@@ -403,11 +410,15 @@ export type EssayGradeRecord = {
   questionId: string;
   userId: string;
   rubric: string;
+  /** The title the student chose, when the test offers several. */
+  title: string | null;
   text: string;
   words: number;
   status: "queued" | "graded" | "needs_review";
   tries: number;
   lockedUntil: Date | null;
+  /** "limit": saved, and waiting because our AI limit was reached. */
+  waiting: "limit" | null;
   criteria: { name: string; score: number; feedback: string }[];
   /** Final score for the essay on the rubric's scale (e.g. an IELTS band). */
   score: number | null;
@@ -424,11 +435,13 @@ const essayGradeSchema = new Schema<EssayGradeRecord>(
     questionId: { type: String, required: true },
     userId: { type: String, required: true },
     rubric: { type: String, required: true },
-    text: { type: String, required: true },
+    title: { type: String, default: null },
+    text: { type: String, default: "" },
     words: { type: Number, required: true },
     status: { type: String, required: true, enum: ["queued", "graded", "needs_review"] },
     tries: { type: Number, required: true, default: 0 },
     lockedUntil: { type: Date, default: null },
+    waiting: { type: String, enum: ["limit", null], default: null },
     criteria: { type: [new Schema({ name: String, score: Number, feedback: String }, { _id: false })], default: [] },
     score: { type: Number, default: null },
     gradedBy: { type: String, enum: ["ai", "human", null], default: null },

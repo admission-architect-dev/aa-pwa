@@ -15,10 +15,12 @@ import { readFile } from "@/lib/storage/file-store";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@/lib/time/clock";
 
 import {
+  AUDIO_TRIES,
   type ExamKey,
   type FormMode,
   type IntegrityType,
   MAX_ESSAY_CHARS,
+  MAX_CHOICE_ANSWER,
   MAX_TEXT_ANSWER,
   PRACTICE_REPEATS_PER_DAY,
   PRACTICE_STARTS_PER_HOUR,
@@ -177,7 +179,7 @@ export const startAttemptDefinition = {
               freeKey: form.free ? `${user.id}:${form.formKey}` : null,
               entitlementId: null,
               integrity: [],
-              mediaServed: [],
+              audio: [],
               sessionIds: [user.sessionId],
               result: null,
               submittedAt: null,
@@ -304,7 +306,9 @@ export type CandidateQuestion = {
   minWords: number | null;
 };
 
-export type CandidateStimulus = { id: string; title: string; kind: string; paragraphs: string[]; hasAudio: boolean; intro: string; table: StimulusTable | null; chart: BuiltChart | null };
+/** Where a recording is: not started, started (it carries on from `position`, in seconds) or played. */
+export type CandidateAudio = { state: "ready" | "started" | "played"; position: number };
+export type CandidateStimulus = { id: string; title: string; kind: string; paragraphs: string[]; audio: CandidateAudio | null; intro: string; table: StimulusTable | null; chart: BuiltChart | null };
 
 export type CandidateView = {
   attemptId: string;
@@ -320,6 +324,7 @@ export type CandidateView = {
     key: string;
     title: string;
     index: number;
+    minutes: number;
     isLast: boolean;
     deadlineAt: string;
     serverNow: string;
@@ -333,6 +338,11 @@ export type CandidateView = {
 /** Only what a candidate may see: no answers, explanations, difficulty or tags (MOCK-02). */
 export function toCandidateQuestion(question: QuestionRecord): CandidateQuestion {
   return { id: question._id, type: question.type, stem: question.stem, heading: question.heading ?? "", options: question.options, prompts: question.prompts, rowOptions: question.rowOptions ?? [], stimulusId: question.stimulusId, minWords: question.minWords };
+}
+
+function audioState(attempt: ExamAttemptRecord, stimulusId: string): CandidateAudio {
+  const play = attempt.audio?.find((candidate) => candidate.stimulusId === stimulusId);
+  return { state: play?.endedAt ? "played" : play?.startedAt ? "started" : "ready", position: play?.position ?? 0 };
 }
 
 export async function getCandidateView(user: SessionUser, attemptId: string, deps: EngineDeps): Promise<CandidateView> {
@@ -360,11 +370,12 @@ export async function getCandidateView(user: SessionUser, attemptId: string, dep
       key: section.key,
       title: section.title,
       index: attempt.currentSection,
+      minutes: section.minutes,
       isLast: attempt.currentSection === attempt.sections.length - 1,
       deadlineAt: section.deadlineAt.toISOString(),
       serverNow: now.toISOString(),
       questions: numberQuestions(ordered.map(toCandidateQuestion), attempt.beta ? firstNumber(attempt.exam, attempt.sections, attempt.currentSection) : 1),
-      stimuli: stimuli.sort((a, b) => stimulusIds.indexOf(a._id) - stimulusIds.indexOf(b._id)).map((stimulus) => ({ id: stimulus._id, title: stimulus.title, kind: stimulus.kind, paragraphs: stimulus.kind === "audio" ? [] : stimulus.text.split(/\n\s*\n/).filter(Boolean), hasAudio: Boolean(stimulus.audioFileId), intro: stimulus.intro ?? "", chart: stimulus.chart ? { title: stimulus.chart.title, labels: stimulus.chart.labels, values: stimulus.chart.values } : null, table: stimulus.table ? { note: stimulus.table.note, columns: stimulus.table.columns, rows: stimulus.table.rows } : null })),
+      stimuli: stimuli.sort((a, b) => stimulusIds.indexOf(a._id) - stimulusIds.indexOf(b._id)).map((stimulus) => ({ id: stimulus._id, title: stimulus.title, kind: stimulus.kind, paragraphs: stimulus.kind === "audio" ? [] : stimulus.text.split(/\n\s*\n/).filter(Boolean), audio: stimulus.audioFileId ? audioState(attempt, stimulus._id) : null, intro: stimulus.intro ?? "", chart: stimulus.chart ? { title: stimulus.chart.title, labels: stimulus.chart.labels, values: stimulus.chart.values } : null, table: stimulus.table ? { note: stimulus.table.note, columns: stimulus.table.columns, rows: stimulus.table.rows } : null })),
       answers,
     },
   };
@@ -375,14 +386,17 @@ export async function getCandidateView(user: SessionUser, attemptId: string, dep
 const saveSchema = z.object({
   attemptId: z.uuid(),
   questionId: z.uuid(),
-  value: z.union([z.string().max(MAX_ESSAY_CHARS), z.array(z.string().max(MAX_TEXT_ANSWER)).max(12)]),
+  value: z.union([z.string().max(MAX_ESSAY_CHARS), z.array(z.string().max(MAX_ESSAY_CHARS)).max(12)]),
   seq: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
 });
 
-function validValue(type: QuestionType, value: string | string[]): boolean {
-  if (type === "multiple_choice" || type === "matching") return Array.isArray(value);
+/** Essays with a choice of titles save [title, text]. */
+function validValue({ type, options }: Pick<QuestionRecord, "type" | "options">, value: string | string[]): boolean {
+  if (type === "essay" && options.length > 0) return Array.isArray(value) && value.length === 2 && options.includes(value[0] ?? "");
+  if (type === "multiple_choice" || type === "matching" || type === "blanks") return Array.isArray(value) && value.every((item) => item.length <= MAX_CHOICE_ANSWER);
   if (Array.isArray(value)) return false;
-  return type === "essay" ? value.length <= MAX_ESSAY_CHARS : value.length <= MAX_TEXT_ANSWER;
+  if (type === "essay") return true;
+  return value.length <= (type === "single_choice" ? MAX_CHOICE_ANSWER : MAX_TEXT_ANSWER);
 }
 
 /**
@@ -407,10 +421,10 @@ export const saveAnswerDefinition = {
       await settleDeadlines(attempt, now, ctx.deps);
       throw sectionClosed();
     }
-    const question = await QuestionModel.findById(input.questionId, { type: 1 }).lean();
-    if (!question || !validValue(question.type, input.value)) throw new AppError("VALIDATION_FAILED", "That answer isn't the right shape for this question.");
+    const question = await QuestionModel.findById(input.questionId, { type: 1, options: 1 }).lean();
+    if (!question || !validValue(question, input.value)) throw new AppError("VALIDATION_FAILED", "That answer isn't the right shape for this question.");
 
-    const value = Array.isArray(input.value) ? input.value.map((item) => item.trim()) : question.type === "essay" ? input.value : input.value.trim();
+    const value = question.type === "essay" ? input.value : Array.isArray(input.value) ? input.value.map((item) => item.trim()) : input.value.trim();
     const open = { _id: attempt._id, status: "in_progress" as const, currentSection: attempt.currentSection };
     const updated = await ExamAttemptModel.updateOne(
       { ...open, answers: op({ $elemMatch: { questionId: input.questionId, seq: { $lt: input.seq } } }) },
@@ -498,11 +512,26 @@ export const recordIntegrityDefinition = {
 
 // ─── Listening audio (SRD 4.8 step 3) ──────────────────────────────────────
 
-const mediaSchema = z.object({ attemptId: z.uuid(), stimulusId: z.uuid() });
+/** `play`: a new id for each press of Play. The browser may ask for the same file in several pieces with one id. */
+const mediaSchema = z.object({ attemptId: z.uuid(), stimulusId: z.uuid(), play: z.uuid() });
+
+/** Lets this press of Play use the recording, if it hasn't finished and there are tries left. */
+async function claimPlay(attemptId: string, stimulusId: string, play: string): Promise<boolean> {
+  const known = () => ExamAttemptModel.exists({ _id: attemptId, audio: op({ $elemMatch: { stimulusId, endedAt: null, plays: play } }) });
+  if (await known()) return true;
+  await ExamAttemptModel.updateOne({ _id: attemptId, audio: op({ $not: { $elemMatch: { stimulusId } } }) }, { $push: { audio: { stimulusId, plays: [], startedAt: null, endedAt: null, position: 0 } } });
+  const claimed = await ExamAttemptModel.updateOne(
+    { _id: attemptId, audio: op({ $elemMatch: { stimulusId, endedAt: null, plays: { $ne: play }, [`plays.${AUDIO_TRIES - 1}`]: { $exists: false } } }) },
+    { $push: { "audio.$.plays": play } },
+  );
+  // Two pieces of the same press at once: the other one claimed it.
+  return claimed.modifiedCount === 1 || Boolean(await known());
+}
 
 /**
  * GET /api/v1/mock/media: audio for the current section of the caller's open
- * attempt only. In a full mock each track can be fetched once (play-once).
+ * attempt only. In a full test each recording plays once; asking for it isn't
+ * playing it, so a recording that fails to start can be tried again.
  */
 export const mediaDefinition = {
   name: "mock.media",
@@ -515,14 +544,35 @@ export const mediaDefinition = {
     const section = attempt.sections[attempt.currentSection];
     if (attempt.status !== "in_progress" || !section) throw new AppError("NOT_FOUND", "Not available.");
     const used = await QuestionModel.exists({ _id: op({ $in: section.questionIds }), stimulusId: input.stimulusId });
-    const stimulus = used ? await StimulusModel.findById(input.stimulusId).lean() : null;
+    const stimulus = used ? await StimulusModel.findById(input.stimulusId, { audioFileId: 1 }).lean() : null;
     if (!stimulus?.audioFileId) throw new AppError("NOT_FOUND", "Not available.");
-    if (attempt.mode === "full") {
-      const claimed = await ExamAttemptModel.updateOne({ _id: attempt._id, mediaServed: op({ $ne: input.stimulusId }) }, { $push: { mediaServed: input.stimulusId } });
-      if (claimed.modifiedCount === 0) throw new AppError("FORBIDDEN", "In the full test, each recording plays once.");
-    }
+    if (attempt.mode === "full" && !(await claimPlay(attempt._id, input.stimulusId, input.play))) throw new AppError("FORBIDDEN", "Each recording plays once.");
     const file = await readFile(stimulus.audioFileId);
     if (!file) throw new AppError("NOT_FOUND", "Not available.");
     return { bytes: file.bytes, contentType: file.contentType };
   },
 } satisfies GuardDefinition<typeof mediaSchema, { bytes: Uint8Array; contentType: string }>;
+
+const audioEventSchema = z.object({ ...mediaSchema.shape, event: z.enum(["playing", "ended"]), position: z.number().min(0).max(7200) });
+
+/**
+ * The player says that a recording really started, where it is now, and when it
+ * ended. The place only moves forward, so a refresh carries on from about there.
+ */
+export const audioEventDefinition = {
+  name: "mock.audio-event",
+  access: { kind: "authenticated" },
+  input: audioEventSchema,
+  rateLimit: { limit: 3000, windowMs: HOUR_MS },
+  handler: async (input, ctx) => {
+    const user = ctx.user;
+    if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+    const now = ctx.deps.clock.now();
+    const own = { _id: input.attemptId, userId: user.id, status: "in_progress" as const };
+    const track = { stimulusId: input.stimulusId, plays: input.play, endedAt: null };
+    // Started: the earlier tries no longer count, and their ids stop working.
+    await ExamAttemptModel.updateOne({ ...own, audio: op({ $elemMatch: { ...track, startedAt: null } }) }, { $set: { "audio.$.startedAt": now, "audio.$.plays": [input.play] } });
+    await ExamAttemptModel.updateOne({ ...own, audio: op({ $elemMatch: track }) }, { $max: { "audio.$.position": input.position }, ...(input.event === "ended" ? { $set: { "audio.$.endedAt": now } } : {}) });
+    return { ok: true as const };
+  },
+} satisfies GuardDefinition<typeof audioEventSchema, { ok: true }>;

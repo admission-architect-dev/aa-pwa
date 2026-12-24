@@ -3,7 +3,7 @@
 import { defineAction } from "@/lib/access/define-action";
 
 import { draftQuestionsDefinition } from "./ai-drafts";
-import { finishSectionDefinition, recordIntegrityDefinition, saveAnswerDefinition, saveAnswersBatchDefinition, startAttemptDefinition } from "./attempts";
+import { audioEventDefinition, finishSectionDefinition, recordIntegrityDefinition, saveAnswerDefinition, saveAnswersBatchDefinition, startAttemptDefinition } from "./attempts";
 import { createFormDefinition, createStimulusDefinition, saveQuestionDefinition, setFormStatusDefinition, setScaleDefinition, transitionQuestionDefinition } from "./authoring";
 import { reviewEssayDefinition } from "./grading";
 import { setPracticeTestCheckDefinition, uploadPracticeTestDefinition } from "./practice-tests";
@@ -13,6 +13,7 @@ export const startMockAttempt = defineAction(startAttemptDefinition);
 export const saveMockAnswer = defineAction(saveAnswerDefinition);
 export const saveMockAnswers = defineAction(saveAnswersBatchDefinition);
 export const finishMockSection = defineAction(finishSectionDefinition);
+export const reportMockAudio = defineAction(audioEventDefinition);
 export const recordMockIntegrity = defineAction(recordIntegrityDefinition);
 export const saveQuestion = defineAction(saveQuestionDefinition);
 export const transitionQuestion = defineAction(transitionQuestionDefinition);

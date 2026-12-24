@@ -125,6 +125,17 @@ export function useTestSession(view: RunningView, options: { blockPaste?: boolea
     }
   }, [now, deadline, flush, router]);
 
+  // A practice test's clock runs straight on, so its next section opens as soon as this one ends.
+  const timedOut = useRef(false);
+  useEffect(() => {
+    if (!view.beta || timedOut.current || now < deadline || !navigator.onLine) return;
+    timedOut.current = true;
+    void flush()
+      .then(() => finishMockSection({ attemptId: view.attemptId, section: current.index }))
+      .catch(() => null)
+      .then(() => router.refresh());
+  }, [now, deadline, flush, router, view.attemptId, view.beta, current.index]);
+
   // MOCK-09: leaving the tab is reported (not blocked).
   useEffect(() => {
     let last = 0;

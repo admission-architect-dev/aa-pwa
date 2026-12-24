@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { EXAMS, type ExamKey } from "./constants/engine.constants";
-import { RUBRICS } from "./rubrics";
 
 /**
  * The file an Admin uploads for a practice test. IELTS Academic has its own shape
@@ -438,7 +437,7 @@ function buildExam(file: z.output<typeof examSchema>): BuiltTest {
       key: sectionKeyOf(file.exam, essay.title) ?? "",
       title: essay.title,
       minutes: essay.minutes,
-      questions: [{ ...QUESTION, type: "essay", stem: choice ? "Choose one question and write your essay." : (essay.prompts[0] ?? ""), options: choice ? essay.prompts : [], rubric: rubric ?? null, minWords: RUBRICS[rubric ?? ""]?.minWords ?? null }],
+      questions: [{ ...QUESTION, type: "essay", stem: choice ? "Choose one question and write your essay." : (essay.prompts[0] ?? ""), options: choice ? essay.prompts : [], rubric: rubric ?? null }],
     });
   }
   return { formKey: file.formKey, exam: file.exam, title: studentTitle(file.exam, file.title), number: testNumber(file.title), sections, stimuli, speaking: [] };

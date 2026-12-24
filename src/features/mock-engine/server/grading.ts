@@ -51,19 +51,23 @@ export async function submitAttempt(attempt: ExamAttemptRecord, now: Date, deps:
   const essays = await QuestionModel.find({ _id: op({ $in: ids }), type: "essay" }).lean();
   const answers = new Map(claimed.answers.map((answer) => [answer.questionId, answer.value]));
   for (const essay of essays) {
-    const text = String(answers.get(essay._id) ?? "");
+    const saved = answers.get(essay._id);
+    // A choice of titles is saved as [title, text].
+    const [title, text] = Array.isArray(saved) ? [saved[0] || null, saved[1] ?? ""] : [null, saved ?? ""];
     await EssayGradeModel.updateOne(
       { attemptId: claimed._id, questionId: essay._id },
       {
         $setOnInsert: {
           userId: claimed.userId,
           rubric: essay.rubric ?? "ielts_task2",
+          title,
           text,
           words: wordCount(text),
           // An empty essay scores the minimum straight away; nothing to send to the AI.
           status: text.trim() === "" ? "graded" : "queued",
           tries: 0,
           lockedUntil: null,
+          waiting: null,
           criteria: text.trim() === "" ? (RUBRICS[essay.rubric ?? "ielts_task2"]?.criteria ?? []).map((criterion) => ({ name: criterion.name, score: criterion.min, feedback: "No answer was given." })) : [],
           score: text.trim() === "" ? 0 : null,
           gradedBy: text.trim() === "" ? "ai" : null,
@@ -212,7 +216,7 @@ function gradingPrompt(rubricKey: string, question: QuestionRecord | null, grade
       criteria,
       "Feedback: 1–3 sentences per criterion, specific and constructive, addressed to the student. Never claim this is an official score.",
     ].join("\n"),
-    user: [`Task: ${question?.stem ?? "(task not available)"}`, ...(data ? ["Data the student was shown:", data.title, data.table.columns.join(" | "), ...data.table.rows.map((row) => row.join(" | "))] : []), `Word count: ${grade.words}`, "Essay:", '"""', grade.text.slice(0, 20_000), '"""'].join("\n"),
+    user: [`Task: ${grade.title ?? question?.stem ?? "(task not available)"}`, ...(data ? ["Data the student was shown:", data.title, data.table.columns.join(" | "), ...data.table.rows.map((row) => row.join(" | "))] : []), `Word count: ${grade.words}`, "Essay:", '"""', grade.text.slice(0, 20_000), '"""'].join("\n"),
   };
 }
 
@@ -241,10 +245,17 @@ export async function processEssayQueue(deps: GradingDeps, limit = 10): Promise<
       const output = await ai.completeJson({ ...prompt, schema, jsonSchema, maxTokens: 1200, requestId: `essay-${grade._id}-${grade.tries}`, userId: grade.userId });
       const scored = essayScore(rubric, output.criteria, grade.words);
       const criteria = scored.criteria.map((criterion, index) => ({ ...criterion, feedback: output.criteria[index]?.feedback ?? "" }));
-      await EssayGradeModel.updateOne({ _id: grade._id, status: "queued" }, { $set: { status: "graded", criteria, score: scored.score, gradedBy: "ai", lockedUntil: null, updatedAt: deps.clock.now() } });
+      await EssayGradeModel.updateOne({ _id: grade._id, status: "queued" }, { $set: { status: "graded", criteria, score: scored.score, gradedBy: "ai", lockedUntil: null, waiting: null, updatedAt: deps.clock.now() } });
       graded += 1;
       await finaliseIfReady(grade.attemptId, deps);
     } catch (error) {
+      // Our own AI limit (or its switch) stopped the call before it was made. The essay is saved, so it waits and isn't counted as a try.
+      if (error instanceof AppError && (error.code === "DEPENDENCY_UNAVAILABLE" || error.code === "RATE_LIMITED")) {
+        const limit = error.code === "DEPENDENCY_UNAVAILABLE";
+        const retryAt = new Date(deps.clock.now().getTime() + (limit ? 60 : 2) * MINUTE_MS);
+        await EssayGradeModel.updateOne({ _id: grade._id, status: "queued" }, { $set: { lockedUntil: retryAt, ...(limit ? { waiting: "limit" as const } : {}), updatedAt: deps.clock.now() }, $inc: { tries: -1 } });
+        continue;
+      }
       // GUARD-08: a permanent provider error goes straight to a human grader.
       const toHuman = grade.tries >= ESSAY_AI_TRIES || isPermanentAiError(error);
       await EssayGradeModel.updateOne({ _id: grade._id, status: "queued" }, { $set: { status: toHuman ? "needs_review" : "queued", lockedUntil: null, updatedAt: deps.clock.now() } });
@@ -315,7 +326,7 @@ export type ResultView = {
     maxMarks: number;
     explanation: string;
   }[];
-  essays: { stem: string; words: number; status: string; score: number | null; criteria: { name: string; score: number; feedback: string }[] }[];
+  essays: { stem: string; words: number; status: string; waiting: "limit" | null; score: number | null; criteria: { name: string; score: number; feedback: string }[] }[];
   integrity: number;
   /** A beta test's own results: marks for Reading, numbered as in the exam. */
   beta: BetaResult | null;
@@ -420,9 +431,10 @@ export async function getResult(user: SessionUser, attemptId: string): Promise<R
         })),
     ),
     essays: grades.map((grade) => ({
-      stem: byId.get(grade.questionId)?.stem ?? "",
+      stem: grade.title ?? byId.get(grade.questionId)?.stem ?? "",
       words: grade.words,
       status: grade.status,
+      waiting: grade.waiting ?? null,
       // Only finished grades: AI output that failed validation is never shown.
       score: grade.status === "graded" ? grade.score : null,
       criteria: grade.status === "graded" ? grade.criteria : [],

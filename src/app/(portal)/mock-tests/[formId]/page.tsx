@@ -9,7 +9,7 @@ import { PracticeTestIntro } from "@/features/mock-engine/components/practice-te
 import { getPracticeTestPage } from "@/features/mock-engine/server/practice-tests";
 import { requireUser } from "@/lib/auth/require";
 
-export const metadata: Metadata = { title: "IELTS practice test", robots: { index: false } };
+export const metadata: Metadata = { title: "Practice test", robots: { index: false } };
 
 async function PracticeTest({ params }: { params: Promise<{ formId: string }> }) {
   const user = await requireUser();
