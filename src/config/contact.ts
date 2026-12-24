@@ -9,6 +9,18 @@ export const CONTACT = {
   whatsappHref: "https://wa.me/923397114725",
 } as const;
 
+/**
+ * How a personal email from the team ends (owner decision, 24 Dec 2026).
+ * New-enquiry alerts also go to CONTACT.email.
+ */
+export const EMAIL_SIGNATURE: readonly string[] = [
+  "The Admission Architect Team",
+  "Study Abroad Admissions & Guidance",
+  CONTACT.email,
+  CONTACT.phone,
+  "theadmissionarchitect.com",
+];
+
 export type SocialNetwork = "instagram" | "linkedin" | "facebook" | "tiktok";
 
 export const SOCIAL_LINKS: readonly { network: SocialNetwork; label: string; href: string }[] = [

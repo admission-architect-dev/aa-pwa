@@ -7,6 +7,8 @@
 export const PERMISSIONS = [
   "lead:read",
   "lead:update",
+  // Give an enquiry to an admin or mentor, or take it back (Admin and Super Admin only).
+  "lead:assign",
   "content:manage",
   "cost-rates:manage",
   "user:read",

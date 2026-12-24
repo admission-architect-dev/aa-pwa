@@ -8,7 +8,7 @@ import { inputClassName, LABEL_CLASS } from "@/components/forms/field-styles";
 import { Button } from "@/components/ui/button";
 import { restoreAccount } from "@/features/profiles/server/actions";
 
-import { changeUserRole, resetUserTwoStep, setUserStatus } from "../server/actions";
+import { changeUserRole, resetUserTwoStep, setMentorJobs, setUserStatus } from "../server/actions";
 
 type Message = { tone: "error" | "success"; text: string } | null;
 type Result = { ok: true } | { ok: false; error: { message: string; details: { message: string }[] } };
@@ -129,5 +129,46 @@ export function UserActions({ userId, name, status, role, canAssignRoles, pendin
         </div>
       ) : null}
     </div>
+  );
+}
+
+const JOB_OPTIONS = [
+  { job: "counsellor", label: "Counsellor", hint: "Study-abroad enquiries and guidance" },
+  { job: "internship_mentor", label: "Internship mentor", hint: "Teaches the virtual internships" },
+] as const;
+
+/** What this mentor does for us. Staff only. A mentor with neither ticked can't be given enquiries. */
+export function MentorJobsForm({ userId, jobs }: { userId: string; jobs: readonly string[] }) {
+  const { message, pending, run } = useRun();
+  const [ticked, setTicked] = useState<readonly string[]>(jobs);
+  return (
+    <form
+      onSubmit={(event: FormEvent) => {
+        event.preventDefault();
+        run(() => setMentorJobs({ userId, jobs: [...ticked] }), "Saved.");
+      }}
+      className="flex flex-col items-start gap-3"
+    >
+      {message ? <FormAlert tone={message.tone}>{message.text}</FormAlert> : null}
+      <fieldset className="flex flex-col gap-1">
+        <legend className="mb-1 text-sm text-ink-muted">Tick one or both. Students don&apos;t see this. Only ticked mentors appear in the &quot;Assign to&quot; list on enquiries.</legend>
+        {JOB_OPTIONS.map(({ job, label, hint }) => (
+          <label key={job} className="flex min-h-11 items-center gap-3 text-ink">
+            <input
+              type="checkbox"
+              checked={ticked.includes(job)}
+              onChange={(event) => setTicked(event.target.checked ? [...ticked, job] : ticked.filter((other) => other !== job))}
+              className="size-5 shrink-0 accent-brand"
+            />
+            <span>
+              <span className="font-semibold">{label}</span> <span className="text-sm text-ink-muted">{hint}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <Button type="submit" variant="secondary" disabled={pending}>
+        {pending ? "Saving…" : "Save jobs"}
+      </Button>
+    </form>
   );
 }

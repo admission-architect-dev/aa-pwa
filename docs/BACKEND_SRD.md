@@ -466,7 +466,7 @@ The website "Start Your Journey" and "Enquire Now" forms, mock-test sign-ups and
 
 2.  Server validates, checks CAPTCHA (invisible, e.g. Cloudflare Turnstile), de-duplicates by email (existing lead is updated rather than duplicated) and creates a lead with status **new** and an SLA due time of submission + 24 hours.
 
-3.  Lead is auto-assigned to a counsellor by round-robin among counsellors whose destinations match \[TBC rules\]. Counsellor and the student both receive email confirmation.
+3.  Lead starts unassigned. info@theadmissionarchitect.com and every active Admin and Super Admin are emailed (also the assigned person on a repeat), at most once an hour per lead, and an Admin assigns it to an Admin, counsellor or internship mentor. The student receives an email confirmation. *(Owner decision, 24 Dec 2026: replaces automatic round-robin assignment to counsellors.)*
 
 4.  Counsellor updates status: new → contacted → qualified → converted (student account created / service purchased) or lost (reason required).
 

@@ -13,6 +13,10 @@ describe("roles and permissions (SRD 3.1, 3.2)", () => {
     for (const role of ROLES) expect(permissionsFor(role).has("role:assign"), role).toBe(role === "super_admin");
   });
 
+  it("only Admin and Super Admin can assign enquiries", () => {
+    for (const role of ROLES) expect(permissionsFor(role).has("lead:assign"), role).toBe(role === "admin" || role === "super_admin");
+  });
+
   it("students, parents and partners get no staff permissions", () => {
     for (const role of ["student", "parent", "partner"] as const) expect(permissionsFor(role).size).toBe(0);
   });
