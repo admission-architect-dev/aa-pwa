@@ -12,14 +12,19 @@ import type { SessionUser } from "@/lib/auth/session";
 import { newId } from "@/lib/db/base-schema";
 import { op, withTransaction } from "@/lib/db/connect";
 import { AppError } from "@/lib/errors/app-error";
+import { detectAudioType } from "@/lib/files/audio";
+import { deleteFile, putFile, readFile } from "@/lib/storage/file-store";
+import { DISPLAY_TIME_ZONE } from "@/lib/time/format-date";
+import { toLocalParts } from "@/lib/time/zoned";
 
-import { type Numbered, numberQuestions, parsePracticeTest, type PracticeTestFile, studentTitle } from "../practice-test-file";
-import { MAX_FILE_CHARS } from "../practice-test-limits";
-import { ExamAttemptModel, type ExamAttemptRecord, type FormRecord, type FormSpeakingPart, QuestionModel, type QuestionRecord, StimulusModel, type StimulusRecord, TestFormModel } from "./engine.model";
+import { betaLabel } from "../constants/engine.constants";
+import { type BuiltTest, firstNumber, type Numbered, numberQuestions, parsePracticeTest } from "../practice-test-file";
+import { MAX_FILE_CHARS, MAX_MP3_BYTES } from "../practice-test-limits";
+import { ExamAttemptModel, type ExamAttemptRecord, type FormRecord, type FormSection, type FormSpeakingPart, QuestionModel, type QuestionRecord, StimulusModel, type StimulusRecord, type TeacherCheck, TestFormModel } from "./engine.model";
 
 /**
- * Beta practice tests: AI-written tests an Admin uploads as one file and
- * publishes before a teacher has checked them (owner's decision, 24 Dec 2026).
+ * Practice tests: AI-written tests an Admin uploads as one file and may publish
+ * before a teacher has checked them (owner's decision, 24 Dec 2026).
  * Everything belongs to the one test (`ownerFormKey`), so its questions never
  * reach practice sets, other tests or the authors' lists.
  */
@@ -28,53 +33,47 @@ import { ExamAttemptModel, type ExamAttemptRecord, type FormRecord, type FormSpe
 
 const uploadSchema = z.object({ json: z.string().min(2).max(MAX_FILE_CHARS) });
 
-export type UploadOutcome = { formId: string; outcome: "created" | "replaced" | "unchanged" };
+/** `missingAudio`: Listening recordings that still have to be added, by file name. */
+export type UploadOutcome = { formId: string; outcome: "created" | "replaced" | "unchanged"; missingAudio: string[] };
 
-function buildRecords(test: PracticeTestFile, userId: string, now: Date) {
-  const owned = { exam: "IELTS" as const, origin: "ai_unreviewed" as const, ownerFormKey: test.formKey, createdBy: userId, createdAt: now, updatedAt: now };
-  const stimulus = (fields: Pick<StimulusRecord, "title" | "kind"> & Partial<StimulusRecord>) => ({ _id: newId(), text: "", audioFileId: null, table: null, ...owned, ...fields });
-  const passages = test.reading.passages.map((passage) => stimulus({ title: passage.title, kind: "passage", text: passage.paragraphs.join("\n\n") }));
-  const base = { version: 1, status: "draft" as const, options: [], prompts: [], answer: [], tolerance: 0, partialCredit: false, explanation: "", skillTags: [], difficulty: 3, stimulusId: null, minWords: null, rubric: null, originNote: "", reviewedBy: null, ...owned };
-  const reading = test.reading.questions.map((item, index) => ({
-    ...base,
-    _id: newId(),
-    questionKey: `${test.formKey}-r${index + 1}`,
-    section: "reading",
-    type: item.type,
-    stem: item.stem,
-    options: item.options,
-    prompts: item.prompts,
-    answer: item.answer,
-    marks: item.marks,
-    explanation: item.explanation,
-    stimulusId: passages[item.passage - 1]?._id ?? null,
+const missingAudioOf = async (formKey: string): Promise<string[]> => (await StimulusModel.find({ ownerFormKey: formKey, audioName: op({ $ne: null }), audioFileId: null }, { audioName: 1 }).sort({ title: 1 }).lean()).map((stimulus) => stimulus.audioName ?? "");
+
+function buildRecords(test: BuiltTest, userId: string, now: Date) {
+  const owned = { exam: test.exam, origin: "ai_unreviewed" as const, ownerFormKey: test.formKey, createdBy: userId, createdAt: now, updatedAt: now };
+  const stimuli = test.stimuli.map((stimulus): StimulusRecord => ({ _id: newId(), audioFileId: null, ...stimulus, ...owned }));
+  const sections = test.sections.map((section) => ({
+    ...section,
+    questions: section.questions.map(({ skill, stimulus, ...question }, index): QuestionRecord => ({
+      _id: newId(),
+      questionKey: `${test.formKey}-${section.key}-${index + 1}`,
+      version: 1,
+      status: "draft",
+      section: section.key,
+      tolerance: 0,
+      partialCredit: false,
+      difficulty: 3,
+      originNote: "",
+      reviewedBy: null,
+      skillTags: skill ? [skill] : [],
+      stimulusId: stimulus === null ? null : (stimuli[stimulus]?._id ?? null),
+      ...question,
+      ...owned,
+    })),
   }));
-  const data = test.writing.tasks.map((task) => (task.data ? stimulus({ title: task.data.title, kind: "data", table: { note: task.data.note, columns: task.data.columns, rows: task.data.rows } }) : null));
-  const writing = test.writing.tasks.map((task, index) => ({
-    ...base,
-    _id: newId(),
-    questionKey: `${test.formKey}-w${index + 1}`,
-    section: "writing",
-    type: "essay" as const,
-    stem: task.stem,
-    marks: 1,
-    minWords: task.minWords,
-    rubric: task.rubric,
-    stimulusId: data[index]?._id ?? null,
-  }));
-  const section = (key: string, title: string, minutes: number, questions: { _id: string }[]) => ({ key, title, minutes, questionIds: questions.map((question) => question._id), hardQuestionIds: [], routeFrom: null, thresholdPercent: 60, poolCount: 0 });
   return {
-    stimuli: [...passages, ...data.filter((item) => item !== null)],
-    questions: [...reading, ...writing],
+    stimuli,
+    questions: sections.flatMap((section) => section.questions),
     form: {
       formKey: test.formKey,
-      exam: "IELTS" as const,
-      title: studentTitle(test.title),
+      exam: test.exam,
+      title: test.title,
       description: "",
       mode: "full" as const,
-      sections: [section("reading", "Reading", test.reading.minutes, reading), section("writing", "Writing", test.writing.minutes, writing)],
-      free: true,
+      sections: sections.map(({ key, title, minutes, questions }): FormSection => ({ key, title, minutes, questionIds: questions.map((question) => question._id), hardQuestionIds: [], routeFrom: null, thresholdPercent: 60, poolCount: 0 })),
+      // Practice test 1 is free for every exam; later ones need access to that exam (owner, 24 Dec 2026).
+      free: test.number === 1,
       beta: true,
+      check: null,
       speaking: test.speaking,
       status: "draft" as const,
       createdBy: userId,
@@ -103,21 +102,30 @@ export const uploadPracticeTestDefinition = {
     const contentHash = createHash("sha256").update(JSON.stringify(test)).digest("hex");
     const now = ctx.deps.clock.now();
     const records = buildRecords(test, user.id, now);
+    let unusedAudio: string[] = [];
     const existing = () => TestFormModel.findOne({ formKey: test.formKey }).lean();
 
-    const save = (): Promise<UploadOutcome> =>
+    const save = (): Promise<Omit<UploadOutcome, "missingAudio">> =>
       withTransaction(async (session) => {
         const current = await existing().session(session);
         if (current?.contentHash && current.contentHash === contentHash) return { formId: current._id, outcome: "unchanged" };
         if (current && (!current.beta || current.status !== "draft")) {
           throw new AppError("INVALID_STATE", "A test with this form key has already been published, so it can't be changed. Give the new version its own form key.");
         }
+        unusedAudio = [];
+        let stimuli = records.stimuli;
         if (current) {
+          // Recordings already added stay with their part, matched by name.
+          const old = await StimulusModel.find({ ownerFormKey: test.formKey, audioFileId: op({ $ne: null }) }, { audioName: 1, audioFileId: 1 }).session(session).lean();
+          const files = new Map(old.map((stimulus) => [stimulus.audioName, stimulus.audioFileId]));
+          stimuli = stimuli.map((stimulus) => ({ ...stimulus, audioFileId: stimulus.audioName ? (files.get(stimulus.audioName) ?? null) : null }));
+          const kept = new Set(stimuli.map((stimulus) => stimulus.audioFileId));
+          unusedAudio = old.map((stimulus) => stimulus.audioFileId ?? "").filter((id) => !kept.has(id));
           // Claimed in this transaction, so it can't be published halfway through.
           await QuestionModel.deleteMany({ ownerFormKey: test.formKey }, { session });
           await StimulusModel.deleteMany({ ownerFormKey: test.formKey }, { session });
         }
-        await StimulusModel.insertMany(records.stimuli, { session });
+        await StimulusModel.insertMany(stimuli, { session });
         await QuestionModel.insertMany(records.questions, { session });
         if (current) {
           await TestFormModel.updateOne({ _id: current._id, status: "draft" }, { $set: { ...records.form, createdAt: current.createdAt, createdBy: current.createdBy, contentHash } }, { session });
@@ -127,7 +135,7 @@ export const uploadPracticeTestDefinition = {
         return { formId: created?._id ?? "", outcome: "created" };
       });
 
-    let result: UploadOutcome;
+    let result: Omit<UploadOutcome, "missingAudio">;
     try {
       result = await save();
     } catch (error) {
@@ -135,18 +143,117 @@ export const uploadPracticeTestDefinition = {
       if (!(error instanceof mongoose.mongo.MongoServerError && error.code === 11000)) throw error;
       result = await save();
     }
+    for (const id of unusedAudio) await deleteFile(id);
     if (result.outcome !== "unchanged") {
       await recordAudit({ actor: actorOf(user), action: "mock.practice_test_uploaded", targetType: "testForm", targetId: result.formId, meta: ctx.meta, after: { formKey: test.formKey, outcome: result.outcome } });
     }
-    return result;
+    return { ...result, missingAudio: await missingAudioOf(test.formKey) };
   },
 } satisfies GuardDefinition<typeof uploadSchema, UploadOutcome>;
+
+const audioUploadSchema = z.object({ formId: z.uuid(), name: z.string().trim().toLowerCase().max(120), body: z.instanceof(Uint8Array) });
+
+/** POST /api/v1/mock/practice-audio?formId=…&name=… with one MP3 as the body. The name says which Listening part it is. */
+export const uploadPracticeAudioDefinition = {
+  name: "mock.upload-practice-audio",
+  access: { kind: "permission", permission: "mock:publish" },
+  input: audioUploadSchema,
+  rateLimit: { limit: 60, windowMs: 60 * 60_000 },
+  handler: async (input, ctx) => {
+    const user = ctx.user;
+    if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+    const form = await TestFormModel.findOne({ _id: input.formId, beta: true }).lean();
+    if (!form) throw new AppError("NOT_FOUND", "Test not found.");
+    const published = () => new AppError("INVALID_STATE", "This test has already been published, so its recordings can't be changed.");
+    if (form.status !== "draft") throw published();
+    const part = await StimulusModel.findOne({ ownerFormKey: form.formKey, audioName: input.name }).lean();
+    if (!part) throw new AppError("VALIDATION_FAILED", "No Listening part in this test uses a file with that name. Check the file name.");
+    if (input.body.length > MAX_MP3_BYTES) throw new AppError("FILE_TOO_LARGE", "Each recording can be up to 4 MB.");
+    if (detectAudioType(input.body)?.mime !== "audio/mpeg") throw new AppError("VALIDATION_FAILED", "That isn't an MP3 file.");
+    const fileId = await putFile(input.body, { ownerId: "mock-bank", kind: "mock-audio", contentType: "audio/mpeg" }, "listening.mp3");
+    let saved = false;
+    try {
+      // Touches the draft in the same transaction, so publishing or replacing the test at the same moment can't mix with it.
+      await withTransaction(async (session) => {
+        const claimed = await TestFormModel.updateOne({ _id: form._id, status: "draft" }, { $set: { updatedAt: ctx.deps.clock.now() } }, { session });
+        if (claimed.matchedCount === 0) throw published();
+        const updated = await StimulusModel.updateOne({ _id: part._id }, { $set: { audioFileId: fileId, updatedAt: ctx.deps.clock.now() } }, { session });
+        if (updated.matchedCount === 0) throw new AppError("INVALID_STATE", "The test was replaced while you were adding this. Try again.");
+      });
+      saved = true;
+    } finally {
+      if (!saved) await deleteFile(fileId);
+    }
+    if (part.audioFileId) await deleteFile(part.audioFileId);
+    await recordAudit({ actor: actorOf(user), action: "mock.practice_audio_uploaded", targetType: "testForm", targetId: form._id, meta: ctx.meta, after: { part: part.title.split(":")[0] } });
+    return { missingAudio: await missingAudioOf(form.formKey) };
+  },
+} satisfies GuardDefinition<typeof audioUploadSchema, { missingAudio: string[] }>;
+
+const audioReadSchema = z.object({ stimulusId: z.uuid() });
+
+/** GET /api/v1/mock/practice-audio?stimulusId=…: staff listen to a recording before publishing. */
+export const previewPracticeAudioDefinition = {
+  name: "mock.preview-practice-audio",
+  access: { kind: "permission", permission: "mock:publish" },
+  input: audioReadSchema,
+  handler: async (input) => {
+    const part = await StimulusModel.findOne({ _id: input.stimulusId, ownerFormKey: op({ $ne: null }) }, { audioFileId: 1 }).lean();
+    const file = part?.audioFileId ? await readFile(part.audioFileId) : null;
+    if (!file) throw new AppError("NOT_FOUND", "Recording not found.");
+    return { bytes: file.bytes, contentType: file.contentType };
+  },
+} satisfies GuardDefinition<typeof audioReadSchema, { bytes: Uint8Array; contentType: string }>;
+
+const checkSchema = z.object({
+  formId: z.uuid(),
+  /** null takes the check back. */
+  check: z
+    .object({
+      name: z.string().trim().min(2, "Enter the checker's name").max(120),
+      qualification: z.string().trim().min(2, "Enter their qualification").max(200),
+      checkedOn: z.iso.date("Choose the date"),
+    })
+    .nullable(),
+});
+
+/**
+ * "Mark as checked": records which teacher checked an uploaded test, before or after
+ * it's published. It only changes the label: the test still gives no official score.
+ */
+export const setPracticeTestCheckDefinition = {
+  name: "mock.practice-test-check",
+  access: { kind: "permission", permission: "mock:publish" },
+  input: checkSchema,
+  handler: async (input, ctx) => {
+    const user = ctx.user;
+    if (!user) throw new AppError("UNAUTHENTICATED", "You need to sign in.");
+    const now = ctx.deps.clock.now();
+    if (input.check && input.check.checkedOn > toLocalParts(now, DISPLAY_TIME_ZONE).date) throw new AppError("VALIDATION_FAILED", "The date can't be in the future.", [{ field: "checkedOn", code: "invalid", message: "The date can't be in the future." }]);
+    const check: TeacherCheck | null = input.check ? { ...input.check, recordedBy: user.id, recordedAt: now } : null;
+    const before = await withTransaction(async (session) => {
+      const form = await TestFormModel.findOneAndUpdate({ _id: input.formId, beta: true }, { $set: { check, updatedAt: now } }, { session, projection: { formKey: 1, check: 1 } }).lean();
+      if (!form) throw new AppError("NOT_FOUND", "Test not found.");
+      const origin = check ? ("ai_reviewed" as const) : ("ai_unreviewed" as const);
+      await QuestionModel.updateMany({ ownerFormKey: form.formKey }, { $set: { origin, updatedAt: now } }, { session });
+      await StimulusModel.updateMany({ ownerFormKey: form.formKey }, { $set: { origin, updatedAt: now } }, { session });
+      return form.check ?? null;
+    });
+    const summary = (value: TeacherCheck | null) => (value ? { checker: value.name, qualification: value.qualification, checkedOn: value.checkedOn } : { checker: null });
+    await recordAudit({ actor: actorOf(user), action: check ? "mock.practice_test_checked" : "mock.practice_test_check_removed", targetType: "testForm", targetId: input.formId, meta: ctx.meta, before: summary(before), after: summary(check) });
+    return { ok: true as const };
+  },
+} satisfies GuardDefinition<typeof checkSchema, { ok: true }>;
 
 export type PracticeTestPreview = {
   id: string;
   formKey: string;
   title: string;
+  exam: FormRecord["exam"];
+  free: boolean;
   status: FormRecord["status"];
+  check: { name: string; qualification: string; checkedOn: string } | null;
+  missingAudio: string[];
   sections: { key: string; title: string; minutes: number; questions: Numbered<QuestionRecord>[] }[];
   stimuli: StimulusRecord[];
   speaking: FormSpeakingPart[];
@@ -162,11 +269,20 @@ export async function getPracticeTestPreview(formId: string): Promise<PracticeTe
     id: form._id,
     formKey: form.formKey,
     title: form.title,
+    exam: form.exam,
+    free: form.free,
     status: form.status,
-    sections: form.sections.map((section) => ({ key: section.key, title: section.title, minutes: section.minutes, questions: numberQuestions(section.questionIds.map((id) => byId.get(id)).filter((question) => question !== undefined)) })),
+    check: form.check ? { name: form.check.name, qualification: form.check.qualification, checkedOn: form.check.checkedOn } : null,
+    missingAudio: await missingAudioOf(form.formKey),
+    sections: form.sections.map((section, index) => ({ key: section.key, title: section.title, minutes: section.minutes, questions: numberQuestions(section.questionIds.map((id) => byId.get(id)).filter((question) => question !== undefined), firstNumber(form.exam, form.sections, index)) })),
     stimuli,
     speaking: form.speaking,
   };
+}
+
+/** The label students see on an uploaded test; null once a teacher has checked it. */
+export function studentLabel(form: Pick<FormRecord, "exam" | "check">): string | null {
+  return form.check ? null : betaLabel(form.exam);
 }
 
 // ─── Students ──────────────────────────────────────────────────────────────
@@ -191,6 +307,7 @@ export async function findStartableForm(userId: string, formId: string): Promise
 export type PracticeTestPage = {
   id: string;
   title: string;
+  label: string | null;
   minutes: { reading: number; writing: number };
   exam: { attemptId: string; status: ExamAttemptRecord["status"] } | null;
   speaking: { attemptId: string; status: SpeakingAttemptRecord["status"] } | null;
@@ -208,6 +325,7 @@ export async function getPracticeTestPage(user: SessionUser, formId: string): Pr
   return {
     id: form._id,
     title: form.title,
+    label: studentLabel(form),
     minutes: { reading: minutes("reading"), writing: minutes("writing") },
     exam: exam ? { attemptId: exam._id, status: exam.status } : null,
     speaking: speaking ? { attemptId: speaking._id, status: speaking.status } : null,

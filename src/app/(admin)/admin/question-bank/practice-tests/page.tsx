@@ -7,7 +7,7 @@ import { PracticeTestUpload } from "@/features/mock-engine/components/practice-t
 import { listFormsForAdmin } from "@/features/mock-engine/server/authoring";
 import { requirePermission } from "@/lib/auth/require";
 
-export const metadata: Metadata = { title: "Practice tests (beta)", robots: { index: false } };
+export const metadata: Metadata = { title: "Practice tests", robots: { index: false } };
 
 const STATUS: Record<string, string> = { draft: "Draft", live: "Published", retired: "Unpublished" };
 
@@ -31,7 +31,7 @@ async function PracticeTests() {
               <li key={test.id}>
                 <Link href={`/admin/question-bank/practice-tests/${test.id}`} className="flex flex-wrap justify-between gap-3 px-4 py-3">
                   <span><span className="block font-semibold">{test.title}</span><span className="block text-sm text-ink-muted">{test.formKey}</span></span>
-                  <span className="font-semibold">{STATUS[test.status]}</span>
+                  <span className="text-right"><span className="block font-semibold">{STATUS[test.status]}</span><span className="block text-sm text-ink-muted">{test.checked ? "Checked by a teacher" : "Not checked yet"}</span></span>
                 </Link>
               </li>
             ))}
@@ -46,7 +46,7 @@ async function PracticeTests() {
 export default function PracticeTestsPage() {
   return (
     <>
-      <PageHeader title="Practice tests (beta)" description="AI-written IELTS tests that no teacher has checked yet." />
+      <PageHeader title="Practice tests" description="AI-written tests for IELTS, SAT, GRE, GMAT, UCAT and LNAT. Upload, read through, publish, and record a teacher's check." />
       <Suspense fallback={<p className="mt-6 text-ink-muted">Loading…</p>}>
         <PracticeTests />
       </Suspense>

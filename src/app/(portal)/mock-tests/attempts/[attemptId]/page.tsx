@@ -7,7 +7,6 @@ import { PageHeader } from "@/components/layout/page-header";
 import { PracticeTestResults } from "@/features/mock-engine/components/practice-test-results";
 import { PracticeTestRunner } from "@/features/mock-engine/components/practice-test-runner";
 import { TestRunner } from "@/features/mock-engine/components/test-runner";
-import { BETA_LABEL } from "@/features/mock-engine/constants/engine.constants";
 import { getCandidateView } from "@/features/mock-engine/server/attempts";
 import { getResult } from "@/features/mock-engine/server/grading";
 import { requireUser } from "@/lib/auth/require";
@@ -27,7 +26,7 @@ async function Attempt({ params }: { params: Promise<{ attemptId: string }> }) {
   if (view.beta && view.current) {
     return (
       <>
-        <PageHeader title={view.title} description={BETA_LABEL} />
+        <PageHeader title={view.title} description={view.label ?? undefined} />
         <PracticeTestRunner key={view.current.key} view={{ ...view, current: view.current }} />
       </>
     );

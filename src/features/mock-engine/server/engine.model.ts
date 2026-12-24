@@ -17,6 +17,7 @@ import {
   type QuestionStatus,
   type QuestionType,
 } from "../constants/engine.constants";
+import type { BuiltChart, ScriptLine } from "../practice-test-file";
 import type { AnswerValue, ScaleRow } from "../scoring";
 
 /**
@@ -32,9 +33,15 @@ export type QuestionRecord = {
   section: string;
   type: QuestionType;
   stem: string;
+  /** Uploaded tests: instructions shown once, above the first question of a group. */
+  heading: string;
   options: string[];
   /** Matching: the prompts to match (answers align with these). */
   prompts: string[];
+  /** Blanks: each row's own choices, in the order of `prompts`. */
+  rowOptions: string[][];
+  /** UCAT Situational Judgement: half a mark next to the right answer, on the same side of the scale. */
+  halfForNeighbour: boolean;
   /** Server only (MOCK-02). */
   answer: string[];
   tolerance: number;
@@ -69,8 +76,11 @@ const questionSchema = new Schema<QuestionRecord>(
     section: { type: String, required: true },
     type: { type: String, required: true, enum: QUESTION_TYPE_LIST },
     stem: { type: String, required: true },
+    heading: { type: String, default: "" },
     options: { type: [String], default: [] },
     prompts: { type: [String], default: [] },
+    rowOptions: { type: [[String]], default: [] },
+    halfForNeighbour: { type: Boolean, default: false },
     answer: { type: [String], default: [] },
     tolerance: { type: Number, default: 0 },
     marks: { type: Number, required: true, default: 1 },
@@ -105,12 +115,20 @@ export type StimulusRecord = {
   exam: ExamKey;
   title: string;
   kind: "passage" | "audio" | "data";
-  /** Passage or data text (paragraphs separated by blank lines). */
+  /** Passage or data text, or a listening transcript (paragraphs separated by blank lines). */
   text: string;
   /** Audio file in the private store (served through the attempt only). */
   audioFileId: string | null;
   /** Data sets: shown as a table (its caption is the title). */
   table: StimulusTable | null;
+  /** Data sets: a simple bar chart. */
+  chart: BuiltChart | null;
+  /** Uploaded Listening parts: the MP3 file this part needs, matched by name. */
+  audioName: string | null;
+  /** Uploaded Listening parts: what the student reads before pressing Play. */
+  intro: string;
+  /** Uploaded Listening parts: the script. Server only until the test is submitted. */
+  script: ScriptLine[];
   origin: Origin;
   ownerFormKey: string | null;
   createdBy: string;
@@ -122,11 +140,16 @@ const stimulusSchema = new Schema<StimulusRecord>(
   {
     _id: ID_FIELD,
     exam: { type: String, required: true, enum: EXAM_LIST },
-    title: { type: String, required: true },
+    // Uploaded tests have passages without a title.
+    title: { type: String, default: "" },
     kind: { type: String, required: true, enum: ["passage", "audio", "data"] },
     text: { type: String, default: "" },
     audioFileId: { type: String, default: null },
     table: { type: new Schema<StimulusTable>({ note: String, columns: [String], rows: [[String]] }, { _id: false }), default: null },
+    chart: { type: new Schema<BuiltChart>({ title: String, labels: [String], values: [Number] }, { _id: false }), default: null },
+    audioName: { type: String, default: null },
+    intro: { type: String, default: "" },
+    script: { type: [new Schema<ScriptLine>({ speaker: String, text: String, seconds: Number }, { _id: false })], default: [] },
     ownerFormKey: { type: String, default: null },
     origin: { type: String, required: true, enum: ORIGIN_LIST },
     createdBy: { type: String, required: true },
@@ -157,6 +180,8 @@ export type FormSection = {
   poolCount: number;
 };
 
+export type TeacherCheck = { name: string; qualification: string; checkedOn: string; recordedBy: string; recordedAt: Date };
+
 /** One part of an uploaded test's own Speaking test, in order. */
 export type FormSpeakingPart = { part: 1 | 2 | 3; topic: string; questions: string[]; points: string[] };
 
@@ -170,8 +195,13 @@ export type FormRecord = {
   sections: FormSection[];
   /** MOCK-08: one free attempt per person (the sample); otherwise mock_premium is needed. */
   free: boolean;
-  /** An uploaded test no teacher has checked yet: no Reading band, no overall band, nothing saved to the profile. */
+  /**
+   * An uploaded practice test: no official score, band or percentile, and nothing saved to the
+   * profile. This stays true after a teacher has checked it (`check` only changes the label).
+   */
   beta: boolean;
+  /** Who checked an uploaded test. Staff only: students just stop seeing the beta label. */
+  check: TeacherCheck | null;
   /** The test's own Speaking parts, used together. Empty for every other form. */
   speaking: FormSpeakingPart[];
   /** Uploaded tests: a fingerprint of the content, so the same file twice changes nothing. */
@@ -207,6 +237,7 @@ const formSchema = new Schema<FormRecord>(
     sections: { type: [formSectionSchema], default: [] },
     free: { type: Boolean, required: true, default: false },
     beta: { type: Boolean, default: false },
+    check: { type: new Schema<TeacherCheck>({ name: String, qualification: String, checkedOn: String, recordedBy: String, recordedAt: Date }, { _id: false }), default: null },
     speaking: { type: [new Schema<FormSpeakingPart>({ part: Number, topic: String, questions: [String], points: [String] }, { _id: false })], default: [] },
     contentHash: { type: String, default: null },
     status: { type: String, required: true, enum: ["draft", "live", "retired"] },

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { roundIelts } from "@/features/mock-engine/scoring";
 import { AUTHOR_ORIGIN_LIST } from "@/features/mock-engine/constants/engine.constants";
 import { TestFormModel } from "@/features/mock-engine/server/engine.model";
-import { findStartableForm } from "@/features/mock-engine/server/practice-tests";
+import { findStartableForm, studentLabel } from "@/features/mock-engine/server/practice-tests";
 import { notify, sendQueuedEmails } from "@/features/notifications/server/notify";
 import { isForSale } from "@/features/payments/server/catalog";
 import { hasEntitlement } from "@/features/payments/server/entitlements";
@@ -420,7 +420,7 @@ export type SpeakingView = {
   id: string;
   mode: "full" | "part2";
   /** Set for the Speaking half of a beta test. */
-  test: { formId: string; title: string } | null;
+  test: { formId: string; title: string; label: string | null } | null;
   status: SpeakingAttemptRecord["status"];
   items: { key: string; part: number; prompt: string; points: string[]; maxSeconds: number; recorded: boolean; transcript: string | null; hasAudio: boolean }[];
   result: SpeakingResult | null;
@@ -430,11 +430,11 @@ export type SpeakingView = {
 export async function getOwnSpeaking(user: SessionUser, attemptId: string): Promise<SpeakingView | null> {
   const attempt = await SpeakingAttemptModel.findOne({ _id: attemptId, userId: user.id }).lean<SpeakingAttemptRecord>();
   if (!attempt) return null;
-  const form = attempt.formId ? await TestFormModel.findById(attempt.formId, { title: 1 }).lean() : null;
+  const form = attempt.formId ? await TestFormModel.findById(attempt.formId, { title: 1, exam: 1, check: 1 }).lean() : null;
   return {
     id: attempt._id,
     mode: attempt.mode,
-    test: attempt.formId ? { formId: attempt.formId, title: form?.title ?? "Practice test" } : null,
+    test: attempt.formId ? { formId: attempt.formId, title: form?.title ?? "Practice test", label: form ? studentLabel(form) : null } : null,
     status: attempt.status,
     items: attempt.items.map((item) => ({ key: item.key, part: item.part, prompt: item.prompt, points: item.points, maxSeconds: item.maxSeconds, recorded: item.status !== "none", transcript: item.transcript, hasAudio: Boolean(item.fileId) })),
     result: attempt.result,

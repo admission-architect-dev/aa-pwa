@@ -6,7 +6,7 @@ import { draftQuestionsDefinition } from "./ai-drafts";
 import { finishSectionDefinition, recordIntegrityDefinition, saveAnswerDefinition, saveAnswersBatchDefinition, startAttemptDefinition } from "./attempts";
 import { createFormDefinition, createStimulusDefinition, saveQuestionDefinition, setFormStatusDefinition, setScaleDefinition, transitionQuestionDefinition } from "./authoring";
 import { reviewEssayDefinition } from "./grading";
-import { uploadPracticeTestDefinition } from "./practice-tests";
+import { setPracticeTestCheckDefinition, uploadPracticeTestDefinition } from "./practice-tests";
 
 /** MOCK-01 to MOCK-14. Every action goes through the shared access check (RBAC-01). */
 export const startMockAttempt = defineAction(startAttemptDefinition);
@@ -19,6 +19,7 @@ export const transitionQuestion = defineAction(transitionQuestionDefinition);
 export const createStimulus = defineAction(createStimulusDefinition);
 export const createTestForm = defineAction(createFormDefinition);
 export const uploadPracticeTest = defineAction(uploadPracticeTestDefinition);
+export const setPracticeTestCheck = defineAction(setPracticeTestCheckDefinition);
 export const setTestFormStatus = defineAction(setFormStatusDefinition);
 export const setScoreScale = defineAction(setScaleDefinition);
 export const reviewEssay = defineAction(reviewEssayDefinition);

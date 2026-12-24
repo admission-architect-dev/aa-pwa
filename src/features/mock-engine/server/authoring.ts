@@ -243,6 +243,10 @@ export const setFormStatusDefinition = {
     await withTransaction(async (session) => {
       const form = await TestFormModel.findOneAndUpdate({ _id: input.formId }, { $set: { status: input.status, updatedAt: now } }, { session, projection: { formKey: 1, beta: 1 } }).lean();
       if (!form) throw new AppError("NOT_FOUND", "Form not found.");
+      if (form.beta && input.status === "live") {
+        const missing = await StimulusModel.countDocuments({ ownerFormKey: form.formKey, audioName: op({ $ne: null }), audioFileId: null }).session(session);
+        if (missing > 0) throw new AppError("INVALID_STATE", `Add the Listening recordings first: ${missing} still missing.`);
+      }
       // Published by an Admin, but nobody has reviewed them: reviewedBy stays empty.
       if (form.beta) await QuestionModel.updateMany({ ownerFormKey: form.formKey }, { $set: { status: input.status, updatedAt: now } }, { session });
     });
@@ -298,9 +302,9 @@ export async function listStimuli(exam?: ExamKey): Promise<{ id: string; title: 
   return records.map((record) => ({ id: record._id, title: record.title, kind: record.kind, exam: record.exam }));
 }
 
-export async function listFormsForAdmin(): Promise<{ id: string; formKey: string; title: string; exam: ExamKey; mode: string; status: string; free: boolean; beta: boolean; sections: number }[]> {
+export async function listFormsForAdmin(): Promise<{ id: string; formKey: string; title: string; exam: ExamKey; mode: string; status: string; free: boolean; beta: boolean; checked: boolean; sections: number }[]> {
   const forms = await TestFormModel.find({}).sort({ createdAt: -1 }).limit(200).lean();
-  return forms.map((form) => ({ id: form._id, formKey: form.formKey, title: form.title, exam: form.exam, mode: form.mode, status: form.status, free: form.free, beta: Boolean(form.beta), sections: form.sections.length }));
+  return forms.map((form) => ({ id: form._id, formKey: form.formKey, title: form.title, exam: form.exam, mode: form.mode, status: form.status, free: form.free, beta: Boolean(form.beta), checked: Boolean(form.check), sections: form.sections.length }));
 }
 
 export async function listScales(): Promise<{ exam: ExamKey; section: string; version: number; rows: number; sourceNote: string }[]> {

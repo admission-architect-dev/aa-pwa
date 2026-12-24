@@ -20,7 +20,7 @@ async function Bank() {
         Questions, passages and audio are written in the <Link href="/studio/questions">Content Studio</Link>, where you also publish them.
       </p>
       <p>
-        AI-written IELTS tests are uploaded as one file in <Link href="/admin/question-bank/practice-tests">Practice tests (beta)</Link>.
+        AI-written practice tests for all six exams are uploaded in <Link href="/admin/question-bank/practice-tests">Practice tests</Link>.
       </p>
       <section aria-labelledby="forms">
         <h2 id="forms" className="text-xl font-bold tracking-tight">Test forms</h2>

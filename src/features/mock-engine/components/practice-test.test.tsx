@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined
 vi.mock("../server/actions", () => ({}));
 vi.mock("@/features/speaking-ai/server/actions", () => ({}));
 
-const page = (overrides: Partial<PracticeTestPage> = {}): PracticeTestPage => ({ id: "form", title: "IELTS practice test 1: Reading, Writing and Speaking", minutes: { reading: 60, writing: 60 }, exam: null, speaking: null, ...overrides });
+const page = (overrides: Partial<PracticeTestPage> = {}): PracticeTestPage => ({ id: "form", title: "IELTS practice test 1: Reading, Writing and Speaking", label: "Beta: not yet checked by an IELTS teacher", minutes: { reading: 60, writing: 60 }, exam: null, speaking: null, ...overrides });
 const words = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
 
 describe("the page before a beta test", () => {
@@ -30,13 +30,14 @@ describe("the page before a beta test", () => {
   });
 });
 
-const base = { options: [], prompts: [], stimulusId: "p1", minWords: null, count: 1 };
+const base = { heading: "", rowOptions: [], options: [], prompts: [], stimulusId: "p1", minWords: null, count: 1 };
 const view = (current: Partial<RunningView["current"]>): RunningView => ({
   attemptId: "attempt",
   title: "Test",
   exam: "IELTS",
   mode: "full",
   beta: true,
+  label: null,
   formId: "form",
   status: "in_progress",
   sections: [],
@@ -45,7 +46,7 @@ const view = (current: Partial<RunningView["current"]>): RunningView => ({
 
 describe("the beta test screen", () => {
   it("shows one passage with its own questions, and a number for every mark", () => {
-    const stimulus = { kind: "passage", paragraphs: ["Made-up text."], hasAudio: false, table: null };
+    const stimulus = { kind: "passage", paragraphs: ["Made-up text."], hasAudio: false, intro: "", table: null, chart: null };
     const html = renderToStaticMarkup(
       <PracticeTestRunner
         view={view({
@@ -73,7 +74,7 @@ describe("the beta test screen", () => {
           title: "Writing",
           isLast: true,
           questions: [{ ...base, id: "w", type: "essay", stem: "Task", number: 1, minWords: 150 }],
-          stimuli: [{ id: "p1", kind: "data", title: "Made-up data", paragraphs: [], hasAudio: false, table: { note: "", columns: ["Place", "2001"], rows: [["Park", "111"]] } }],
+          stimuli: [{ id: "p1", kind: "data", title: "Made-up data", paragraphs: [], hasAudio: false, intro: "", chart: null, table: { note: "", columns: ["Place", "2001"], rows: [["Park", "111"]] } }],
         })}
       />,
     );

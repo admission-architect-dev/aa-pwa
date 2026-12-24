@@ -3,14 +3,13 @@ import Link from "next/link";
 import { buttonClassName } from "@/components/ui/button";
 import { StatusPill } from "@/components/ui/status-pill";
 
-import { BETA_LABEL } from "../constants/engine.constants";
 import type { BetaResult, ResultView } from "../server/grading";
 
 /** A beta test's results: Reading marks with no band, Writing as AI estimates, no overall band. */
 export function PracticeTestResults({ result, beta }: { result: ResultView; beta: BetaResult }) {
   return (
     <div className="mt-3 flex flex-col gap-10">
-      <p><StatusPill tone="warning" className="whitespace-normal!">{BETA_LABEL}</StatusPill></p>
+      {beta.label ? <p><StatusPill tone="warning" className="whitespace-normal!">{beta.label}</StatusPill></p> : null}
       <section aria-labelledby="reading">
         <h2 id="reading" className="text-xl font-bold tracking-tight">Reading</h2>
         <p className="mt-2 text-3xl font-bold">{beta.reading.score} out of {beta.reading.outOf}</p>

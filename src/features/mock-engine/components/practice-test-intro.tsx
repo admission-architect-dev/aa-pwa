@@ -5,7 +5,6 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { NeedsApprovalNote } from "@/features/auth/components/needs-approval";
 import { StartSpeakingButton } from "@/features/speaking-ai/components/speaking-controls";
 
-import { BETA_LABEL } from "../constants/engine.constants";
 import type { PracticeTestPage } from "../server/practice-tests";
 import { StartTestButton } from "./test-runner";
 
@@ -14,7 +13,7 @@ export function PracticeTestIntro({ test, waitingForParent }: { test: PracticeTe
   const { exam, speaking } = test;
   return (
     <div className="mt-3 flex flex-col gap-8">
-      <p><StatusPill tone="warning" className="whitespace-normal!">{BETA_LABEL}</StatusPill></p>
+      {test.label ? <p><StatusPill tone="warning" className="whitespace-normal!">{test.label}</StatusPill></p> : null}
       <section aria-labelledby="before" className="rounded-card border border-line bg-surface p-5">
         <h2 id="before" className="text-xl font-bold tracking-tight">Before you start</h2>
         <ul className="mt-3 flex list-disc flex-col gap-2 pl-5">

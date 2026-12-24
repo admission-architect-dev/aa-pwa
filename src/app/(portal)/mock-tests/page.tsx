@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/feedback/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusPill } from "@/components/ui/status-pill";
 import { StartTestButton } from "@/features/mock-engine/components/test-runner";
-import { BETA_LABEL, EXAMS, FORM_MODES } from "@/features/mock-engine/constants/engine.constants";
+import { EXAMS, FORM_MODES } from "@/features/mock-engine/constants/engine.constants";
 import { listCatalogue } from "@/features/mock-engine/server/attempts";
 import { getStats } from "@/features/mock-engine/server/grading";
 import { requireUser } from "@/lib/auth/require";
@@ -37,7 +37,7 @@ async function Catalogue() {
                   {item.beta ? `${EXAMS[item.exam].label} · Practice test · free` : `${EXAMS[item.exam].label} · ${FORM_MODES[item.mode]} · ${item.minutes} min${item.free ? " · free" : ""}`}
                 </p>
                 <h3 className="text-lg font-bold">{item.title}</h3>
-                {item.beta ? <p><StatusPill tone="warning" className="whitespace-normal!">{BETA_LABEL}</StatusPill></p> : null}
+                {item.label ? <p><StatusPill tone="warning" className="whitespace-normal!">{item.label}</StatusPill></p> : null}
                 {item.description ? <p className="text-ink-muted">{item.description}</p> : null}
                 <p className="text-sm text-ink-muted">Sections: {item.sections.join(", ")}</p>
                 <div className="mt-2">

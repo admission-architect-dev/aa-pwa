@@ -32,6 +32,7 @@ import {
   type StimulusTable,
   TestFormModel,
 } from "./engine.model";
+import { studentLabel } from "./practice-tests";
 
 type GradingDeps = Pick<ServerDeps, "env" | "clock" | "email" | "ai">;
 
@@ -322,6 +323,7 @@ export type ResultView = {
 
 export type BetaResult = {
   formId: string;
+  label: string | null;
   reading: { score: number; outOf: number };
   passages: {
     title: string;
@@ -350,7 +352,7 @@ function betaReading(attempt: ExamAttemptRecord, questions: readonly QuestionRec
   return { score: Math.round(score), outOf };
 }
 
-async function betaResult(attempt: ExamAttemptRecord, questions: readonly QuestionRecord[]): Promise<BetaResult> {
+async function betaResult(attempt: ExamAttemptRecord, questions: readonly QuestionRecord[], label: string | null): Promise<BetaResult> {
   const byId = new Map(questions.map((question) => [question._id, question]));
   const answers = new Map(attempt.answers.map((answer) => [answer.questionId, answer.value]));
   const reading = numberQuestions((attempt.sections.find((section) => section.key === "reading")?.questionIds ?? []).map((id) => byId.get(id)).filter((question): question is QuestionRecord => Boolean(question)));
@@ -372,7 +374,7 @@ async function betaResult(attempt: ExamAttemptRecord, questions: readonly Questi
         : [{ number: question.number, prompt: null, yours: show(value), correct: question.answer.join(" / "), right: scoreQuestion(question, value) > 0 }];
     passage.questions.push({ numbers: question.count > 1 ? `${question.number}–${question.number + question.count - 1}` : String(question.number), stem: question.stem, explanation: question.explanation, parts });
   }
-  return { formId: attempt.formId, reading: betaReading(attempt, questions), passages: passages.map(({ title, questions: items }) => ({ title, questions: items })) };
+  return { formId: attempt.formId, label, reading: betaReading(attempt, questions), passages: passages.map(({ title, questions: items }) => ({ title, questions: items })) };
 }
 
 /** Correct answers and explanations only after submission, and only to the owner (MOCK-02). */
@@ -383,12 +385,12 @@ export async function getResult(user: SessionUser, attemptId: string): Promise<R
   const [questions, grades, form] = await Promise.all([
     QuestionModel.find({ _id: op({ $in: ids }) }).lean<QuestionRecord[]>(),
     EssayGradeModel.find({ attemptId }).lean(),
-    TestFormModel.findById(attempt.formId, { title: 1 }).lean(),
+    TestFormModel.findById(attempt.formId, { title: 1, exam: 1, check: 1 }).lean(),
   ]);
   const byId = new Map(questions.map((question) => [question._id, question]));
   const answers = new Map(attempt.answers.map((answer) => [answer.questionId, answer.value]));
   const results = new Map((attempt.result?.sections ?? []).map((section) => [section.key, section]));
-  const beta = attempt.beta ? await betaResult(attempt, questions) : null;
+  const beta = attempt.beta ? await betaResult(attempt, questions, form ? studentLabel(form) : null) : null;
   return {
     beta,
     attemptId,

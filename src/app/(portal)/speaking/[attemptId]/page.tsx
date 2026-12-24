@@ -4,7 +4,6 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
-import { BETA_LABEL } from "@/features/mock-engine/constants/engine.constants";
 import { AutoRefresh, DeleteRecordingsButton, SpeakingRecorder } from "@/features/speaking-ai/components/speaking-controls";
 import { PART2_TITLE } from "@/features/speaking-ai/components/speaking-options";
 import { getOwnSpeaking } from "@/features/speaking-ai/server/speaking";
@@ -19,7 +18,7 @@ async function Attempt({ params }: { params: Promise<{ attemptId: string }> }) {
   const view = await getOwnSpeaking(user, attemptId);
   if (!view) notFound();
   const title = view.test ? `Speaking: ${view.test.title.split(":")[0]}` : view.mode === "full" ? "Full Speaking test" : PART2_TITLE;
-  const beta = view.test ? <p className="mt-2 font-semibold text-warning">{BETA_LABEL}. Speaking is marked by AI.</p> : null;
+  const beta = view.test ? <p className={view.test.label ? "mt-2 font-semibold text-warning" : "mt-2 text-ink-muted"}>{view.test.label ? `${view.test.label}. ` : ""}Speaking is marked by AI.</p> : null;
   if (view.status === "recording") {
     return (
       <>

@@ -25,11 +25,11 @@ import {
   type QuestionType,
   SAVE_GRACE_MS,
 } from "../constants/engine.constants";
-import { numberQuestions } from "../practice-test-file";
+import { type BuiltChart, firstNumber, numberQuestions } from "../practice-test-file";
 import { scoreQuestion } from "../scoring";
 import { type AttemptSection, ExamAttemptModel, type ExamAttemptRecord, ExposureModel, QuestionModel, type QuestionRecord, StimulusModel, type StimulusTable, TestFormModel } from "./engine.model";
 import { submitAttempt } from "./grading";
-import { findStartableForm, startedBetaForms } from "./practice-tests";
+import { findStartableForm, startedBetaForms, studentLabel } from "./practice-tests";
 
 type EngineDeps = Pick<ServerDeps, "env" | "clock" | "email">;
 
@@ -44,8 +44,10 @@ export type CatalogueItem = {
   exam: ExamKey;
   mode: FormMode;
   free: boolean;
-  /** An uploaded test no teacher has checked: it has its own page. */
+  /** An uploaded practice test: it has its own page. */
   beta: boolean;
+  /** The beta label, until a teacher has checked it. */
+  label: string | null;
   minutes: number;
   sections: string[];
   access: "free" | "premium" | "locked" | "used";
@@ -75,6 +77,7 @@ export async function listCatalogue(user: SessionUser, now: Date): Promise<Catal
     mode: form.mode,
     free: form.free,
     beta: Boolean(form.beta),
+    label: form.beta ? studentLabel(form) : null,
     minutes: form.sections.reduce((sum, section) => sum + section.minutes, 0),
     sections: [...form.sections.map((section) => section.title), ...(form.speaking?.length ? ["Speaking"] : [])],
     access: form.free ? (used.has(form.formKey) ? "used" : "free") : premium ? "premium" : "locked",
@@ -292,13 +295,16 @@ export type CandidateQuestion = {
   id: string;
   type: QuestionType;
   stem: string;
+  heading: string;
   options: string[];
   prompts: string[];
+  /** Blanks: each row's own choices. */
+  rowOptions: string[][];
   stimulusId: string | null;
   minWords: number | null;
 };
 
-export type CandidateStimulus = { id: string; title: string; kind: string; paragraphs: string[]; hasAudio: boolean; table: StimulusTable | null };
+export type CandidateStimulus = { id: string; title: string; kind: string; paragraphs: string[]; hasAudio: boolean; intro: string; table: StimulusTable | null; chart: BuiltChart | null };
 
 export type CandidateView = {
   attemptId: string;
@@ -306,6 +312,7 @@ export type CandidateView = {
   exam: ExamKey;
   mode: FormMode;
   beta: boolean;
+  label: string | null;
   formId: string;
   status: ExamAttemptRecord["status"];
   sections: { key: string; title: string; state: "done" | "current" | "upcoming" }[];
@@ -325,19 +332,19 @@ export type CandidateView = {
 
 /** Only what a candidate may see: no answers, explanations, difficulty or tags (MOCK-02). */
 export function toCandidateQuestion(question: QuestionRecord): CandidateQuestion {
-  return { id: question._id, type: question.type, stem: question.stem, options: question.options, prompts: question.prompts, stimulusId: question.stimulusId, minWords: question.minWords };
+  return { id: question._id, type: question.type, stem: question.stem, heading: question.heading ?? "", options: question.options, prompts: question.prompts, rowOptions: question.rowOptions ?? [], stimulusId: question.stimulusId, minWords: question.minWords };
 }
 
 export async function getCandidateView(user: SessionUser, attemptId: string, deps: EngineDeps): Promise<CandidateView> {
   const now = deps.clock.now();
   const attempt = await settleDeadlines(await ownAttempt(user, attemptId), now, deps);
-  const form = await TestFormModel.findById(attempt.formId, { title: 1 }).lean();
+  const form = await TestFormModel.findById(attempt.formId, { title: 1, exam: 1, check: 1 }).lean();
   const sections = attempt.sections.map((section, index) => ({
     key: section.key,
     title: section.title,
     state: (attempt.status !== "in_progress" || index < attempt.currentSection ? "done" : index === attempt.currentSection ? "current" : "upcoming") as "done" | "current" | "upcoming",
   }));
-  const base = { attemptId: attempt._id, title: form?.title ?? "Mock test", exam: attempt.exam, mode: attempt.mode, beta: Boolean(attempt.beta), formId: attempt.formId, status: attempt.status, sections };
+  const base = { attemptId: attempt._id, title: form?.title ?? "Mock test", exam: attempt.exam, mode: attempt.mode, beta: Boolean(attempt.beta), label: attempt.beta && form ? studentLabel(form) : null, formId: attempt.formId, status: attempt.status, sections };
   const section = attempt.sections[attempt.currentSection];
   if (attempt.status !== "in_progress" || !section?.deadlineAt) return { ...base, current: null };
   const questions = await QuestionModel.find({ _id: op({ $in: section.questionIds }) }).lean<QuestionRecord[]>();
@@ -356,8 +363,8 @@ export async function getCandidateView(user: SessionUser, attemptId: string, dep
       isLast: attempt.currentSection === attempt.sections.length - 1,
       deadlineAt: section.deadlineAt.toISOString(),
       serverNow: now.toISOString(),
-      questions: numberQuestions(ordered.map(toCandidateQuestion)),
-      stimuli: stimuli.sort((a, b) => stimulusIds.indexOf(a._id) - stimulusIds.indexOf(b._id)).map((stimulus) => ({ id: stimulus._id, title: stimulus.title, kind: stimulus.kind, paragraphs: stimulus.kind === "audio" ? [] : stimulus.text.split(/\n\s*\n/).filter(Boolean), hasAudio: Boolean(stimulus.audioFileId), table: stimulus.table ? { note: stimulus.table.note, columns: stimulus.table.columns, rows: stimulus.table.rows } : null })),
+      questions: numberQuestions(ordered.map(toCandidateQuestion), attempt.beta ? firstNumber(attempt.exam, attempt.sections, attempt.currentSection) : 1),
+      stimuli: stimuli.sort((a, b) => stimulusIds.indexOf(a._id) - stimulusIds.indexOf(b._id)).map((stimulus) => ({ id: stimulus._id, title: stimulus.title, kind: stimulus.kind, paragraphs: stimulus.kind === "audio" ? [] : stimulus.text.split(/\n\s*\n/).filter(Boolean), hasAudio: Boolean(stimulus.audioFileId), intro: stimulus.intro ?? "", chart: stimulus.chart ? { title: stimulus.chart.title, labels: stimulus.chart.labels, values: stimulus.chart.values } : null, table: stimulus.table ? { note: stimulus.table.note, columns: stimulus.table.columns, rows: stimulus.table.rows } : null })),
       answers,
     },
   };

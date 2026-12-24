@@ -58,6 +58,26 @@ describe("MOCK-05 objective scoring", () => {
     expect(failures).toEqual([]);
   });
 
+  it("blanks need every row right, and a full stop, comma, space or % doesn't cost a mark", () => {
+    const blanks = q("blanks", ["Yes", "Down"]);
+    expect([scoreQuestion(blanks, ["Yes", "Down"]), scoreQuestion(blanks, ["Yes", "Up"]), scoreQuestion(blanks, ["Yes"]), scoreQuestion(blanks, undefined)]).toEqual([1, 0, 0, 0]);
+    expect(scoreQuestion(q("gap_fill", ["river"]), "River.")).toBe(1);
+    expect(scoreQuestion(q("numeric", ["1200"]), "1 200")).toBe(1);
+    expect(scoreQuestion(q("numeric", ["45"]), "45%")).toBe(1);
+    expect(scoreQuestion(q("numeric", ["0"]), "%")).toBe(0);
+  });
+
+  it("Situational Judgement: half a mark next to the right step, on the same side only", () => {
+    const options = ["Best", "Good", "Poor", "Worst"];
+    const marks = (answer: string) => options.map((given) => scoreQuestion(q("single_choice", [answer], { options, halfForNeighbour: true }), given));
+    expect(marks("Best")).toEqual([1, 0.5, 0, 0]);
+    expect(marks("Good")).toEqual([0.5, 1, 0, 0]);
+    expect(marks("Poor")).toEqual([0, 0, 1, 0.5]);
+    expect(marks("Worst")).toEqual([0, 0, 0.5, 1]);
+    // Other single-choice questions never give half.
+    expect(scoreQuestion(q("single_choice", ["Best"], { options }), "Good")).toBe(0);
+  });
+
   it("converts raw scores with a table (MOCK-06)", () => {
     const table = [
       { minRaw: 39, score: 9 },
