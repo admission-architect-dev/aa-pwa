@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { StatusPill, type StatusTone } from "@/components/ui/status-pill";
@@ -73,10 +74,27 @@ export function CourseCard({ course, fit, reasons, why, showFeeSource = false, c
               </dd>
             </div>
           ) : null}
-          {course.deadline ? (
+          {course.deadline && !course.deadlinePassed ? (
             <div>
               <dt className="inline text-ink-muted">Apply by: </dt>
               <dd className="inline">{formatDate(course.deadline)}</dd>
+            </div>
+          ) : null}
+          {course.deadline && course.deadlinePassed ? (
+            // R154: some universities still take applications after the date, so point students to us.
+            <div>
+              <dt className="inline text-ink-muted">Deadline was </dt>
+              <dd className="inline">
+                {formatDate(course.deadline)}
+                {showFeeSource ? null : (
+                  <>
+                    .{" "}
+                    <Link href="/contact?utm_source=university-finder" className="text-link underline">
+                      Ask us if you can still apply
+                    </Link>
+                  </>
+                )}
+              </dd>
             </div>
           ) : null}
           {course.entryRoute ? (
