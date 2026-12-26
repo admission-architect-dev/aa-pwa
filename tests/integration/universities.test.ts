@@ -10,6 +10,7 @@ import {
   EXPLANATION_FALLBACK,
   explainDefinition,
   exportShortlistDefinition,
+  listFavourites,
   removeShortlistItemDefinition,
   saveCourseDefinition,
   saveShortlistItemDefinition,
@@ -148,6 +149,25 @@ describe("UNI university finder", () => {
     // QA #36: students get the "check current fee" flag, never the source page or checked date.
     expect(results[0]?.tuition).not.toHaveProperty("sourceUrl");
     expect(results[0]?.tuition).not.toHaveProperty("verifiedOn");
+  });
+
+  it("R154: a deadline counts as passed from the next day in Pakistan, in search, saved courses and the shortlist", async () => {
+    const uni = await university("Deadline Uni");
+    const dated = await course(uni, "MSc Dated", { deadline: "2027-01-13" });
+    const open = await course(uni, "MSc No Deadline");
+    const student = await makeUser("student");
+    const counsellor = await makeUser("admin");
+    const passed = async () => Object.fromEntries(expectOk(await runAs(searchDefinition, search, student, deps)).results.map((result) => [result.courseId, result.deadlinePassed]));
+    // 23:59 on 13 January in Pakistan: the last day still counts.
+    time.set("2027-01-13T18:59:00Z");
+    expect(await passed()).toEqual({ [dated]: false, [open]: false });
+    // Midnight in Pakistan.
+    time.set("2027-01-13T19:00:00Z");
+    expect(await passed()).toEqual({ [dated]: true, [open]: false });
+    expectOk(await runAs(addFavouriteDefinition, { courseId: dated }, student, deps));
+    expect((await listFavourites(student.id, time.clock.now())).map((entry) => entry.deadlinePassed)).toEqual([true]);
+    expectOk(await runAs(saveShortlistItemDefinition, { studentId: student.id, courseId: dated, comment: "" }, counsellor, deps));
+    expect((await studentShortlist(student.id, time.clock.now())).map((entry) => entry.course.deadlinePassed)).toEqual([true]);
   });
 
   it("UNI-03 acceptance: the raw student response has no internal fields", async () => {
