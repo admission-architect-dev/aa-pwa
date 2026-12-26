@@ -18,6 +18,7 @@ import { csvCell } from "@/lib/files/csv";
 import { createTextPdf, type PdfLine } from "@/lib/files/pdf";
 import type { ServerDeps } from "@/lib/server-deps";
 import { HOUR_MS } from "@/lib/time/clock";
+import { pakistanDate } from "@/lib/time/pakistan-date";
 
 import {
   COUNTRY_NAMES,
@@ -76,6 +77,8 @@ export type StudentCourse = {
   academicMinPercent: number | null;
   academicNote: string;
   deadline: string | null;
+  /** R154: the deadline was before today in Pakistan. The last day itself still counts as open. */
+  deadlinePassed: boolean;
   courseUrl: string;
   ranking: { source: string; year: number; rank: number } | null;
   entryRoute: EntryRoute | null;
@@ -128,6 +131,7 @@ export function toStudentCourse(course: CourseRecord, university: UniversityReco
     academicMinPercent: course.academic?.minPercent ?? null,
     academicNote: course.academic?.note ?? "",
     deadline: course.deadline,
+    deadlinePassed: course.deadline ? course.deadline < pakistanDate(now) : false,
     courseUrl: course.courseUrl,
     ranking: bestRanking(university),
     entryRoute: course.entryRoute ?? null,

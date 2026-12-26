@@ -15,6 +15,7 @@ const course = {
   intakes: [9, 1],
   tuition: { amountMinor: 2500000, currency: "GBP", academicYear: "2027/28", sourceUrl: "https://www.test-university.ac.uk/fees/msc-data", verifiedOn: "2026-11-28" },
   checkCurrentFee: false,
+  deadlinePassed: false,
   englishIelts: 6.5,
   academicNote: null,
   ranking: null,
@@ -64,6 +65,27 @@ describe("CourseCard", () => {
     expect(html).toContain("Fit unknown");
     expect(html).not.toMatch(/>(Target|Reach|Safe)</);
     expect(html).toContain("1 Feb 2027");
+  });
+
+  it("shows a deadline that is still ahead as 'Apply by'", () => {
+    const html = renderToStaticMarkup(<CourseCard course={{ ...course, deadline: "2027-01-13" } as StudentCourse} />);
+    expect(html).toContain("Apply by: </dt>");
+    expect(html).not.toContain("Deadline was");
+    expect(html).not.toContain("Ask us");
+  });
+
+  it("says when a deadline has passed and links students to the contact form, never 'Apply by' an old date", () => {
+    const html = renderToStaticMarkup(<CourseCard course={{ ...course, deadline: "2027-01-13", deadlinePassed: true } as StudentCourse} />);
+    expect(html).toContain("Deadline was ");
+    expect(html).toContain("13 Jan 2027");
+    expect(html).toMatch(/<a [^>]*href="\/contact\?utm_source=university-finder"[^>]*>Ask us if you can still apply<\/a>/);
+    expect(html).not.toContain("Apply by");
+  });
+
+  it("tells staff a deadline has passed without asking them to contact us", () => {
+    const html = renderToStaticMarkup(<CourseCard course={{ ...course, deadline: "2027-01-13", deadlinePassed: true } as StudentCourse} showFeeSource />);
+    expect(html).toContain("Deadline was ");
+    expect(html).not.toContain("Ask us");
   });
 
   it("a course without a confirmed fee says so and links to the university's course page; no source notes on the card", () => {
