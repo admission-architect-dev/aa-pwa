@@ -6,7 +6,7 @@ import type { GuardDefinition } from "@/lib/access/guard";
 import { recordAudit } from "@/lib/audit/record-audit";
 import { op } from "@/lib/db/connect";
 
-import { INTEGRATED_MASTERS_FEATURE, INTEGRATED_MASTERS_QUALIFICATION, type Level, SCOTTISH_UNDERGRADUATE_MA } from "../constants/university.constants";
+import { INTEGRATED_MASTERS_FEATURE, INTEGRATED_MASTERS_NAMED, INTEGRATED_MASTERS_QUALIFICATION, type Level, POSTGRADUATE_MASTERS_MAX_MONTHS, SCOTTISH_UNDERGRADUATE_MA } from "../constants/university.constants";
 import { CourseModel } from "./university.model";
 
 const relabelInput = z.object({ apply: z.enum(["yes"]).optional() });
@@ -27,6 +27,15 @@ export const catalogueRelabelJobDefinition = {
       $or: [{ qualificationType: op({ $regex: INTEGRATED_MASTERS_QUALIFICATION }) }, { features: op({ $regex: INTEGRATED_MASTERS_FEATURE }) }],
       // Irtaza, 18 Dec: Scottish MAs are first degrees and stay Bachelor's.
       name: op({ $not: SCOTTISH_UNDERGRADUATE_MA }),
+      // Irtaza, 26 Dec (R155): a Master's of two years or less stays Master's unless it is marked integrated.
+      $nor: [
+        {
+          level: "masters" as Level,
+          durationMonths: op({ $lte: POSTGRADUATE_MASTERS_MAX_MONTHS }),
+          qualificationType: op({ $not: INTEGRATED_MASTERS_NAMED }),
+          features: op({ $not: INTEGRATED_MASTERS_FEATURE }),
+        },
+      ],
     };
     const [fromBachelors, fromMasters] = await Promise.all([
       CourseModel.countDocuments({ ...filter, level: "bachelors" }),
