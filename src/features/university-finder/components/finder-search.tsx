@@ -10,7 +10,7 @@ import { fieldErrors } from "@/features/auth/components/field-errors";
 import { toMinor } from "@/features/payments/money";
 import { GRADING_SYSTEMS } from "@/features/profiles/constants/profile.constants";
 
-import { COUNTRY_NAMES, ENTRY_ROUTE_LABELS, ENTRY_ROUTES, type EntryRoute, HESA_CREDIT, HESA_LICENCE_URL, LEVEL_LABELS, LEVELS, MONTHS } from "../constants/university.constants";
+import { COUNTRY_NAMES, DATA_CREDITS, ENTRY_ROUTE_LABELS, ENTRY_ROUTES, type EntryRoute, LEVEL_LABELS, LEVELS, MONTHS } from "../constants/university.constants";
 import { NO_GRADE_REASON, SUBJECT_KEYS, SUBJECTS } from "../matching";
 import { addFavourite, explainUniversityResults, removeFavourite, searchUniversities } from "../server/actions";
 import type { SearchResult } from "../server/universities";
@@ -21,15 +21,19 @@ type Paging = { total: number; page: number; pageSize: number };
 
 const count = (value: number) => value.toLocaleString("en-GB", { maximumFractionDigits: 0 });
 
-/** CC BY 4.0 credit under the results (never on course cards or shortlists). */
+/** Data credits (HESA, CRICOS) under the results (never on course cards or shortlists). */
 export function FinderDataCredit() {
   return (
-    <p className="text-xs text-ink-muted">
-      {HESA_CREDIT}{" "}
-      <a href={HESA_LICENCE_URL} className="underline" rel="noopener noreferrer" target="_blank">
-        Licence
-      </a>
-    </p>
+    <>
+      {DATA_CREDITS.map(({ credit, licenceUrl }) => (
+        <p key={licenceUrl} className="text-xs text-ink-muted">
+          {credit}{" "}
+          <a href={licenceUrl} className="underline" rel="noopener noreferrer" target="_blank">
+            Licence
+          </a>
+        </p>
+      ))}
+    </>
   );
 }
 

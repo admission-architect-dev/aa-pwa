@@ -102,10 +102,17 @@ describe("A2 founder section", () => {
   });
 });
 
-describe("Data sources (HESA CC BY 4.0 credit)", () => {
+describe("Data sources (HESA and CRICOS credits)", () => {
   it("credits HESA Discover Uni with the exact wording and links the licence", () => {
     expect(text().replace(/\s+/g, " ")).toContain("Course information contains data from HESA (Discover Uni), licensed under CC BY 4.0. We have selected, reformatted and added to this data.");
     expect(html()).toMatch(/<section id="data-sources"[^>]*>/);
     expect(html()).toContain('href="https://creativecommons.org/licenses/by/4.0/"');
+  });
+
+  it("credits CRICOS for Australian courses with the exact wording and links its licence", () => {
+    expect(text().replace(/\s+/g, " ")).toContain(
+      "Australian course information contains data from CRICOS (Australian Government Department of Education), licensed under CC BY 2.5 AU. We have selected, reformatted and added to this data. Read the CC BY 2.5 AU licence",
+    );
+    expect(html()).toContain('href="https://creativecommons.org/licenses/by/2.5/au/"');
   });
 });

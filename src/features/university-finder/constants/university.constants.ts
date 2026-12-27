@@ -87,6 +87,17 @@ export const FIT_LABELS = { reach: "Reach", target: "Target", safe: "Safe", unkn
 export const HESA_CREDIT = "Course information contains data from HESA (Discover Uni), licensed under CC BY 4.0. We have selected, reformatted and added to this data.";
 export const HESA_LICENCE_URL = "https://creativecommons.org/licenses/by/4.0/";
 
+/** The Australian course list is CRICOS data, licensed under CC BY 2.5 AU: credited wherever HESA is. */
+export const CRICOS_CREDIT =
+  "Australian course information contains data from CRICOS (Australian Government Department of Education), licensed under CC BY 2.5 AU. We have selected, reformatted and added to this data.";
+export const CRICOS_LICENCE_URL = "https://creativecommons.org/licenses/by/2.5/au/";
+
+/** Every data credit the licences ask for, in the order shown. */
+export const DATA_CREDITS = [
+  { credit: HESA_CREDIT, licence: "CC BY 4.0", licenceUrl: HESA_LICENCE_URL },
+  { credit: CRICOS_CREDIT, licence: "CC BY 2.5 AU", licenceUrl: CRICOS_LICENCE_URL },
+] as const;
+
 /**
  * Integrated master's qualifications (QA 17 Dec). A course filed as a bachelor's or master's with one
  * of these qualification types is an "Integrated Master's" (catalogue import, one-time relabel script).
