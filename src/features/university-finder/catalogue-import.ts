@@ -506,8 +506,10 @@ export function parseCatalogue(workbook: Workbook, today: string): ParsedCatalog
           name: data["Course name"],
           // QA 17 Dec: an MEng, MSci, MPharm… filed as a bachelor's or master's is an integrated master's
           // (by its qualification type, or the "integrated master's" feature on Discover Uni rows),
-          // except a Scottish MA, which is a first degree.
-          level: isIntegratedMasters(data.Level, data["Qualification type"], data["Course features"], data["Course name"]) ? "integrated_masters" : data.Level,
+          // except a Scottish MA, which is a first degree, and a Master's of two years or less (R155).
+          level: isIntegratedMasters({ level: data.Level, qualificationType: data["Qualification type"], features: data["Course features"], name: data["Course name"], durationMonths: data["Duration (months)"] })
+            ? "integrated_masters"
+            : data.Level,
           subject: data.Subject,
           durationMonths: data["Duration (months)"],
           intakes: data["Intakes (months, e.g. 9)"],
@@ -870,7 +872,13 @@ export function planImport(
     // Match: external ID first, otherwise university + name + level.
     let current: ExistingCourse | undefined = course.externalKey ? byExternalKey.get(course.externalKey) : undefined;
     if (!current) {
-      const candidates = (byNameKey.get(`${university.id}|${normaliseName(course.name)}|${course.level}`) ?? []).filter((candidate) => !course.externalKey || !candidate.externalKey);
+      const named = (level: Level) => (byNameKey.get(`${university.id}|${normaliseName(course.name)}|${level}`) ?? []).filter((candidate) => !course.externalKey || !candidate.externalKey);
+      let candidates = named(course.level);
+      // R155: until this rule, a short Master's (e.g. a 2-year MArch) was saved as an Integrated Master's.
+      // Move that course to Master's instead of adding a second copy.
+      if (candidates.length === 0 && course.level === "masters") {
+        candidates = named("integrated_masters").filter((candidate) => !claimed.has(candidate._id) && !isIntegratedMasters({ ...candidate, level: "masters", qualificationType: candidate.qualificationType ?? null, features: candidate.features ?? [] }));
+      }
       if (candidates.length > 1) {
         fail(COURSES_SHEET, course.row, label, "Course name", `${candidates.length} courses already have this name and level at this university. Add x_course_id to say which one.`);
         continue;

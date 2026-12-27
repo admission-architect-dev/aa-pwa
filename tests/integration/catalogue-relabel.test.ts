@@ -15,7 +15,7 @@ vi.mock("next/cache", () => ({ cacheLife: () => undefined, cacheTag: () => undef
 
 const JOB = { authorization: "Bearer test-job-secret-that-is-long-enough-000" };
 
-async function addCourse(name: string, level: string, qualificationType: string | null, features: string[] = []) {
+async function addCourse(name: string, level: string, qualificationType: string | null, features: string[] = [], durationMonths = 48) {
   await CourseModel.collection.insertOne({
     _id: newId() as never,
     universityId: "u1",
@@ -25,7 +25,7 @@ async function addCourse(name: string, level: string, qualificationType: string 
     name,
     level,
     subject: "engineering",
-    durationMonths: 48,
+    durationMonths,
     intakes: [],
     tuition: null,
     active: true,
@@ -67,6 +67,18 @@ describe("one-time Integrated Master's relabel (QA 17 Dec)", () => {
     const outcome = await call(catalogueRelabelJobDefinition, {}, deps, { headers: JOB });
     expect(outcome).toMatchObject({ ok: true, data: { applied: false, fromBachelors: 2, fromMasters: 1, changed: 0 } });
     expect(await CourseModel.countDocuments({ level: "integrated_masters" })).toBe(0);
+  });
+
+  it("leaves a Master's of 24 months or less alone unless it is marked integrated (Irtaza, 26 Dec)", async () => {
+    await CourseModel.collection.deleteMany({});
+    await addCourse("MArch Architecture", "masters", "MArch", [], 24);
+    await addCourse("MArch long", "masters", "MArch", [], 48);
+    await addCourse("MArch marked", "masters", "MArch", ["integrated master's (undergraduate)"], 24);
+    await addCourse("Integrated named", "masters", "Integrated Master's", [], 24);
+    await addCourse("MEng short", "bachelors", "MEng", [], 24);
+    const outcome = await call(catalogueRelabelJobDefinition, { apply: "yes" }, deps, { headers: JOB });
+    expect(outcome).toMatchObject({ ok: true, data: { fromBachelors: 1, fromMasters: 3, changed: 4 } });
+    expect(await CourseModel.find({ level: "masters" }).distinct("name")).toEqual(["MArch Architecture"]);
   });
 
   it("with apply=yes relabels just those courses, records it, and finds nothing the second time", async () => {

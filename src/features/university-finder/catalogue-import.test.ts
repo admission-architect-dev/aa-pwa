@@ -77,6 +77,28 @@ describe("catalogue import: parse", () => {
     expect(parsed.courses.map((course) => course.level)).toEqual(["integrated_masters", "integrated_masters", "integrated_masters", "masters", "bachelors", "foundation", "integrated_masters", "bachelors", "bachelors", "integrated_masters"]);
   });
 
+  it("keeps a Master's of 24 months or less under Master's, whatever its title (Irtaza, 26 Dec: 2-year MArch)", () => {
+    const short = { Level: "Master's", "Duration (months)": 24 };
+    const parsed = parseCatalogue(
+      workbook(
+        [uniRow()],
+        [
+          courseRow({ ...short, "Course name": "MArch Architecture (ARB/RIBA Part 2)", "Qualification type": "MArch", x_course_id: "EX-M1" }),
+          courseRow({ ...short, "Course name": "MDes Design", "Duration (months)": 12, "Qualification type": "MDes", x_course_id: "EX-M2" }),
+          // Longer than two years, or filed as a bachelor's: still an integrated degree.
+          courseRow({ ...short, "Course name": "MArch Architecture (long)", "Duration (months)": 48, "Qualification type": "MArch", x_course_id: "EX-M3" }),
+          courseRow({ ...short, "Course name": "MEng Top-up", Level: "Bachelor's", "Qualification type": "MEng", x_course_id: "EX-M4" }),
+          // The source's own marker wins over the length.
+          courseRow({ ...short, "Course name": "MArch Marked", "Qualification type": "MArch", "Course features": "integrated master's (undergraduate)", x_course_id: "EX-M5" }),
+          courseRow({ ...short, "Course name": "Integrated Named", "Qualification type": "Integrated Master's", x_course_id: "EX-M6" }),
+        ],
+      ),
+      TODAY,
+    );
+    expect(parsed.issues).toEqual([]);
+    expect(parsed.courses.map((course) => course.level)).toEqual(["masters", "masters", "integrated_masters", "integrated_masters", "integrated_masters", "integrated_masters"]);
+  });
+
   it("the template's example rows are valid, with the new levels, entry route and optional fields", () => {
     const parsed = parseCatalogue(
       workbook(
@@ -219,6 +241,26 @@ describe("catalogue import: plan (new / updated / unchanged / errors)", () => {
     expect(plan.counts.courses).toEqual({ new: 0, updated: 1, unchanged: 0, error: 0 });
     const op = plan.courseOps[0];
     expect(op?.kind === "update" && "externalKey" in op.set).toBe(false);
+  });
+
+  it("moves a short Master's that an earlier import filed as Integrated Master's, never adding a second copy (R155)", () => {
+    const march = { "Course name": "MArch Architecture", Level: "Master's", "Duration (months)": 24, "Qualification type": "MArch" };
+    const noIds = { x_UKPRN: null, x_course_id: null, x_ucas_code: null };
+    const saved = { name: "MArch Architecture", level: "integrated_masters" as const, durationMonths: 24, qualificationType: "MArch" };
+    const plan = (row: Row, course: Partial<ExistingCourse>) => planImport(parseCatalogue(workbook([uniRow()], [courseRow(row)]), TODAY), { universities: [existingUni()], courses: [existingCourse(course)] }, newId);
+
+    const withId = plan(march, saved);
+    expect(withId.counts.courses).toEqual({ new: 0, updated: 1, unchanged: 0, error: 0 });
+    expect(withId.courseOps[0]).toEqual({ kind: "update", id: "course-1", universityKey: "GB|example university", set: { level: "masters" } });
+
+    const withoutId = plan({ ...march, ...noIds }, { ...saved, externalIds: undefined, externalKey: null });
+    expect(withoutId.counts.courses).toEqual({ new: 0, updated: 1, unchanged: 0, error: 0 });
+    expect(withoutId.courseOps[0]).toMatchObject({ kind: "update", id: "course-1", set: { level: "masters" } });
+
+    // A real integrated degree with the same name (longer, or marked as one) is a different course.
+    for (const other of [{ durationMonths: 60 }, { features: ["integrated master's (undergraduate)"] }]) {
+      expect(plan({ ...march, ...noIds }, { ...saved, externalIds: undefined, externalKey: null, ...other }).counts.courses).toEqual({ new: 1, updated: 0, unchanged: 0, error: 0 });
+    }
   });
 
   it("duplicates in the file and ambiguous matches are row errors, never duplicates", () => {

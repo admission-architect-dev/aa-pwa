@@ -108,10 +108,22 @@ export const INTEGRATED_MASTERS_FEATURE = /\bintegrated master/i;
  */
 export const SCOTTISH_UNDERGRADUATE_MA = /^\s*MA\b/i;
 
-export function isIntegratedMasters(level: Level, qualificationType: string | null | undefined, features: readonly string[] = [], courseName = ""): boolean {
-  if (level !== "bachelors" && level !== "masters") return false;
-  if (SCOTTISH_UNDERGRADUATE_MA.test(courseName)) return false;
-  return INTEGRATED_MASTERS_QUALIFICATION.test(qualificationType ?? "") || features.some((feature) => INTEGRATED_MASTERS_FEATURE.test(feature));
+/**
+ * Irtaza, 26 Dec (R155): a course the catalogue files as a Master's and that lasts this long or less is
+ * a postgraduate degree (e.g. a 2-year MArch, ARB/RIBA Part 2), whatever its title. Integrated master's
+ * degrees are entered after school and take 4 to 5 years.
+ */
+export const POSTGRADUATE_MASTERS_MAX_MONTHS = 24;
+/** A qualification type that says "Integrated Master's" outright: it counts whatever the length. */
+export const INTEGRATED_MASTERS_NAMED = /^\s*integrated master/i;
+
+export function isIntegratedMasters(course: { level: Level; qualificationType: string | null; features: readonly string[]; name: string; durationMonths: number }): boolean {
+  if (course.level !== "bachelors" && course.level !== "masters") return false;
+  if (SCOTTISH_UNDERGRADUATE_MA.test(course.name)) return false;
+  if (course.features.some((feature) => INTEGRATED_MASTERS_FEATURE.test(feature))) return true;
+  const qualification = course.qualificationType ?? "";
+  if (course.level === "masters" && course.durationMonths <= POSTGRADUATE_MASTERS_MAX_MONTHS) return INTEGRATED_MASTERS_NAMED.test(qualification);
+  return INTEGRATED_MASTERS_QUALIFICATION.test(qualification);
 }
 
 /**
