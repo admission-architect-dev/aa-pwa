@@ -93,10 +93,10 @@ describe("CourseCard", () => {
     expect(html).toContain("Fee not listed yet: check current fee");
     expect(html).toMatch(/<a href="https:\/\/www\.test-university\.ac\.uk\/msc-data"[^>]*>on the university&#x27;s course page<\/a>/);
     expect(html).not.toContain("/ year");
-    expect(html).not.toMatch(/HESA|Discover Uni|CC BY/);
+    expect(html).not.toMatch(/HESA|Discover Uni|CRICOS|CC BY/);
   });
 
   it("a course with a fee never carries the HESA credit either (it belongs under the results)", () => {
-    expect(renderToStaticMarkup(<CourseCard course={course} fit="target" />)).not.toMatch(/HESA|Discover Uni|CC BY/);
+    expect(renderToStaticMarkup(<CourseCard course={course} fit="target" />)).not.toMatch(/HESA|Discover Uni|CRICOS|CC BY/);
   });
 });

@@ -57,4 +57,12 @@ describe("FinderSearch at catalogue scale", () => {
     expect(html).toContain("Course information contains data from HESA (Discover Uni), licensed under CC BY 4.0.");
     expect(html).toContain('href="https://creativecommons.org/licenses/by/4.0/"');
   });
+
+  it("credits CRICOS (CC BY 2.5 AU) for Australian courses under the results, with its own licence link", () => {
+    const html = renderToStaticMarkup(<FinderDataCredit />);
+    expect(html).toContain(
+      "Australian course information contains data from CRICOS (Australian Government Department of Education), licensed under CC BY 2.5 AU. We have selected, reformatted and added to this data.",
+    );
+    expect(html).toContain('href="https://creativecommons.org/licenses/by/2.5/au/"');
+  });
 });
