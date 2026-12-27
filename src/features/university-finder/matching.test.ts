@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type MatchCourse, matchCourses, titlePatterns, titleTier, NO_GRADE_REASON, type Rates, subjectsFor, toPercent } from "./matching";
+import { type MatchCourse, matchCourses, titlePatterns, titleTier, NO_GRADE_REASON, type Rates, subjectsFor, titleWordsFor, toPercent } from "./matching";
 
 const rates: Rates = { PKR: 1, USD: 280, GBP: 355, EUR: 300, CAD: 205, AUD: 185, AED: 76, HUF: 0.78, CHF: 350, SEK: 29, NOK: 27, DKK: 43, PLN: 76, CZK: 12.9 };
 const weights = { academic: 40, budget: 30, ranking: 20, intake: 10 };
@@ -109,6 +109,28 @@ describe("title-first order (QA 17 Dec)", () => {
     // Without typed words, subject words in the title still beat the rest.
     // (Both computing titles tie on the title rule, so the higher score, swe, comes first.)
     expect(matchCourses(courses, base, weights, rates).map((match) => match.id)).toEqual(["swe", "cs", "art"]);
+  });
+
+  it("R157: reads the words to look for in a title, without degree words, short words or a plural s", () => {
+    expect(titleWordsFor("MSc in Sports Journalism")).toEqual(["sport", "journalism"]);
+    expect(titleWordsFor("Physiotherapy (Pre-registration)")).toEqual(["physiotherapy", "pre", "registration"]);
+    expect(titleWordsFor("film film")).toEqual(["film"]);
+    // Nothing to look for: too short, only a degree, or only symbols.
+    expect(titleWordsFor("Masters degree in a")).toEqual([]);
+    expect(titleWordsFor(".* $ (")).toEqual([]);
+  });
+
+  it("R157: with title words, keeps only titles that contain every word, whatever the subject", () => {
+    const courses = [
+      course("sports", { name: "BA Sports Journalism", level: "bachelors", subject: "arts" }),
+      course("unmapped", { name: "Journalism with Sport", level: "bachelors", subject: null }),
+      course("news", { name: "BA Journalism", level: "bachelors", subject: "arts" }),
+      course("transport", { name: "Transport Journalism", level: "bachelors", subject: "arts" }),
+      course("masters", { name: "MA Sports Journalism", level: "masters", subject: "arts" }),
+    ];
+    const order = matchCourses(courses, { ...base, subjects: [], titleQuery: "sports journalism", titleWords: ["sport", "journalism"] }, weights, rates).map((match) => match.id);
+    // The exact phrase comes first; "transport" isn't "sport"; the level filter still applies.
+    expect(order).toEqual(["sports", "unmapped"]);
   });
 
   it("treats typed text as plain words, never as a pattern", () => {

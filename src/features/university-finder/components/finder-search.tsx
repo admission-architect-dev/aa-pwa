@@ -131,6 +131,8 @@ export function FinderSearch({ countries, savedIds, profileLevel = null, initial
       if (!result.ok) {
         setErrors(fieldErrors(result.error));
         setAlert({ tone: "error", text: result.error.details[0]?.message ?? result.error.message });
+        // R157: a refused search mustn't leave the last one's courses looking like its answer.
+        if (page === 1) setResults(null);
         return;
       }
       setSummary(null);

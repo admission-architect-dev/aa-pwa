@@ -40,7 +40,7 @@ import {
 } from "../constants/university.constants";
 import { isGrounded } from "../grounding";
 import { academicYear, countryCode, httpsUrl, isoDate, isUniversitySource, MAX_TUITION_MINOR, siteHost, webUrl } from "../schemas/catalogue.schema";
-import { type Fit, type MatchCourse, matchCourses, type Rates, SUBJECT_KEYS, type SubjectKey, subjectsFor, titlePatterns, toPercent, toPkr, type Weights } from "../matching";
+import { type Fit, type MatchCourse, matchCourses, type Rates, SUBJECT_KEYS, type SubjectKey, subjectsFor, titlePatterns, titleWordPatterns, titleWordsFor, toPercent, toPkr, type Weights } from "../matching";
 import { bestRanking, copiesOf, syncCourseCopies } from "./course-copies";
 import { CourseModel, type CourseRecord, FavouriteModel, ShortlistModel, type ShortlistRecord, UniversityModel, type UniversityRecord } from "./university.model";
 
@@ -413,8 +413,16 @@ export type AppliedCriteria = {
   entryRoutes: EntryRoute[];
   /** The subject the student typed (titles containing it come first). */
   titleQuery: string;
+  /** R157: words every title must contain, when the typed words aren't a known subject. */
+  titleWords: string[];
   fromProfile: string[];
 };
+
+const unknownSubject = () =>
+  new AppError("VALIDATION_FAILED", "We couldn't match that subject.", [{ field: "major", code: "invalid_value", message: "Try a broader word, like business, computing or engineering, or pick a subject." }]);
+
+/** The typed words as a filter on course titles (escaped, so never read as a pattern). */
+const titleFilter = (words: readonly string[]) => titleWordPatterns(words).map((pattern) => ({ name: op({ $regex: pattern, $options: "i" }) }));
 
 async function criteriaFor(input: SearchInput, userId: string): Promise<AppliedCriteria> {
   const fromProfile: string[] = [];
@@ -459,9 +467,9 @@ async function criteriaFor(input: SearchInput, userId: string): Promise<AppliedC
     }
   }
   if (!level) throw new AppError("VALIDATION_FAILED", "Choose a study level.", [{ field: "level", code: "invalid_value", message: "Choose a study level." }]);
-  if (input.major && subjects.length === 0) {
-    throw new AppError("VALIDATION_FAILED", "We couldn't match that subject.", [{ field: "major", code: "invalid_value", message: "Try a broader word, like business, computing or engineering, or pick a subject." }]);
-  }
+  // R157: words that aren't a known subject are looked for in course titles instead.
+  const titleWords = input.major && subjects.length === 0 ? titleWordsFor(input.major) : [];
+  if (input.major && subjects.length === 0 && titleWords.length === 0) throw unknownSubject();
   const allowed = (await getSettings())["uni.countries"];
   const unknown = countries.filter((country) => !allowed.includes(country));
   if (input.countries.some((country) => !allowed.includes(country))) {
@@ -469,7 +477,7 @@ async function criteriaFor(input: SearchInput, userId: string): Promise<AppliedC
   }
   // Profile countries outside the configured list are simply ignored.
   countries = countries.filter((country) => !unknown.includes(country));
-  return { countries, level, subjects, percent, budget, ielts, intakeMonth, entryRoutes: input.entryRoutes, titleQuery: input.major, fromProfile };
+  return { countries, level, subjects, percent, budget, ielts, intakeMonth, entryRoutes: input.entryRoutes, titleQuery: input.major, titleWords, fromProfile };
 }
 
 export async function ratesAndWeights(): Promise<{ rates: Rates; weights: { academic: number; budget: number; ranking: number; intake: number } }> {
@@ -545,11 +553,12 @@ export function scoreParts(criteria: ScoreCriteria, rates: Rates, weights: Weigh
   return { budgetMax, feePkr, score, titleTier };
 }
 
-export function searchPipeline(criteria: Pick<AppliedCriteria, "countries" | "level" | "subjects" | "percent" | "budget" | "ielts" | "intakeMonth" | "entryRoutes"> & { titleQuery?: string }, rates: Rates, weights: Weights, page: number, pageSize: number): object[] {
+export function searchPipeline(criteria: Pick<AppliedCriteria, "countries" | "level" | "subjects" | "percent" | "budget" | "ielts" | "intakeMonth" | "entryRoutes"> & { titleQuery?: string; titleWords?: readonly string[] }, rates: Rates, weights: Weights, page: number, pageSize: number): object[] {
   const match: Record<string, unknown> = { active: true, universityActive: true, level: criteria.level };
   if (criteria.countries.length > 0) match.country = { $in: criteria.countries };
   if (criteria.subjects.length > 0) match.subject = { $in: criteria.subjects };
   if (criteria.entryRoutes.length > 0) match.entryRoute = { $in: criteria.entryRoutes };
+  if (criteria.titleWords?.length) match.$and = titleFilter(criteria.titleWords);
   // An IELTS requirement above the student's score rules the course out; no stated requirement doesn't.
   if (criteria.ielts !== null) match.$or = [{ "english.ielts": null }, { "english.ielts": { $lte: criteria.ielts } }];
   const { budgetMax, feePkr, score, titleTier } = scoreParts(criteria, rates, weights);
@@ -606,7 +615,10 @@ export const searchDefinition = {
   handler: async (input, ctx) => {
     const user = signedIn(ctx.user);
     const criteria = await criteriaFor(input, user.id);
-    return { criteria, ...(await runSearch(criteria, ctx.deps.clock.now(), input.page)) };
+    const found = await runSearch(criteria, ctx.deps.clock.now(), input.page);
+    // R157: ask for another word only when no course has these words; otherwise the filters ruled them out.
+    if (found.total === 0 && criteria.titleWords.length > 0 && !(await CourseModel.exists({ active: true, universityActive: true, $and: titleFilter(criteria.titleWords) }))) throw unknownSubject();
+    return { criteria, ...found };
   },
 } satisfies GuardDefinition<typeof searchInput, SearchPage & { criteria: AppliedCriteria }>;
 

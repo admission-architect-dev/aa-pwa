@@ -70,6 +70,8 @@ export type MatchInput = {
   intakeMonth: number | null;
   /** What the student typed as their subject; titles containing it come first. */
   titleQuery?: string;
+  /** R157: words every title must contain (titleWordsFor), when the typed words aren't a known subject. */
+  titleWords?: readonly string[];
 };
 
 export type Weights = { academic: number; budget: number; ranking: number; intake: number };
@@ -100,6 +102,25 @@ export function titleTier(name: string, patterns: { phrase: string | null; keywo
   return 0;
 }
 
+/** Words that say which degree or are only glue, not what is studied. */
+const NOT_SUBJECT_WORDS = new Set(["and", "the", "for", "with", "bsc", "msc", "beng", "meng", "llb", "llm", "phd", "hnd", "bachelor", "master", "hons", "honour", "degree", "course"]);
+
+/**
+ * R157: the words to look for in course titles when `subjectsFor` knows none of them ("MSc in
+ * Sports Journalism" → sport, journalism). A plural s is dropped because titles match from the
+ * start of a word, so "sport" finds both. Empty = nothing to look for.
+ */
+export function titleWordsFor(major: string): string[] {
+  const words = major
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .map((word) => (word.length > 3 && /[^s]s$/.test(word) ? word.slice(0, -1) : word));
+  return [...new Set(words)].filter((word) => word.length >= 3 && !NOT_SUBJECT_WORDS.has(word));
+}
+
+/** One regex source per word, so MongoDB and matchCourses filter titles by the same rule. */
+export const titleWordPatterns = (words: readonly string[]) => words.map((word) => `\\b${escapeRegex(word)}`);
+
 /** The reason given when grades can't be compared; the fit is then "unknown". */
 export const NO_GRADE_REASON = "No grade comparison possible: the requirement or your grade isn't known.";
 
@@ -117,10 +138,12 @@ export function matchCourses(courses: readonly MatchCourse[], input: MatchInput,
   const total = weights.academic + weights.budget + weights.ranking + weights.intake || 1;
   const results: Match[] = [];
   const patterns = titlePatterns(input.titleQuery, input.subjects);
+  const mustContain = titleWordPatterns(input.titleWords ?? []).map((pattern) => new RegExp(pattern, "i"));
   for (const course of courses) {
     if (input.countries.length > 0 && !input.countries.includes(course.country)) continue;
     if (course.level !== input.level) continue;
     if (input.subjects.length > 0 && (course.subject === null || !input.subjects.includes(course.subject))) continue;
+    if (!mustContain.every((pattern) => pattern.test(course.name))) continue;
     const fee = course.tuitionMinor !== null && course.currency !== null ? toPkr(course.tuitionMinor, course.currency, rates) : null;
     const budgetMax = input.budget ? toPkr(input.budget.maxMinor, input.budget.currency, rates) : null;
     if (budgetMax !== null && fee !== null && fee > budgetMax) continue;
