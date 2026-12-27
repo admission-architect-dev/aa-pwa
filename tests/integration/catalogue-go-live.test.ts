@@ -142,6 +142,8 @@ const CRITERIA_SETS: Criteria[] = [
   // QA 17 Dec: typed words first, then a subject word in the title, then the rest.
   { countries: [], level: "bachelors", subjects: ["computer-science"], percent: 60, budget: null, ielts: null, intakeMonth: null, entryRoutes: [], titleQuery: "Computer science" },
   { countries: [], level: "bachelors", subjects: [], percent: null, budget: null, ielts: null, intakeMonth: null, entryRoutes: [], titleQuery: "Computer science" },
+  // R157: words that aren't a known subject filter on the title, with the IELTS filter alongside.
+  { countries: ["GB"], level: "bachelors", subjects: [], percent: 60, budget: null, ielts: 6.5, intakeMonth: null, entryRoutes: [], titleQuery: "experience concept", titleWords: ["experience", "concept"] },
 ];
 
 function clearAll() {

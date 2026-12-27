@@ -126,6 +126,56 @@ describe("UNI university finder", () => {
     expect(await runAs(searchDefinition, { ...search, sneaky: true }, student, deps)).toMatchObject({ ok: false, status: 400 });
   });
 
+  describe("R157: words that aren't a known subject are looked for in course titles", () => {
+    const typed = (major: string, extra: Record<string, unknown> = {}) => ({ countries: ["GB"], level: "masters", major, ...extra });
+    let student: SessionUser;
+    beforeEach(async () => {
+      student = await makeUser("student");
+      const uni = await university("Title Uni");
+      await course(uni, "MA Sports Journalism", { subject: "arts" });
+      await course(uni, "MA Journalism", { subject: "arts", english: { ielts: 7.5, note: "" } });
+      await course(uni, "MSc Physiotherapy (Pre-registration)", { subject: "medicine" });
+      await course(uni, "BA Journalism", { subject: "arts", level: "bachelors" });
+      await course(uni, "MSc Computer Science");
+    });
+    const names = async (input: Record<string, unknown>) => expectOk(await runAs(searchDefinition, input, student, deps)).results.map((result) => result.courseName).sort();
+
+    it("finds them, with the other filters still applied", async () => {
+      expect(await names(typed("Journalism"))).toEqual(["MA Journalism", "MA Sports Journalism"]);
+      expect(await names(typed("MSc in physiotherapy"))).toEqual(["MSc Physiotherapy (Pre-registration)"]);
+      expect(await names(typed("sports journalism"))).toEqual(["MA Sports Journalism"]);
+      expect(await names(typed("journalism", { level: "bachelors" }))).toEqual(["BA Journalism"]);
+      expect(await names(typed("journalism", { ielts: 6.5 }))).toEqual(["MA Sports Journalism"]);
+    });
+
+    it("returns no courses, not an error, when such courses exist but the filters rule them out", async () => {
+      expect(expectOk(await runAs(searchDefinition, typed("physiotherapy", { level: "bachelors" }), student, deps))).toMatchObject({ results: [], total: 0 });
+    });
+
+    it("still refuses words that no visible course has, and never treats them as a pattern", async () => {
+      const hidden = await course(await university("Hidden Uni"), "MA Puppetry", { subject: "arts" });
+      await mongoose.connection.collection("courses").updateOne({ _id: hidden as never }, { $set: { active: false } });
+      for (const major of ["puppetry", "underwater basket weaving", ".*", "MSc", "ab"]) {
+        expect(await runAs(searchDefinition, typed(major), student, deps), major).toMatchObject({ ok: false, status: 400 });
+      }
+    });
+
+    it("leaves known subjects, and a subject picked from the list, as they were", async () => {
+      expect(await names(typed("Computer Science"))).toEqual(["MSc Computer Science"]);
+      // "design" is an arts word, so this stays a subject search: every arts course, no title filter.
+      expect(await names(typed("fashion design"))).toEqual(["MA Journalism", "MA Sports Journalism"]);
+      expect(await names(typed("physiotherapy", { subjects: ["arts"] }))).toEqual(["MA Journalism", "MA Sports Journalism"]);
+    });
+
+    it("explains the same results", async () => {
+      const seen: string[] = [];
+      deps = { ...baseDeps, ai: { completeJson: async ({ user }: { user: string }) => { seen.push(user); return { summary: "These courses match.", universitiesMentioned: [] }; } } as unknown as AiGateway };
+      expectOk(await runAs(explainDefinition, typed("physiotherapy"), student, deps));
+      expect(seen[0]).toContain("Physiotherapy");
+      expect(seen[0]).not.toContain("Journalism");
+    });
+  });
+
   it("fills empty criteria from the academic profile", async () => {
     await course(await university("Profile Uni"), "MSc Data");
     const student = await makeUser("student");
