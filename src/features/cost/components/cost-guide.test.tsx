@@ -7,6 +7,8 @@ vi.mock("next/server", () => ({ connection: async () => undefined }));
 vi.mock("../server/cost-queries", () => ({ getCachedCostOptions: async () => null }));
 
 import CostCalculatorPage, { metadata } from "@/app/(public)/cost-calculator/page";
+import { GUIDE_STAGES, RELATED_TOOLS } from "@/features/content/constants/article-links";
+import { DestinationPage } from "@/features/destinations/components/destination-page";
 import { DESTINATIONS, UK_STUDENT_VISA_MONEY } from "@/features/destinations/data/destinations";
 import { jsonLdFaq, visibleFaq, visibleText } from "@/lib/seo/test-helpers";
 
@@ -63,5 +65,16 @@ describe("cost calculator page", () => {
     const uk = DESTINATIONS.find((destination) => destination.slug === "uk")!;
     expect(uk.goodToKnow.find((item) => item.title === "Money to show")!.text).toContain(`${londonPerMonth} a month for living costs in London or ${elsewherePerMonth} a month elsewhere`);
     expect(readFileSync("src/features/cost/components/cost-guide.tsx", "utf8")).not.toMatch(/£/);
+  });
+
+  it("is never described elsewhere as covering tuition or visa funds", () => {
+    const covers = "Rent, food, transport and personal spending, worked out for the city centre or suburbs.";
+    const uk = renderToStaticMarkup(<DestinationPage destination={DESTINATIONS.find((destination) => destination.slug === "uk")!} />);
+    const band = uk.match(/<section aria-labelledby="destination-cost-title"[\s\S]*?<\/section>/)![0];
+    expect(visibleText(band)).toContain(covers);
+    expect(RELATED_TOOLS["cost-calculator"].text).toBe(covers);
+    const labels = Object.values(GUIDE_STAGES).flatMap((stage) => stage.tools.filter((tool) => tool.href === "/cost-calculator").map((tool) => tool.label));
+    expect(labels.length).toBeGreaterThan(0);
+    for (const words of [visibleText(band), ...labels]) expect(words).not.toMatch(/tuition|funds/i);
   });
 });

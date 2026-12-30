@@ -251,7 +251,7 @@ function DestinationCostBand({ destination }: { destination: Destination }) {
           <h2 id="destination-cost-title" className="text-[1.75rem] leading-[1.15] font-extrabold text-white sm:text-[2.125rem]">
             How much will {destination.name} cost you?
           </h2>
-          <p className="leading-relaxed text-on-brand-muted">Tuition, rent, food and the visa funds you need to show, worked out for your city.</p>
+          <p className="leading-relaxed text-on-brand-muted">Rent, food, transport and personal spending, worked out for the city centre or suburbs.</p>
           <Link href="/cost-calculator" className={clsx(buttonClassName({ variant: "gold" }), "self-start")}>
             Open the cost calculator
           </Link>
