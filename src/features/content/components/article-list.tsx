@@ -9,13 +9,8 @@ import { GUIDE_STAGE_IDS, GUIDE_STAGES, type GuideStage } from "../constants/art
 import { ARTICLE_TYPE_PATHS, type ArticleType } from "../constants/article.constants";
 import { listPublishedArticles } from "../server/content-queries";
 import type { PublicArticleSummary } from "../server/content-reads";
+import { formatArticleDate } from "./byline";
 import { prefetchFor } from "@/lib/auth/prefetch";
-
-const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-
-export function formatArticleDate(iso: string): string {
-  return dateFormat.format(new Date(iso));
-}
 
 const counsellorLink = (
   <Link href="/contact" className="font-semibold text-brand-strong">

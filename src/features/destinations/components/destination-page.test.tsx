@@ -22,6 +22,7 @@ function sourceUrls(value: unknown): string[] {
   return [];
 }
 const urls = sourceUrls([DESTINATIONS, PAKISTAN_ATTESTATION]);
+const checks = LIVE.flatMap((destination) => [...destination.facts, ...destination.goodToKnow, ...destination.faq]).filter((item) => item.checked);
 const hosts = [...new Set(urls.map((url) => new URL(url).hostname))];
 
 describe("Study-in destination pages", () => {
@@ -91,13 +92,36 @@ describe("Study-in destination pages", () => {
     expect(html).not.toContain('href="#"');
   });
 
-  it.each(each)("%s never shows the staff-only sources or check dates", async (slug) => {
+  it.each(each)("%s never shows the staff-only sources or check dates", async (slug, destination) => {
     const html = await render(slug);
     expect(urls.length).toBeGreaterThan(20);
-    for (const host of hosts) expect(html).not.toContain(host);
-    expect(html).not.toMatch(/href="https?:/);
+    // The hand-picked official links are the one exception: exactly those addresses, once each, as links.
+    const official = destination.officialLinks.map((link) => link.url);
+    expect([...html.matchAll(/href="(https?:[^"]*)"/g)].map(([, href]) => href)).toEqual(official);
+    const rest = official.reduce((page, url) => page.replace(`href="${url}"`, ""), html);
+    for (const host of hosts) expect(rest).not.toContain(host);
+    expect(rest).not.toMatch(/href="https?:/);
+    for (const { checked } of checks) expect(html.replaceAll(destination.dateModified, "")).not.toContain(checked);
     expect(html).not.toContain("needs-source");
     expect(visibleText(html)).not.toMatch(/checked (on )?\d|re-check|staff only|last checked/i);
+  });
+
+  it.each(each)("%s shows the author and the date from dateModified, on the page and in its JSON-LD", async (slug, destination) => {
+    const html = await render(slug);
+    expect(html).toMatch(/<a [^>]*rel="author"[^>]*href="\/about#founder"[^>]*>Haider<\/a>, Co-founder &amp; CEO/);
+    const [year, month, day] = destination.dateModified.split("-").map(Number);
+    const shown = `${day} ${new Date(Date.UTC(year, month - 1, day)).toLocaleString("en-GB", { month: "long", timeZone: "UTC" })} ${year}`;
+    expect(html).toContain(`Last updated <time dateTime="${destination.dateModified}">${shown}</time>`);
+    const page = jsonLdNodes(html).find((node) => node["@type"] === "WebPage") as { author?: Record<string, unknown> } | undefined;
+    expect(page?.author).toMatchObject({ "@type": "Person", name: "Haider", jobTitle: "Co-founder & CEO", "@id": expect.stringMatching(/\/about#founder$/) });
+  });
+
+  it.each(each)("%s lists its official pages above the FAQ", async (slug, destination) => {
+    const html = await render(slug);
+    const heading = html.indexOf("Official pages to check before you apply");
+    expect(heading).toBeGreaterThan(-1);
+    expect(heading).toBeLessThan(html.indexOf('id="destination-faq-title"'));
+    for (const link of destination.officialLinks) expect(visibleText(html)).toContain(link.label);
   });
 
   it.each(each)("%s links to the university finder, pre-set to its country when the finder has one", async (slug, destination) => {
