@@ -28,7 +28,7 @@ const QUIZ = {
   preferredStart: "not_sure",
 };
 
-type CourseSeed = { name: string; level?: string; city?: string; fee?: number | null; ielts?: number | null; minPercent?: number | null; months?: number; features?: string[]; entryRoute?: string | null; subject?: string; country?: string };
+type CourseSeed = { name: string; level?: string; city?: string; fee?: number | null; currency?: string; ielts?: number | null; minPercent?: number | null; months?: number; features?: string[]; entryRoute?: string | null; subject?: string; country?: string };
 
 async function seed(courses: CourseSeed[]) {
   const now = time.clock.now();
@@ -46,7 +46,7 @@ async function seed(courses: CourseSeed[]) {
       subject: course.subject ?? "computer-science",
       durationMonths: course.months ?? 36,
       intakes: [9],
-      tuition: course.fee === null || course.fee === undefined ? null : { amountMinor: course.fee * 100, currency: "GBP", academicYear: "2026/27", sourceUrl: "https://www.fit.ac.uk/fees", verifiedOn: new Date("2026-10-01") },
+      tuition: course.fee === null || course.fee === undefined ? null : { amountMinor: course.fee * 100, currency: course.currency ?? "GBP", academicYear: "2026/27", sourceUrl: "https://www.fit.ac.uk/fees", verifiedOn: new Date("2026-10-01") },
       english: { ielts: course.ielts === undefined ? 6 : course.ielts, note: "" },
       academic: { minPercent: course.minPercent === undefined ? 60 : course.minPercent, note: "" },
       deadline: null,
@@ -185,6 +185,22 @@ describe("Find my right fit: filters, sorts and groups (Phase 1, step 3)", () =>
     // The quiz's "Lowest cost" priority picks the same order without asking.
     await finishQuiz({ priorities: ["lowest_cost"] });
     expect(names((await results()).results)[0]).toBe("BA Concept Art and Experience Design");
+  });
+
+  it("sorts and filters New Zealand, Malaysian and Turkish fees by their value in rupees", async () => {
+    // In rupees: GBP 7,100,000 · NZD 5,920,000 · MYR 3,960,000 · TRY 2,680,000 (the reverse of the plain numbers).
+    await seed([
+      { name: "BSc Computer Science UK", fee: 20_000 },
+      { name: "BSc Computer Science NZ", fee: 40_000, currency: "NZD" },
+      { name: "BSc Computer Science MY", fee: 60_000, currency: "MYR" },
+      { name: "BSc Computer Science TR", fee: 500_000, currency: "TRY" },
+    ]);
+    await finishQuiz();
+    const page = await results({ sort: "lowest_fee" });
+    expect(names(page.results).map((name) => name.slice(-2))).toEqual(["TR", "MY", "NZ", "UK"]);
+    const within = async (filters: Record<string, number>) => names((await results({ sort: "lowest_fee", filters })).results).map((name) => name.slice(-2));
+    expect(await within({ feeMaxPkr: 4_000_000 })).toEqual(["TR", "MY"]);
+    expect(await within({ feeMinPkr: 3_000_000, feeMaxPkr: 6_000_000 })).toEqual(["MY", "NZ"]);
   });
 
   it("uses the qualification's levels, the interests' subjects and the student's IELTS", async () => {

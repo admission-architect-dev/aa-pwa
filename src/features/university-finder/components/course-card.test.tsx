@@ -56,6 +56,13 @@ describe("CourseCard", () => {
     expect(html).toContain("1 year");
   });
 
+  it("shows New Zealand, Malaysian and Turkish fees with their currency", () => {
+    const shown = (currency: string, amountMinor: number) => renderToStaticMarkup(<CourseCard course={{ ...course, tuition: { ...course.tuition, currency, amountMinor } } as StudentCourse} />).replace(/\u00a0/g, " ");
+    expect(shown("NZD", 40_000_00)).toContain(">NZ$40,000</span>");
+    expect(shown("MYR", 60_000_00)).toContain(">MYR 60,000</span>");
+    expect(shown("TRY", 1_250_000_00)).toContain(">TRY 1,250,000</span>");
+  });
+
   it("flags a fee to re-check in words", () => {
     expect(renderToStaticMarkup(<CourseCard course={{ ...course, checkCurrentFee: true } as StudentCourse} />)).toContain("Check current fee");
   });

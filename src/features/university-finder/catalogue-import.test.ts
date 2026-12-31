@@ -165,6 +165,13 @@ describe("catalogue import: parse", () => {
     );
   });
 
+  it("accepts fees in New Zealand dollars, ringgit and lira, in any letter case", () => {
+    const fees = [["NZD", 40_000], ["myr", 60_000], [" TRY ", 1_250_000.5]] as const;
+    const parsed = parseCatalogue(workbook([uniRow()], fees.map(([code, fee], index) => courseRow({ Currency: code, "Tuition per year (international)": fee, x_course_id: `FX-${index}` }))), TODAY);
+    expect(parsed.issues).toEqual([]);
+    expect(parsed.courses.map((course) => [course.tuition?.currency, course.tuition?.amountMinor])).toEqual([["NZD", 4_000_000], ["MYR", 6_000_000], ["TRY", 125_000_050]]);
+  });
+
   it("a missing required column stops the sheet with a clear message; other x_ columns are ignored", () => {
     const bytes = writeXlsx([{ name: "Courses", header: true, rows: [["University name", "Country", "x_anything"], ["A", "GB", "ignored"]] }]);
     const parsed = parseCatalogue(readXlsx(bytes), TODAY);

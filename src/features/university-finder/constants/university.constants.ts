@@ -27,9 +27,9 @@ export const ENTRY_ROUTE_LABELS: Record<EntryRoute, string> = {
 /**
  * Tuition currencies. Every one needs an exchange rate setting (fx.*) so budgets can be compared:
  * UK (GBP), euro countries (EUR), Hungary (HUF), other Europe (CHF, SEK, NOK, DKK, PLN, CZK),
- * UAE (AED), USA (USD), plus the original CAD, AUD and PKR.
+ * UAE (AED), USA (USD), New Zealand (NZD), Malaysia (MYR), Turkey (TRY), plus the original CAD, AUD and PKR.
  */
-export const FEE_CURRENCIES = ["PKR", "USD", "GBP", "EUR", "CAD", "AUD", "AED", "HUF", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK"] as const;
+export const FEE_CURRENCIES = ["PKR", "USD", "GBP", "EUR", "CAD", "AUD", "AED", "HUF", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "NZD", "MYR", "TRY"] as const;
 export type FeeCurrency = (typeof FEE_CURRENCIES)[number];
 
 /** UNI-04 */

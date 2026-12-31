@@ -266,6 +266,32 @@ describe("UNI university finder", () => {
     expect(await mongoose.connection.collection("auditLog").countDocuments({ action: "data.exported", targetType: "shortlist" })).toBe(2);
   });
 
+  it("fees in NZD, MYR and TRY: saved by staff, filtered by a rupee budget, and shown on the shortlist and its export", async () => {
+    const uni = await university("Currency Uni");
+    const fee = (currency: string, amountMinor: number) => ({ tuition: { amountMinor, currency, academicYear: "2026/27", sourceUrl: "https://www.currencyuni.ac.uk/fees", verifiedOn: "2026-10-01" } });
+    const nz = await course(uni, "MSc Computing NZ", fee("NZD", 40_000_00));
+    const my = await course(uni, "MSc Computing MY", fee("MYR", 60_000_00));
+    const tr = await course(uni, "MSc Computing TR", fee("TRY", 500_000_00));
+    const student = await makeUser("student");
+    const found = async (maxPkr: number) =>
+      expectOk(await runAs(searchDefinition, { ...search, budget: { minMinor: 0, maxMinor: maxPkr * 100, currency: "PKR" } }, student, deps))
+        .results.map((result) => result.courseId)
+        .sort();
+    expect(await found(6_000_000)).toEqual([nz, my, tr].sort());
+    expect(await found(5_900_000)).toEqual([my, tr].sort());
+    expect(await found(3_900_000)).toEqual([tr]);
+    expect(await found(2_600_000)).toEqual([]);
+
+    const counsellor = await makeUser("admin");
+    for (const courseId of [nz, my, tr]) expectOk(await runAs(saveShortlistItemDefinition, { studentId: student.id, courseId, comment: "" }, counsellor, deps));
+    const listed = (await studentShortlist(student.id, time.clock.now())).map((entry) => `${entry.course.tuition?.currency} ${entry.course.tuition?.amountMinor}`);
+    expect(listed.sort()).toEqual(["MYR 6000000", "NZD 4000000", "TRY 50000000"]);
+    const csv = String(expectOk(await runAs(exportShortlistDefinition, { format: "csv" }, student, deps)).body);
+    for (const cells of ['"40000.00","NZD"', '"60000.00","MYR"', '"500000.00","TRY"']) expect(csv).toContain(cells);
+    const pdf = Buffer.from(expectOk(await runAs(exportShortlistDefinition, { format: "pdf" }, student, deps)).body).toString("latin1");
+    for (const text of ["Tuition 40,000 NZD a year", "Tuition 60,000 MYR a year", "Tuition 500,000 TRY a year"]) expect(pdf).toContain(text);
+  });
+
   it("QA #36: shortlist exports show the fee source and checked date to staff only", async () => {
     const uni = await university("Source Uni");
     const picked = await course(uni, "MSc Sourced");
