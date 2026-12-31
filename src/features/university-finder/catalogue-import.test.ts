@@ -1,10 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-
 import { describe, expect, it } from "vitest";
 
 import { type CellValue, readXlsx, writeXlsx } from "@/lib/files/xlsx";
 
+import { readUkBaseFile, ukBaseFileProblem, ukBaseFileTitle } from "../../../tests/helpers/uk-base-file";
 import { asIsoDate, type ExistingCourse, type ExistingUniversity, parseCatalogue, planImport } from "./catalogue-import";
 import { COURSE_COLUMNS, COURSE_EXAMPLE, UNIVERSITY_COLUMNS, UNIVERSITY_EXAMPLE } from "./constants/catalogue-import.constants";
 
@@ -310,13 +308,12 @@ describe("catalogue import: plan (new / updated / unchanged / errors)", () => {
   });
 });
 
-// The real UK base file (Discover Uni, 27,030 courses). Not in the repo; kept next to it in catalogue-data/.
-const UK_FILE = process.env.CATALOGUE_UK_FILE ?? fileURLToPath(new URL("../../../../catalogue-data/uk/catalogue-GB-undergraduate-base.xlsx", import.meta.url));
+const ukProblem = ukBaseFileProblem();
 
-describe.skipIf(!existsSync(UK_FILE))("catalogue import: the UK base file", () => {
+describe.skipIf(ukProblem !== null)(ukBaseFileTitle("catalogue import: the UK base file", ukProblem), () => {
   it("27,030 courses and 448 universities import cleanly, quickly, with entry routes and the new levels", () => {
     const started = Date.now();
-    const parsed = parseCatalogue(readXlsx(new Uint8Array(readFileSync(UK_FILE)), ["Universities", "Courses"]), TODAY);
+    const parsed = parseCatalogue(readXlsx(readUkBaseFile(), ["Universities", "Courses"]), TODAY);
     expect(parsed.issues).toEqual([]);
     expect(parsed.universities).toHaveLength(448);
     expect(parsed.courses).toHaveLength(27_030);
