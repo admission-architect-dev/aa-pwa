@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: PageProps<"/study-in/[country
 
 export default function StudyInPage({ params }: PageProps<"/study-in/[country]">) {
   return (
-    <Suspense fallback={<div className="min-h-[70vh]" />}>
+    <Suspense fallback={<div className="min-h-screen" />}>
       <DestinationFromParams params={params} />
     </Suspense>
   );

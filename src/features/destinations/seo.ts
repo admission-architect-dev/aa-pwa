@@ -1,5 +1,6 @@
 import "server-only";
 
+import { authorFor, DEFAULT_AUTHOR_ID } from "@/features/content/constants/article-links";
 import { absoluteUrl, breadcrumbJsonLd, faqPageJsonLd, webPageJsonLd } from "@/lib/seo/json-ld";
 
 import type { Destination } from "./data/types";
@@ -29,10 +30,17 @@ export function listPageJsonLd(name: string, destinations: readonly Destination[
 /** Destination page: WebPage, BreadcrumbList and FAQPage, with dateModified from the data. */
 export function destinationJsonLd(destination: Destination) {
   const path = destinationHref(destination.slug);
+  const { name, jobTitle, profile, profilePath } = authorFor(DEFAULT_AUTHOR_ID);
   return {
     "@context": "https://schema.org",
     "@graph": [
-      webPageJsonLd({ name: destination.title, description: destination.seo.description, path, dateModified: destination.dateModified }),
+      webPageJsonLd({
+        name: destination.title,
+        description: destination.seo.description,
+        path,
+        dateModified: destination.dateModified,
+        author: { name, jobTitle, description: profile, profilePath },
+      }),
       breadcrumbJsonLd(destinationTrail(destination)),
       faqPageJsonLd(destination.faq),
     ],

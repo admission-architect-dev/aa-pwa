@@ -16,7 +16,7 @@ import { slugSchema } from "../schemas/article.schema";
 import { getPublishedArticle } from "../server/content-queries";
 import type { PublicArticle } from "../server/content-reads";
 import { ArticleBody } from "./article-body";
-import { formatArticleDate } from "./article-list";
+import { Byline, formatArticleDate } from "./byline";
 import { prefetchFor } from "@/lib/auth/prefetch";
 
 const SECTION_LABELS: Readonly<Record<ArticleType, string>> = { guide: "Guides", insight: "Insights" };
@@ -85,28 +85,22 @@ export function articleJsonLd(type: ArticleType, article: PublicArticle) {
 }
 
 function ArticleByline({ article }: { article: PublicArticle }) {
-  const author = authorFor(article.authorId);
   const updated = article.publishedAt.slice(0, 10) !== article.firstPublishedAt.slice(0, 10);
   return (
-    <div className="mt-5 flex flex-col gap-1 border-l-2 border-accent pl-4 text-sm text-ink-muted">
-      <p>
-        By{" "}
-        <Link href={author.profilePath} rel="author" className="font-semibold text-brand-strong underline-offset-2 hover:underline">
-          {author.name}
-        </Link>
-        , {author.jobTitle}
-      </p>
-      <p>
-        Last updated <time dateTime={article.publishedAt}>{formatArticleDate(article.publishedAt)}</time>
-        {updated ? (
+    <Byline
+      authorId={article.authorId}
+      updatedAt={article.publishedAt}
+      afterDate={
+        updated ? (
           <>
             {". First published "}
             <time dateTime={article.firstPublishedAt}>{formatArticleDate(article.firstPublishedAt)}</time>
           </>
-        ) : null}
-      </p>
+        ) : null
+      }
+    >
       {article.reviewedBy ? <p>Reviewed by {article.reviewedBy}</p> : null}
-    </div>
+    </Byline>
   );
 }
 
@@ -204,7 +198,9 @@ export async function ArticleView({ type, slug }: { type: ArticleType; slug: str
       <header className="mt-4 max-w-prose">
         <h1 className="text-3xl font-bold tracking-tight text-balance sm:text-4xl">{article.title}</h1>
         <p className="mt-3 text-lg text-ink-muted">{article.summary}</p>
-        <ArticleByline article={article} />
+        <div className="mt-5">
+          <ArticleByline article={article} />
+        </div>
       </header>
       <div className="mt-10">
         <ArticleBody markdown={article.body} />

@@ -35,12 +35,16 @@ function parseCountry(slug: string): Parsed | null {
   };
 }
 
+/** Governments, the EU, and the national agencies France, Germany and Finland run for students. */
+const OFFICIAL_DOMAINS = ["gov.uk", "gov", "canada.ca", "gov.au", "gouv.fr", "campusfrance.org", "make-it-in-germany.com", "diplo.de", "europa.eu", "studyinfinland.fi"];
+const isOfficialHost = (host: string) => OFFICIAL_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+
 const FACT_KEYS: FactKey[] = ["bachelorLength", "masterLength", "intakes", "tuition", "postStudyWork"];
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Every string a student can see: everything except image/video paths and the staff-only source fields. */
 function studentStrings(value: unknown, key = ""): string[] {
-  if (["source", "checked", "src", "poster", "slug", "partOf", "tags", "tag", "finderCountry", "key", "dateModified"].includes(key)) return [];
+  if (["source", "checked", "src", "poster", "slug", "partOf", "tags", "tag", "finderCountry", "key", "dateModified", "url"].includes(key)) return [];
   if (typeof value === "string") return [value];
   if (Array.isArray(value)) return value.flatMap((item) => studentStrings(item));
   if (value && typeof value === "object") return Object.entries(value).flatMap(([childKey, child]) => studentStrings(child, childKey));
@@ -111,6 +115,29 @@ describe("destination data", () => {
         expect(item.checked).toMatch(ISO_DATE);
       }
     }
+  });
+
+  it.each(published)("%s has 3 to 5 official links: https, an official domain, and a page we already hold as a source", (_slug, destination) => {
+    const urls = destination.officialLinks.map((link) => link.url);
+    expect(urls.length).toBeGreaterThanOrEqual(3);
+    expect(urls.length).toBeLessThanOrEqual(5);
+    expect(new Set(urls).size).toBe(urls.length);
+    const held = sourcedItems([DESTINATIONS, PAKISTAN_ATTESTATION]).map((item) => item.source);
+    for (const { label, url } of destination.officialLinks) {
+      expect(label.trim()).not.toBe("");
+      expect(url).toMatch(/^https:\/\//);
+      expect(isOfficialHost(new URL(url).hostname), url).toBe(true);
+      expect(held, url).toContain(url);
+    }
+  });
+
+  it("accepts only official domains, not lookalikes, universities or agents", () => {
+    for (const host of ["www.gov.uk", "travel.state.gov", "www.canada.ca", "immi.homeaffairs.gov.au", "home-affairs.ec.europa.eu"]) expect(isOfficialHost(host), host).toBe(true);
+    for (const host of ["gov.uk.example.com", "notgov.uk", "www.rmit.edu.au", "www.ielts.org", "example.com"]) expect(isOfficialHost(host), host).toBe(false);
+  });
+
+  it("gives drafts no official links", () => {
+    for (const destination of DESTINATIONS.filter((item) => !item.published)) expect(destination.officialLinks).toEqual([]);
   });
 
   it.each(each.filter(([slug]) => parseCountry(slug)))("%s matches destinations-content.md exactly", (slug, destination) => {

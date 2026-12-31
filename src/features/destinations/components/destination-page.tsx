@@ -1,4 +1,4 @@
-import { Info } from "lucide-react";
+import { ExternalLink, Info } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -10,6 +10,7 @@ import { buttonClassName } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
 import { BackgroundVideo } from "@/features/content/components/background-video";
+import { Byline } from "@/features/content/components/byline";
 import { finderHrefFor } from "@/features/university-finder/finder-link";
 import { prefetchFor } from "@/lib/auth/prefetch";
 
@@ -38,6 +39,7 @@ function DestinationHero({ destination }: { destination: Destination }) {
             {destination.title}
           </h1>
           <p className="max-w-[520px] text-[1.0625rem] leading-relaxed text-ink-muted sm:text-lg">{destination.intro}</p>
+          <Byline updatedAt={destination.dateModified} />
           <div className="flex flex-wrap gap-3">
             <Link href={finderHrefFor(destination.finderCountry)} prefetch={prefetchFor("/university-finder")} className={buttonClassName({ size: "lg" })}>
               {destination.labels.findUniversities}
@@ -249,11 +251,41 @@ function DestinationCostBand({ destination }: { destination: Destination }) {
           <h2 id="destination-cost-title" className="text-[1.75rem] leading-[1.15] font-extrabold text-white sm:text-[2.125rem]">
             How much will {destination.name} cost you?
           </h2>
-          <p className="leading-relaxed text-on-brand-muted">Tuition, rent, food and the visa funds you need to show, worked out for your city.</p>
+          <p className="leading-relaxed text-on-brand-muted">Rent, food, transport and personal spending, worked out for the city centre or suburbs.</p>
           <Link href="/cost-calculator" className={clsx(buttonClassName({ variant: "gold" }), "self-start")}>
             Open the cost calculator
           </Link>
         </div>
+      </div>
+    </section>
+  );
+}
+
+/** Hand-picked government and official pages. Never the staff-only `source` or `checked` fields. */
+function OfficialPages({ destination }: { destination: Destination }) {
+  if (!destination.officialLinks.length) return null;
+  return (
+    <section aria-labelledby="destination-official-title" className="border-y border-line bg-canvas">
+      <div className={clsx(SECTION, "grid gap-8 py-14 lg:grid-cols-3")}>
+        <h2 id="destination-official-title" className={H2}>
+          Official pages to check before you apply
+        </h2>
+        <ul className="flex flex-col divide-y divide-line border-y border-line lg:col-span-2">
+          {destination.officialLinks.map((link) => (
+            <li key={link.url}>
+              <a
+                href={link.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex min-h-12 items-center justify-between gap-4 py-3 font-bold text-link underline-offset-2 hover:underline"
+              >
+                {link.label}
+                <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
+                <span className="sr-only">, opens in a new tab</span>
+              </a>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );
@@ -344,6 +376,7 @@ export function DestinationPage({ destination }: { destination: Destination }) {
       <Suspense fallback={null}>
         <DestinationGuides destination={destination} />
       </Suspense>
+      <OfficialPages destination={destination} />
       <FaqSection id="destination-faq-title" title={`Studying in ${destination.name}: questions students ask`} faq={destination.faq} />
       <CompareWithOthers current={destination} />
     </>

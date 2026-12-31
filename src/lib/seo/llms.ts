@@ -39,7 +39,7 @@ export function llmsText(): string {
     "",
     "## Free tools",
     "",
-    link("UK student living cost calculator", "/cost-calculator"),
+    link("UK student cost of living calculator", "/cost-calculator"),
     link("Free IELTS Reading practice test", "/ielts-sample"),
     link("Practice tests and study plans", PRACTICE_TESTS_PATH, "short practice tests, not official ones, with every answer explained"),
     ...EXAM_MENU.map((exam) => link(`${exam.name}: what it's for, what's in it and a study plan`, examHref(exam.slug))),

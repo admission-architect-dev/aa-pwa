@@ -18,7 +18,7 @@ export function authorFor(id: string | null | undefined) {
 
 /** Free tools an article can point to: one call-to-action under the article. */
 export const RELATED_TOOLS = {
-  "cost-calculator": { label: "Cost calculator", href: "/cost-calculator", cta: "Estimate your costs", text: "Work out tuition and living costs for your plan." },
+  "cost-calculator": { label: "Cost calculator", href: "/cost-calculator", cta: "Estimate your costs", text: "Rent, food, transport and personal spending, worked out for the city centre or suburbs." },
   "ielts-sample": { label: "Free IELTS practice", href: "/ielts-sample", cta: "Try a free IELTS reading test", text: "See where your reading stands with a free practice test." },
   assistant: { label: "Archie, our AI guide", href: "/assistant", cta: "Ask Archie", text: "Ask a follow-up question and get an answer from our guides." },
   "university-finder": { label: "University finder", href: "/university-finder", cta: "Find universities", text: "Search universities that match your subject and budget." },
@@ -50,7 +50,7 @@ export const GUIDE_STAGES = {
     text: "Personal statements, applications, scholarships and showing funds for your visa.",
     tools: [
       { href: "/study-abroad-services", label: "Help with applications and visas" },
-      { href: "/cost-calculator", label: "Work out the funds to show" },
+      { href: "/cost-calculator", label: "Estimate your living costs" },
     ],
   },
 } as const;

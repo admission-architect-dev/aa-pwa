@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: PageProps<"/study-in/best-for
 
 export default function BestForRoute({ params }: PageProps<"/study-in/best-for/[tag]">) {
   return (
-    <Suspense fallback={<div className="min-h-[70vh]" />}>
+    <Suspense fallback={<div className="min-h-screen" />}>
       <BestForFromParams params={params} />
     </Suspense>
   );

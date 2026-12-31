@@ -8,13 +8,18 @@ import { EmptyState } from "@/components/feedback/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { UK_COST_STRUCTURE } from "@/features/cost/constants/cost.constants";
 import { CostCalculator } from "@/features/cost/components/cost-calculator";
+import { CostGuide, EstimateNote } from "@/features/cost/components/cost-guide";
 import { getCachedCostOptions } from "@/features/cost/server/cost-queries";
 import { pageMetadata } from "@/lib/seo/page-metadata";
 
+const PAGE_TITLE = "UK student cost of living calculator";
+
 export const metadata: Metadata = pageMetadata({
-  title: "UK student living cost calculator",
+  title: PAGE_TITLE,
+  // With the brand name it would be over 60 characters.
+  absolute: true,
   description:
-    "Estimate your monthly living costs as a student in the UK, covering housing, food, transport and personal spending. A free tool; tuition fees aren't included.",
+    "Work out your monthly budget as a student in the UK: rent, food, transport and personal spending, in the city centre or suburbs. Free, no sign-up needed.",
   path: "/cost-calculator",
 });
 
@@ -45,16 +50,21 @@ async function Calculator() {
 
 export default function CostCalculatorPage() {
   return (
-    <div className="mx-auto max-w-content px-4 py-10 sm:px-6">
-      <PageHeader
-        title="UK living cost calculator"
-        description="Estimate your monthly costs as a student in the UK: housing, food, transport and personal spending. Tuition isn't included."
-      />
-      <div className="mt-8">
-        <Suspense fallback={<p className="text-ink-muted">Loading the calculator…</p>}>
-          <Calculator />
-        </Suspense>
+    <>
+      <div className="mx-auto max-w-content px-4 py-10 sm:px-6">
+        <PageHeader
+          title={PAGE_TITLE}
+          description="Estimate your monthly costs as a student in the UK: housing, food, transport and personal spending. Tuition isn't included."
+        />
+        <EstimateNote />
+        <div className="mt-8">
+          {/* A screen tall, so the text below doesn't jump when the calculator arrives. */}
+          <Suspense fallback={<p className="min-h-screen text-ink-muted">Loading the calculator…</p>}>
+            <Calculator />
+          </Suspense>
+        </div>
       </div>
-    </div>
+      <CostGuide />
+    </>
   );
 }

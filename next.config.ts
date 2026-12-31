@@ -83,6 +83,19 @@ export const REDIRECTS = [
   { source: "/destinations/:slug", destination: "/study-in/:slug", statusCode: 301 as const },
   { source: "/info/terms", destination: "/terms", statusCode: 301 as const },
   { source: "/info/privacy", destination: "/privacy", statusCode: 301 as const },
+  // Pages of the old website that Google still visits. /info/careers and /info/job-opportunities have no match here, so they stay 404.
+  { source: "/info/mentorship", destination: "/study-abroad-services", statusCode: 301 as const },
+  { source: "/info/visa", destination: "/guides/uk-student-visa-step-by-step", statusCode: 301 as const },
+  { source: "/info/visa-support", destination: "/guides/uk-student-visa-step-by-step", statusCode: 301 as const },
+  { source: "/info/why-uk", destination: "/study-in/uk", statusCode: 301 as const },
+  { source: "/info/cost-study", destination: "/cost-calculator", statusCode: 301 as const },
+  { source: "/info/cost-calculator", destination: "/cost-calculator", statusCode: 301 as const },
+  { source: "/info/find-university", destination: "/study-in", statusCode: 301 as const },
+  { source: "/info/living-abroad", destination: "/study-in", statusCode: 301 as const },
+  { source: "/info/test-prep", destination: "/practice-tests", statusCode: 301 as const },
+  { source: "/info/student-essentials", destination: "/guides", statusCode: 301 as const },
+  { source: "/info/virtual-counselling", destination: "/contact", statusCode: 301 as const },
+  { source: "/support-bot", destination: "/assistant", statusCode: 301 as const },
 ];
 
 const nextConfig: NextConfig = {
@@ -103,7 +116,7 @@ const nextConfig: NextConfig = {
   },
   /**
    * One-hop 301s to the canonical pages (no chains). The hub lives at /study-in; /destinations
-   * was never a page. /info/terms and /info/privacy are old addresses of the legal pages.
+   * was never a page. /info/* and /support-bot are addresses of the old website.
    */
   async redirects() {
     return REDIRECTS;

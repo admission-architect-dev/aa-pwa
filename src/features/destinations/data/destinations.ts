@@ -69,6 +69,12 @@ export const NEEDS_SOURCE = "needs-source";
 const UNSOURCED = { source: NEEDS_SOURCE, checked: "" } as const;
 
 /** First check of the approved facts, and of the facts added in this change. */
+/**
+ * Living costs a UK Student visa asks for (source UK_MONEY). The only place these figures live:
+ * the UK page and /cost-calculator both read them from here.
+ */
+export const UK_STUDENT_VISA_MONEY = { londonPerMonth: "£1,570", elsewherePerMonth: "£1,203", maxMonths: 9, heldDays: 28 } as const;
+
 const CHECKED = "2026-12-06";
 const CHECKED_NEW = "2026-12-13";
 
@@ -138,7 +144,7 @@ const FIRST_DESTINATIONS: readonly Destination[] = [
     goodToKnow: [
       {
         title: "Money to show",
-        text: "On top of your first year's tuition, you show £1,570 a month for living costs in London or £1,203 a month elsewhere, for up to 9 months. The money must be in your account for 28 days in a row.",
+        text: `On top of your first year's tuition, you show ${UK_STUDENT_VISA_MONEY.londonPerMonth} a month for living costs in London or ${UK_STUDENT_VISA_MONEY.elsewherePerMonth} a month elsewhere, for up to ${UK_STUDENT_VISA_MONEY.maxMonths} months. The money must be in your account for ${UK_STUDENT_VISA_MONEY.heldDays} days in a row.`,
         source: UK_MONEY,
         checked: CHECKED,
       },
@@ -211,6 +217,13 @@ const FIRST_DESTINATIONS: readonly Destination[] = [
         source: UK_TB,
         checked: CHECKED_NEW,
       },
+    ],
+    officialLinks: [
+      { label: "GOV.UK: Student visa", url: UK_VISA },
+      { label: "GOV.UK: money you need for a Student visa", url: UK_MONEY },
+      { label: "GOV.UK: English for a Student visa", url: UK_ENGLISH },
+      { label: "GOV.UK: healthcare surcharge", url: UK_IHS },
+      { label: "GOV.UK: Graduate visa", url: UK_GRADUATE },
     ],
     tags: ["post-study-work", "short-degree"],
     finderCountry: "GB",
@@ -332,6 +345,12 @@ const FIRST_DESTINATIONS: readonly Destination[] = [
         source: US_VISA,
         checked: CHECKED_NEW,
       },
+    ],
+    officialLinks: [
+      { label: "US Department of State: student visa", url: US_VISA },
+      { label: "US Embassy in Pakistan: visas", url: US_PAKISTAN },
+      { label: "US Homeland Security: practical training", url: US_OPT },
+      { label: "US Immigration and Customs Enforcement: working as a student", url: US_WORK },
     ],
     tags: ["post-study-work"],
     finderCountry: "US",
@@ -458,6 +477,12 @@ const FIRST_DESTINATIONS: readonly Destination[] = [
         checked: CHECKED,
       },
     ],
+    officialLinks: [
+      { label: "Government of Canada: apply for a study permit", url: CA_APPLY },
+      { label: "Government of Canada: proof of financial support", url: CA_FUNDS },
+      { label: "Government of Canada: provincial attestation letter", url: CA_PAL },
+      { label: "Government of Canada: post-graduation work permit", url: CA_PGWP },
+    ],
     tags: ["post-study-work"],
     finderCountry: "CA",
     costCalculator: false,
@@ -578,6 +603,11 @@ const FIRST_DESTINATIONS: readonly Destination[] = [
         checked: CHECKED,
       },
     ],
+    officialLinks: [
+      { label: "Australian Home Affairs: Student visa, subclass 500", url: AU_500 },
+      { label: "Australian Home Affairs: work visa after your degree, subclass 485", url: AU_485 },
+      { label: "Australian High Commission in Pakistan: visas", url: AU_PAKISTAN },
+    ],
     tags: ["post-study-work", "short-degree"],
     finderCountry: "AU",
     costCalculator: false,
@@ -691,6 +721,11 @@ const FIRST_DESTINATIONS: readonly Destination[] = [
         source: IE_WORK,
         checked: CHECKED,
       },
+    ],
+    officialLinks: [
+      { label: "German government: requirements for studying in Germany", url: DE_REQUIREMENTS },
+      { label: "German embassy in Pakistan: student visa", url: DE_PAKISTAN },
+      { label: "European Commission: student rules for Ireland", url: IE_WORK },
     ],
     tags: ["low-tuition", "post-study-work", "short-degree"],
     finderCountry: null,

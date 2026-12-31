@@ -1,8 +1,10 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
 
+import { ARTICLE_TYPE_PATHS, isArticleSlug } from "@/features/content/constants/article.constants";
 import { VIRTUAL_INTERNSHIPS_PATH } from "@/features/content/constants/services";
 import { getInternshipCourse } from "@/features/content/constants/virtual-internships";
+import { getDestination, getEligibleTag, HUB_PATH } from "@/features/destinations/lib";
 import { isExamSlug, PRACTICE_TESTS_PATH } from "@/features/practice-tests/exams";
 import { loginPathFor } from "@/lib/auth/next-path";
 import { stagingGate } from "@/lib/http/staging-gate";
@@ -81,6 +83,28 @@ function isUnknownExam(pathname: string): boolean {
   return !(slug === "opengraph-image" || isExamSlug(slug)) || (rest !== undefined && rest !== "opengraph-image");
 }
 
+/**
+ * The same for /study-in: a country with no published page (made up, or still a draft) and a
+ * "best for" shortlist that doesn't exist or has too few countries. Read from the destination
+ * data, so publishing a country needs no change here.
+ */
+function isUnknownDestination(pathname: string): boolean {
+  if (!pathname.startsWith(`${HUB_PATH}/`)) return false;
+  const [slug = "", tag, ...rest] = pathname.slice(HUB_PATH.length + 1).split("/");
+  if (slug === "best-for") return rest.length > 0 || !getEligibleTag(tag ?? "");
+  return tag !== undefined || !getDestination(slug);
+}
+
+/**
+ * An address under /guides or /insights that no article could have. Whether a well-formed address
+ * has an article is the page's to find out: looking it up here would add a database read to every
+ * article visit, so a well-formed unknown one keeps its 200 with "Page not found" and noindex.
+ */
+function malformedArticlePath(pathname: string): string | null {
+  const section = Object.values(ARTICLE_TYPE_PATHS).find((path) => pathname.startsWith(`${path}/`));
+  return section && !isArticleSlug(pathname.slice(section.length + 1)) ? section : null;
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
@@ -97,6 +121,9 @@ export async function proxy(request: NextRequest) {
   }
   if (isUnknownInternship(pathname)) return NextResponse.rewrite(new URL(`${VIRTUAL_INTERNSHIPS_PATH}/unknown/not-found`, request.url));
   if (isUnknownExam(pathname)) return NextResponse.rewrite(new URL(`${PRACTICE_TESTS_PATH}/unknown/not-found`, request.url));
+  if (isUnknownDestination(pathname)) return NextResponse.rewrite(new URL(`${HUB_PATH}/unknown/not-found`, request.url));
+  const articleSection = malformedArticlePath(pathname);
+  if (articleSection) return NextResponse.rewrite(new URL(`${articleSection}/unknown/not-found`, request.url));
   return NextResponse.next();
 }
 

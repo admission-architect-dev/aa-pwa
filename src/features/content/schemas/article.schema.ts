@@ -6,7 +6,7 @@ import { countryCodeSchema } from "@/lib/validation/common";
 import { DESTINATIONS } from "@/features/destinations/data/destinations";
 
 import { AUTHOR_IDS, GUIDE_STAGE_IDS, MAX_ARTICLE_FAQ, RELATED_TOOL_IDS } from "../constants/article-links";
-import { ARTICLE_TYPES } from "../constants/article.constants";
+import { ARTICLE_TYPES, MAX_SLUG_LENGTH, SLUG_PATTERN } from "../constants/article.constants";
 
 const DANGEROUS_BLOCK = /<(script|style|iframe|object|embed|noscript|svg|math|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
 const HTML_COMMENT = /<!--[\s\S]*?-->/g;
@@ -40,8 +40,8 @@ export const slugSchema = z
   .string()
   .trim()
   .min(1, "Enter a web address")
-  .max(100, "Use 100 characters or fewer")
-  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Use lower-case letters, numbers and single hyphens");
+  .max(MAX_SLUG_LENGTH, `Use ${MAX_SLUG_LENGTH} characters or fewer`)
+  .regex(SLUG_PATTERN, "Use lower-case letters, numbers and single hyphens");
 
 const titleSchema = plainText(120, "Use 120 characters or fewer").pipe(z.string().min(1, "Enter a title"));
 

@@ -72,9 +72,9 @@ export function breadcrumbJsonLd(items: readonly Crumb[]) {
   };
 }
 
-export type WebPageInput = { name: string; description: string; path: string; dateModified?: string };
+export type WebPageInput = { name: string; description: string; path: string; dateModified?: string; author?: PersonInput };
 
-export function webPageJsonLd({ name, description, path, dateModified }: WebPageInput) {
+export function webPageJsonLd({ name, description, path, dateModified, author }: WebPageInput) {
   return {
     "@type": "WebPage",
     name,
@@ -82,6 +82,7 @@ export function webPageJsonLd({ name, description, path, dateModified }: WebPage
     url: absoluteUrl(path),
     inLanguage: "en",
     ...(dateModified ? { dateModified } : {}),
+    ...(author ? { author: personJsonLd(author) } : {}),
     publisher: { "@type": "Organization", "@id": ORGANIZATION_ID, name: SITE_CONFIG.name },
   };
 }

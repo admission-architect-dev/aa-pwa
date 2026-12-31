@@ -27,6 +27,9 @@ export type DestinationFaq = Sourced & { question: string; answer: string };
 
 export type SourcedText = Sourced & { text: string };
 
+/** A government or official page students can check for themselves. Public, unlike `source`. */
+export type OfficialLink = { label: string; url: string };
+
 export type Destination = {
   /** URL segment: /study-in/<slug>. */
   slug: string;
@@ -72,6 +75,12 @@ export type Destination = {
   };
   steps: readonly { title: string; text: string }[];
   faq: readonly DestinationFaq[];
+  /**
+   * "Official pages to check before you apply": 3 to 5, picked by hand from the government and
+   * official pages already used as sources here. Shown to students, so open each one before adding
+   * it. No universities, agents or pathway providers. Empty on drafts.
+   */
+  officialLinks: readonly OfficialLink[];
   tags: readonly DestinationTag[];
   /** University finder country code, or null when the destination spans several countries. */
   finderCountry: string | null;
