@@ -323,7 +323,9 @@ describe.skipIf(ukProblem !== null)(ukBaseFileTitle("catalogue import: the UK ba
     expect(Date.now() - started).toBeLessThan(30_000);
 
     const byLevel = Object.groupBy(parsed.courses, (course) => course.level);
-    expect(byLevel.bachelors?.length).toBe(25_842);
+    // R143: 2,385 of the 25,842 first degrees are Integrated Master's (MEng, MSci, MPharm…).
+    expect(byLevel.bachelors?.length).toBe(23_457);
+    expect(byLevel.integrated_masters?.length).toBe(2_385);
     expect(byLevel.diploma?.length).toBe(1_188);
     const byRoute = Object.groupBy(parsed.courses, (course) => course.entryRoute ?? "none");
     expect(byRoute.direct?.length).toBe(20_281);
