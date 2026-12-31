@@ -12,6 +12,7 @@ import { COURSE_COLUMNS, COURSE_EXAMPLE, UNIVERSITY_COLUMNS, UNIVERSITY_EXAMPLE 
 import { type CellValue, writeXlsx } from "@/lib/files/xlsx";
 
 import { loginProblem, parseArgs, runCatalogue } from "../../scripts/catalogue.mjs";
+import { TEST_REPL_SET } from "../helpers/test-db";
 
 /**
  * R146: the laptop catalogue script, run as the same restricted database user the owner creates in
@@ -105,7 +106,7 @@ describe("laptop catalogue script with the restricted login", () => {
   const output = () => printed.join("\n");
 
   beforeAll(async () => {
-    replSet = await MongoMemoryReplSet.create({ replSet: { count: 1, auth: { enable: true, customRootName: ROOT.user, customRootPwd: ROOT.password } } });
+    replSet = await MongoMemoryReplSet.create({ replSet: { ...TEST_REPL_SET, auth: { enable: true, customRootName: ROOT.user, customRootPwd: ROOT.password } } });
     root = await mongoose.createConnection(linkFor(ROOT)).asPromise();
     const resource = (collection: string) => ({ db: DB, collection });
     await root.db!.command({

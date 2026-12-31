@@ -4,6 +4,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { clearSettingsCache, getSetting, getSettings, resetSettingDefinition, updateSettingDefinition } from "@/features/settings/server/settings";
 import { SETTINGS, SETTING_KEYS } from "@/features/settings/settings.registry";
 
+import { FEE_CURRENCIES } from "@/features/university-finder/constants/university.constants";
+import { ratesAndWeights } from "@/features/university-finder/server/universities";
+
 import { expectOk, makeUser, movableClock, runAs, testDeps } from "../helpers/as-user";
 import { startTestDb } from "../helpers/test-db";
 
@@ -30,6 +33,17 @@ describe("SRD 7 business settings", () => {
   it("uses the SRD defaults until someone changes them", async () => {
     expect(await getSetting("booking.freeCancelHours")).toBe(24);
     expect(await getSetting("payments.currencies")).toEqual(["PKR", "USD"]);
+  });
+
+  it("every tuition currency has a rate in rupees, and an edited rate is used", async () => {
+    const { rates } = await ratesAndWeights();
+    expect(Object.keys(rates).sort()).toEqual([...FEE_CURRENCIES].sort());
+    for (const currency of FEE_CURRENCIES) expect(rates[currency], currency).toBeGreaterThan(0);
+    expect(rates).toMatchObject({ NZD: 148, MYR: 66, TRY: 5.36 });
+    const superAdmin = await makeUser("super_admin");
+    for (const [key, value] of [["fx.pkrPerNzd", "150"], ["fx.pkrPerMyr", "70"], ["fx.pkrPer100Try", "525"]]) expectOk(await runAs(updateSettingDefinition, { key, value }, superAdmin, deps));
+    expect((await ratesAndWeights()).rates).toMatchObject({ NZD: 150, MYR: 70, TRY: 5.25 });
+    expect(await runAs(updateSettingDefinition, { key: "fx.pkrPerNzd", value: 0 }, superAdmin, deps)).toMatchObject({ ok: false, status: 400 });
   });
 
   it("only a Super Admin can change a setting; it is validated and audited", async () => {

@@ -498,6 +498,9 @@ export async function ratesAndWeights(): Promise<{ rates: Rates; weights: { acad
       PLN: settings["fx.pkrPerPln"],
       CZK: settings["fx.pkrPer100Czk"] / 100,
       HUF: settings["fx.pkrPer100Huf"] / 100,
+      NZD: settings["fx.pkrPerNzd"],
+      MYR: settings["fx.pkrPerMyr"],
+      TRY: settings["fx.pkrPer100Try"] / 100,
     },
     weights: { academic: settings["uni.weightAcademic"], budget: settings["uni.weightBudget"], ranking: settings["uni.weightRanking"], intake: settings["uni.weightIntake"] },
   };

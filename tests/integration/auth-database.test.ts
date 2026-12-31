@@ -6,6 +6,8 @@ import { getAuth } from "@/lib/auth/auth";
 import { connectDb, disconnectDb } from "@/lib/db/connect";
 import type { ServerDeps } from "@/lib/server-deps";
 
+import { TEST_REPL_SET } from "../helpers/test-db";
+
 // R109 follow-up (2026-12-02): with MONGODB_DB set and a link that names no
 // database, the app used the named database but sign-in still wrote to
 // MongoDB's default "test", so narrowing the database user broke every login.
@@ -13,7 +15,7 @@ describe("sign-in uses the same database as the rest of the app", () => {
   let replSet: MongoMemoryReplSet;
 
   beforeAll(async () => {
-    replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+    replSet = await MongoMemoryReplSet.create({ replSet: TEST_REPL_SET });
     // A link without a database name, like production's.
     await connectDb(replSet.getUri(), { autoIndex: false, dbName: "aa_named" });
   }, 300_000);

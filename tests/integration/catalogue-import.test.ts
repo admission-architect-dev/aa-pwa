@@ -1,6 +1,4 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 
 import mongoose from "mongoose";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -36,6 +34,7 @@ import { type CellValue, readXlsx, writeXlsx } from "@/lib/files/xlsx";
 
 import { expectOk, makeUser, movableClock, runAs, testDeps } from "../helpers/as-user";
 import { startTestDb } from "../helpers/test-db";
+import { readUkBaseFile, ukBaseFileProblem, ukBaseFileTitle } from "../helpers/uk-base-file";
 
 const time = movableClock("2026-12-14T09:00:00Z");
 let deps: ReturnType<typeof testDeps>["deps"];
@@ -437,10 +436,9 @@ describe("Catalogue import (Admin → Universities → Import catalogue)", () =>
   });
 });
 
-// The real UK base file (Discover Uni, 27,030 courses), kept next to the repo in catalogue-data/.
-const UK_FILE = process.env.CATALOGUE_UK_FILE ?? fileURLToPath(new URL("../../../catalogue-data/uk/catalogue-GB-undergraduate-base.xlsx", import.meta.url));
+const ukProblem = ukBaseFileProblem();
 
-describe.skipIf(!existsSync(UK_FILE))("Catalogue import: the UK base file end to end", () => {
+describe.skipIf(ukProblem !== null)(ukBaseFileTitle("Catalogue import: the UK base file end to end", ukProblem), () => {
   let stop: () => Promise<void>;
   beforeAll(async () => {
     const db = await startTestDb();
@@ -451,7 +449,7 @@ describe.skipIf(!existsSync(UK_FILE))("Catalogue import: the UK base file end to
   afterAll(async () => stop());
 
   it("imports 448 universities and 27,030 courses cleanly; re-importing changes nothing", async () => {
-    const bytes = new Uint8Array(readFileSync(UK_FILE));
+    const bytes = readUkBaseFile();
     const { preview: first, progress } = await importFile(bytes);
     expect(first.issueCount).toBe(0);
     expect(first.counts).toEqual({ universities: { new: 448, updated: 0, unchanged: 0, error: 0 }, courses: { new: 27_030, updated: 0, unchanged: 0, error: 0 } });

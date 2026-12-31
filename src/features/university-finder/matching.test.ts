@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { type MatchCourse, matchCourses, titlePatterns, titleTier, NO_GRADE_REASON, type Rates, subjectsFor, titleWordsFor, toPercent } from "./matching";
 
-const rates: Rates = { PKR: 1, USD: 280, GBP: 355, EUR: 300, CAD: 205, AUD: 185, AED: 76, HUF: 0.78, CHF: 350, SEK: 29, NOK: 27, DKK: 43, PLN: 76, CZK: 12.9 };
+const rates: Rates = { PKR: 1, USD: 280, GBP: 355, EUR: 300, CAD: 205, AUD: 185, AED: 76, HUF: 0.78, CHF: 350, SEK: 29, NOK: 27, DKK: 43, PLN: 76, CZK: 12.9, NZD: 148, MYR: 66, TRY: 5.36 };
 const weights = { academic: 40, budget: 30, ranking: 20, intake: 10 };
 const course = (id: string, extra: Partial<MatchCourse> = {}): MatchCourse => ({
   id,
@@ -81,6 +81,17 @@ describe("UNI-01 matching", () => {
     expect(withBudget.map((result) => result.id).sort()).toEqual(["nofee"]);
     // QA 17 Dec: no fee reason when the fee is unknown (the card already says "Fee not listed yet").
     expect(withBudget[0]?.reasons.some((reason) => /fee/i.test(reason))).toBe(false);
+  });
+
+  it.each([
+    ["NZD", 40_000, 5_920_000],
+    ["MYR", 60_000, 3_960_000],
+    ["TRY", 500_000, 2_680_000],
+  ] as const)("compares a %s fee with a budget in rupees", (currency, fee, pkr) => {
+    const input = (maxPkr: number) => ({ countries: [], level: "masters" as const, subjects: [], percent: null, budget: { minMinor: 0, maxMinor: maxPkr * 100, currency: "PKR" as const }, ielts: null, intakeMonth: null });
+    const courses = [course("abroad", { tuitionMinor: fee * 100, currency })];
+    expect(matchCourses(courses, input(pkr + 1), weights, rates)).toHaveLength(1);
+    expect(matchCourses(courses, input(pkr - 1), weights, rates)).toHaveLength(0);
   });
 
   it("acceptance: the same data and input give the same order every run", () => {
