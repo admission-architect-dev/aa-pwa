@@ -38,6 +38,7 @@ import {
   MAX_SHORTLIST,
   MONTHS,
 } from "../constants/university.constants";
+import { hasNoTuitionFee, MISSING_FEE, NO_TUITION_FEE, noTuitionFeeText, semesterNote } from "../fee-text";
 import { isGrounded } from "../grounding";
 import { academicYear, countryCode, httpsUrl, isoDate, isUniversitySource, MAX_TUITION_MINOR, siteHost, webUrl } from "../schemas/catalogue.schema";
 import { type Fit, type MatchCourse, matchCourses, type Rates, SUBJECT_KEYS, type SubjectKey, subjectsFor, titlePatterns, titleWordPatterns, titleWordsFor, toPercent, toPkr, type Weights } from "../matching";
@@ -543,7 +544,9 @@ export function scoreParts(criteria: ScoreCriteria, rates: Rates, weights: Weigh
   };
   const academic =
     criteria.percent === null ? 0.5 : { $cond: [{ $isNumber: "$academic.minPercent" }, clamp({ $add: [0.5, { $divide: [{ $subtract: [criteria.percent, "$academic.minPercent"] }, 40] }] }), 0.5] };
-  const budget = budgetMax ? { $cond: [{ $ne: ["$feePkr", null] }, clamp({ $add: [{ $subtract: [1, { $divide: ["$feePkr", budgetMax] }] }, 0.5] }), 0.5] } : 0.5;
+  // A budget of 0 is a real budget: only courses with no tuition fee fit it (and nothing is divided by 0).
+  const inBudget = budgetMax === 0 ? 1 : clamp({ $add: [{ $subtract: [1, { $divide: ["$feePkr", budgetMax] }] }, 0.5] });
+  const budget = budgetMax !== null ? { $cond: [{ $ne: ["$feePkr", null] }, inBudget, 0.5] } : 0.5;
   const ranking = { $cond: [{ $and: [{ $isNumber: "$bestRank" }, { $gt: ["$bestRank", 0] }] }, { $max: [0, { $subtract: [1, { $divide: [{ $log10: "$bestRank" }, 3] }] }] }, 0.3] };
   const intake = criteria.intakeMonth === null ? 0.5 : { $cond: [{ $in: [criteria.intakeMonth, { $ifNull: ["$intakes", []] }] }, 1, 0] };
   // Same title rule as matchCourses (titlePatterns): typed words, then a subject word, then the rest.
@@ -661,7 +664,7 @@ export function explanationPayload(results: readonly SearchResult[]): string {
       country: COUNTRY_NAMES[result.country] ?? result.country,
       fit: FIT_LABELS[result.fit],
       reasons: result.reasons,
-      yearlyTuition: result.tuition ? `${(result.tuition.amountMinor / 100).toFixed(0)} ${result.tuition.currency}` : "not confirmed yet",
+      yearlyTuition: !result.tuition ? "not confirmed yet" : hasNoTuitionFee(result.tuition) ? noTuitionFeeText(result.country) : `${(result.tuition.amountMinor / 100).toFixed(0)} ${result.tuition.currency}`,
       level: LEVEL_LABELS[result.level],
       entryRoute: result.entryRoute ? ENTRY_ROUTE_LABELS[result.entryRoute] : null,
       // QA #36: no fee source or checked date for the model to repeat; only whether to recheck.
@@ -893,13 +896,15 @@ export const exportShortlistDefinition = {
       const header = ["University", "Course", "Country", "Level", "Yearly tuition", "Currency", "Academic year", ...(staff ? ["Fee source", "Fee checked on"] : []), "Check current fee", "IELTS", "Intakes", "Deadline", "Course page", "Counsellor comment"];
       const rows = entries.map(({ course, comment }) => {
         const source = feeSource(course);
+        const free = hasNoTuitionFee(course.tuition);
         return [
           course.universityName,
           course.courseName,
           COUNTRY_NAMES[course.country] ?? course.country,
           LEVEL_LABELS[course.level],
-          course.tuition ? (course.tuition.amountMinor / 100).toFixed(2) : "",
-          course.tuition?.currency ?? "",
+          // Words, not 0.00 or a blank cell, so a free course and an unknown fee can't be confused.
+          !course.tuition ? MISSING_FEE : free ? noTuitionFeeText(course.country) : (course.tuition.amountMinor / 100).toFixed(2),
+          free ? "" : (course.tuition?.currency ?? ""),
           course.tuition?.academicYear ?? "",
           ...(staff ? [source?.sourceUrl ?? "", source?.verifiedOn ?? ""] : []),
           course.checkCurrentFee ? "yes" : "no",
@@ -918,13 +923,16 @@ export const exportShortlistDefinition = {
     if (entries.length === 0) lines.push({ text: "No courses on the shortlist yet.", gapBefore: 12 });
     for (const { course, comment } of entries) {
       const source = feeSource(course);
+      const free = hasNoTuitionFee(course.tuition);
+      const contribution = semesterNote(course.country, free);
       lines.push({ text: `${course.universityName}: ${course.courseName}`, bold: true, gapBefore: 14 });
       lines.push({ text: `${COUNTRY_NAMES[course.country] ?? course.country} · ${LEVEL_LABELS[course.level]} · ${course.durationMonths} months` });
       lines.push({
         text: course.tuition
-          ? `Tuition ${money(course.tuition.amountMinor, course.tuition.currency)} a year (${course.tuition.academicYear})${source ? `, checked ${source.verifiedOn}` : ""}${course.checkCurrentFee ? " · check current fee" : ""}`
-          : "Tuition: check current fee on the course page",
+          ? `${free ? NO_TUITION_FEE : `Tuition ${money(course.tuition.amountMinor, course.tuition.currency)} a year`} (${course.tuition.academicYear})${source ? `, checked ${source.verifiedOn}` : ""}${course.checkCurrentFee ? " · check current fee" : ""}`
+          : `${MISSING_FEE} on the course page`,
       });
+      if (contribution) lines.push({ text: contribution });
       if (source) lines.push({ text: `Fee source: ${source.sourceUrl}`, size: 9 });
       if (course.englishIelts !== null) lines.push({ text: `IELTS ${course.englishIelts}` });
       if (comment) lines.push({ text: `Counsellor: ${comment}` });

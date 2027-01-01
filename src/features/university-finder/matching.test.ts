@@ -94,6 +94,19 @@ describe("UNI-01 matching", () => {
     expect(matchCourses(courses, input(pkr - 1), weights, rates)).toHaveLength(0);
   });
 
+  it("treats a fee of 0 as a real fee: it fits every budget, even 0, and isn't confused with a missing one", () => {
+    const courses = [course("free", { tuitionMinor: 0 }), course("missing", { tuitionMinor: null, currency: null }), course("paid", { tuitionMinor: 10_000_00 })];
+    const run = (maxMinor: number) => matchCourses(courses, { countries: [], level: "masters", subjects: [], percent: null, budget: { minMinor: 0, maxMinor, currency: "PKR" }, ielts: null, intakeMonth: null }, weights, rates);
+    for (const maxMinor of [0, 1_000_000_00]) {
+      const found = run(maxMinor);
+      // The free course scores above the unknown one: it fits the budget for certain.
+      expect(found.map((match) => match.id)).toEqual(["free", "missing"]);
+      expect(found[0]?.reasons).toContain("This course has no tuition fee.");
+      expect(found[1]?.reasons.some((reason) => /fee|budget/i.test(reason))).toBe(false);
+    }
+    expect(run(100_000_000_00).find((match) => match.id === "paid")?.reasons).toContain("The yearly tuition fits your budget.");
+  });
+
   it("acceptance: the same data and input give the same order every run", () => {
     const courses = Array.from({ length: 80 }, (_, index) => course(`c${String(index).padStart(3, "0")}`, { bestRank: (index % 7) * 50 + 10, minPercent: 50 + (index % 5) * 5 }));
     const input = { countries: [], level: "masters" as const, subjects: [], percent: 70, budget: null, ielts: null, intakeMonth: null };

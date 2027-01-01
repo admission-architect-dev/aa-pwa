@@ -8,6 +8,12 @@ describe("reasonText", () => {
     expect(reasonText({ type: "budget", result: "met", values })).toBe("Tuition fits your budget (living costs not included)");
   });
 
+  it("says there is no tuition fee when it is 0, and not when it is missing", () => {
+    const text = (feePkr: number | null, result: "met" | "unknown") => reasonText({ type: "budget", result, values: { feePkr, budgetMaxPkr: 6_000_000, compares: "tuition_only", budgetIncludesLiving: true } });
+    expect(text(0, "met")).toBe("No tuition fee to pay (living costs not included)");
+    expect(text(null, "unknown")).toBe("We don't have this course's fee yet");
+  });
+
   it("says when a detail is missing on our side, with no number", () => {
     const unknown = [
       reasonText({ type: "grades", result: "unknown", values: { studentPercent: 78, minimumPercent: null } }),

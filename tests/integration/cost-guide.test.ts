@@ -63,4 +63,14 @@ describe("cost guide from the catalogue (Phase 1, step 5)", () => {
     expect(masters.find((guide) => guide.country === "GB")).toMatchObject({ status: "ok", courses: 25, typicalPkr: Math.round((30_000 * rates.GBP) / 1_000) * 1_000 });
     expect((await computeCostGuide([])).find((guide) => guide.country === "GB")).toMatchObject({ courses: 55 });
   });
+
+  it("counts Germany's free courses instead of skipping them, and missing fees in neither", async () => {
+    const eur = (amountMinor: number) => ({ tuition: { amountMinor, currency: "EUR", academicYear: "2026/27", sourceUrl: "https://x.de", verifiedOn: new Date("2026-10-01") } });
+    await addCourses(40, { country: "DE", ...eur(0) });
+    await addCourses(20, { country: "DE", ...eur(3_000_00) });
+    await addCourses(15, { country: "DE", tuition: null });
+    const { rates } = await ratesAndWeights();
+    const typicalPkr = Math.round((3_000 * rates.EUR) / 1_000) * 1_000;
+    expect((await computeCostGuide(["bachelors"])).find((guide) => guide.country === "DE")).toEqual({ country: "DE", status: "ok", lowPkr: typicalPkr, typicalPkr, courses: 20, freeCourses: 40 });
+  });
 });

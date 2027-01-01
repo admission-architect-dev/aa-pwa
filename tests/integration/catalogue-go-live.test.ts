@@ -177,6 +177,9 @@ describe("catalogue go-live", () => {
   describe("search at scale", () => {
     it("MongoDB ranks every match exactly as matchCourses would, over thousands of courses, with no cap", async () => {
       await seedCatalogue({ universities: 120, courses: 4_000, seed: 7 });
+      // Some courses charge nothing: 0 is a real fee and must rank the same in both.
+      await CourseModel.collection.updateMany({ tuition: { $ne: null }, intakes: 1 } as never, { $set: { "tuition.amountMinor": 0 } });
+      expect(await CourseModel.countDocuments({ "tuition.amountMinor": 0 })).toBeGreaterThan(50);
       const { rates, weights } = await ratesAndWeights();
       for (const criteria of CRITERIA_SETS) {
         const expected = await referenceRanking(criteria);

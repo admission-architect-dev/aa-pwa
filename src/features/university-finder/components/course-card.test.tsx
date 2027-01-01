@@ -106,4 +106,33 @@ describe("CourseCard", () => {
   it("a course with a fee never carries the HESA credit either (it belongs under the results)", () => {
     expect(renderToStaticMarkup(<CourseCard course={course} fit="target" />)).not.toMatch(/HESA|Discover Uni|CRICOS|CC BY/);
   });
+
+  describe("no tuition fee, missing fee and a normal fee", () => {
+    const text = (extra: Record<string, unknown>, staff = false) =>
+      renderToStaticMarkup(<CourseCard course={{ ...course, ...extra } as StudentCourse} showFeeSource={staff} />).replace(/<[^>]+>/g, "").replace(/\u00a0/g, " ");
+    const fee = (amountMinor: number) => ({ amountMinor, currency: "EUR", academicYear: "2026/27" });
+
+    it("says 'No tuition fee' with the year for a fee of 0, never €0", () => {
+      for (const staff of [false, true]) {
+        const shown = text({ country: "FR", tuition: fee(0) }, staff);
+        expect(shown).toContain("No tuition fee (2026/27)");
+        expect(shown).not.toMatch(/€|\/ year|Fee not listed|semester contribution/);
+      }
+    });
+
+    it("adds the semester contribution in Germany, only when the fee is 0", () => {
+      expect(text({ country: "DE", tuition: fee(0) })).toContain("You still pay a semester contribution to the university.");
+      expect(text({ country: "DE", tuition: fee(3_000_00) })).not.toContain("semester contribution");
+      expect(text({ country: "DE", tuition: null })).not.toContain("semester contribution");
+    });
+
+    it("keeps a missing fee and a normal fee as they were", () => {
+      const missing = text({ country: "DE", tuition: null });
+      expect(missing).toContain("Fee not listed yet: check current fee");
+      expect(missing).not.toContain("No tuition fee");
+      const normal = text({ country: "DE", tuition: fee(3_000_00) });
+      expect(normal).toContain("€3,000 / year (2026/27)");
+      expect(normal).not.toContain("No tuition fee");
+    });
+  });
 });

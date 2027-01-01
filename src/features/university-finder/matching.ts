@@ -166,9 +166,9 @@ export function matchCourses(courses: readonly MatchCourse[], input: MatchInput,
         reasons.push("Your grades are a little below the stated requirement.");
       }
     } else reasons.push(NO_GRADE_REASON);
-    const budget = budgetMax && fee !== null ? Math.max(0, Math.min(1, 1 - fee / budgetMax + 0.5)) : 0.5;
+    const budget = budgetMax === null || fee === null ? 0.5 : budgetMax === 0 ? 1 : Math.max(0, Math.min(1, 1 - fee / budgetMax + 0.5));
     // No reason when the fee is unknown: the card already says "Fee not listed yet" (QA, 17 Dec).
-    if (budgetMax && fee !== null) reasons.push("The yearly tuition fits your budget.");
+    if (budgetMax !== null && fee !== null) reasons.push(course.tuitionMinor === 0 ? "This course has no tuition fee." : "The yearly tuition fits your budget.");
     const ranking = course.bestRank ? Math.max(0, 1 - Math.log10(course.bestRank) / 3) : 0.3;
     const intake = input.intakeMonth === null ? 0.5 : course.intakes.includes(input.intakeMonth) ? 1 : 0;
     if (input.intakeMonth !== null) reasons.push(intake ? "It has an intake when you want to start." : "It doesn't list an intake in your chosen month.");

@@ -78,7 +78,7 @@ describe("quiz questions", () => {
 
 describe("cost guide", () => {
   const guide = (countries: Parameters<typeof CostGuideList>[0]["countries"]) => renderToStaticMarkup(<CostGuideList countries={countries} />);
-  const uk = { country: "GB", status: "ok", lowPkr: 5_200_000, typicalPkr: 7_400_000, courses: 3120 } as const;
+  const uk = { country: "GB", status: "ok", lowPkr: 5_200_000, typicalPkr: 7_400_000, courses: 3120, freeCourses: 0 } as const;
   const none = (country: "US" | "CA" | "AU") => ({ country, status: "not_enough_data", courses: 4 }) as const;
 
   it("shows rows only for countries with fees, and the others in one line below", () => {
@@ -89,6 +89,23 @@ describe("cost guide", () => {
 
   it("leaves the line out when every country has fees", () => {
     expect(text(guide([uk]))).not.toContain("still collecting");
+  });
+
+  it("says many courses are free before what the others charge, with the semester contribution for Germany", () => {
+    const shown = text(guide([{ country: "DE", status: "ok", lowPkr: 500_000, typicalPkr: 2_000_000, courses: 60, freeCourses: 140 }, uk]));
+    expect(shown).toMatch(/Germany Most courses have no tuition fee \(140 of the 200 we have fees for\).*Courses that charge: typically about PKR 20 lakh a year.*You still pay a semester contribution to the university\./);
+    expect(shown.match(/no tuition fee/g)).toHaveLength(1);
+  });
+
+  it("shows no amount when almost every course is free, and never lists that country as still collecting", () => {
+    const shown = text(guide([{ country: "DE", status: "no_tuition", courses: 3, freeCourses: 140 }, none("US")]));
+    expect(shown).toContain("Most courses have no tuition fee");
+    expect(shown).not.toContain("PKR");
+    expect(shown).toContain("still collecting fees for: United States.");
+  });
+
+  it("mentions a few free courses below the usual cost", () => {
+    expect(text(guide([{ country: "FR", status: "ok", lowPkr: 500_000, typicalPkr: 2_000_000, courses: 95, freeCourses: 5 }]))).toMatch(/Typically about PKR 20 lakh a year.*Some courses have no tuition fee \(5 of the 100/);
   });
 
   it("says so in one line, with no number, when no country has fees", () => {

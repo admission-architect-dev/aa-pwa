@@ -38,6 +38,7 @@ export function reasonText(reason: FitReason): string {
     }
     case "budget":
       // R145: tuition only. Never say the fee is inside the budget on its own.
+      if (reason.result === "met" && reason.values.feePkr === 0) return "No tuition fee to pay (living costs not included)";
       if (reason.result === "met") return "Tuition fits your budget (living costs not included)";
       return reason.result === "not_met" ? "Tuition alone is above your budget" : "We don't have this course's fee yet";
     case "english": {
