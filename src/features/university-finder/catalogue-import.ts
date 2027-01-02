@@ -538,7 +538,7 @@ export function parseCatalogue(workbook: Workbook, today: string): ParsedCatalog
   const noSubject = courses.filter((course) => course.subject === null).length;
   if (noSubject > 0) notices.push(`${noSubject.toLocaleString("en-GB", { maximumFractionDigits: 0 })} course${noSubject === 1 ? " has" : "s have"} no subject: they only show when a student doesn't pick a subject.`);
   const noFee = courses.filter((course) => course.tuition === null).length;
-  if (noFee > 0) notices.push(`${noFee.toLocaleString("en-GB", { maximumFractionDigits: 0 })} course${noFee === 1 ? " has" : "s have"} no tuition fee: students see "check current fee".`);
+  if (noFee > 0) notices.push(`${noFee.toLocaleString("en-GB", { maximumFractionDigits: 0 })} course${noFee === 1 ? " has" : "s have"} no fee in the file: students see "check current fee".`);
   if (feesHeld > 0) notices.push(`${feesHeld.toLocaleString("en-GB", { maximumFractionDigits: 0 })} fee${feesHeld === 1 ? " is" : "s are"} held back from students because the collector flagged ${feesHeld === 1 ? "it" : "them"} (needs review, a fee for an earlier year, or fee year not stated). Those courses import with no fee; the reason is in the staff-only fee review note.`);
   const inactive = courses.filter((course) => !course.active).length;
   if (inactive > 0) notices.push(`${inactive.toLocaleString("en-GB", { maximumFractionDigits: 0 })} course${inactive === 1 ? " is" : "s are"} marked Active = FALSE and stay hidden from students.`);

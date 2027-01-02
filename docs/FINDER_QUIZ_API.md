@@ -121,13 +121,15 @@ Use it when the student picks `dont_know` for the budget. Pass their `qualificat
 ```json
 {
   "countries": [
-    { "country": "GB", "status": "ok", "lowPkr": 5200000, "typicalPkr": 7400000, "courses": 3120 },
+    { "country": "GB", "status": "ok", "lowPkr": 5200000, "typicalPkr": 7400000, "courses": 3120, "freeCourses": 0 },
+    { "country": "DE", "status": "no_tuition", "courses": 6, "freeCourses": 140 },
     { "country": "AU", "status": "not_enough_data", "courses": 4 }
   ]
 }
 ```
 
 - `lowPkr` is the 10th percentile and `typicalPkr` the median of real yearly **tuition** in our catalogue, converted with the site's exchange rates. Again, tuition only.
+- `courses` counts courses that charge tuition; `freeCourses` counts those with a confirmed fee of 0. The amounts never include the free ones. `no_tuition` means many free courses but too few that charge to give an amount.
 - With `not_enough_data`, show "We're still collecting fees for this country". No number.
 - It's cached for a few hours, so it needs no timer and refreshes on its own.
 

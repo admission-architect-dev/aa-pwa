@@ -502,7 +502,7 @@ export function catalogueTemplate(): Uint8Array {
         ["Subject", `${SUBJECT_KEYS.join(", ")}; blank if not known yet`],
         ["Entry route", ENTRY_ROUTES.map((route) => ENTRY_ROUTE_LABELS[route]).join("; ")],
         ["Intakes (months, e.g. 9)", "Month numbers or names, separated by commas: 9, 1 or Sep, Jan"],
-        ["Tuition per year (international)", "The yearly fee, e.g. 18500. Leave blank if not known: students then see \"check current fee\""],
+        ["Tuition per year (international)", "The yearly fee, e.g. 18500. Leave blank if not known: students then see \"check current fee\". Enter 0 only when the university confirms there is no tuition: students then see \"No tuition fee\""],
         ["Currency", FEE_CURRENCIES.join(", ")],
         ["Fee source URL / Fee checked on", "Required with a fee: a page on the university's own website, and the day you checked it (YYYY-MM-DD)"],
         ["Course features", "Separated by ; e.g. placement year option; year abroad option"],

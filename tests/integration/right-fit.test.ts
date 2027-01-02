@@ -203,6 +203,22 @@ describe("Find my right fit: filters, sorts and groups (Phase 1, step 3)", () =>
     expect(await within({ feeMinPkr: 3_000_000, feeMaxPkr: 6_000_000 })).toEqual(["MY", "NZ"]);
   });
 
+  it("treats a fee of 0 as a real fee: first on lowest fee, inside every fee filter, and never as a missing fee", async () => {
+    await seed([
+      { name: "BSc Computer Science Paid", fee: 9_000, currency: "EUR", country: "DE" },
+      { name: "BSc Computer Science Missing", fee: null, country: "DE" },
+      { name: "BSc Computer Science Free", fee: 0, currency: "EUR", country: "DE" },
+    ]);
+    await finishQuiz({ budgetBand: "under_30_lakh" });
+    const page = await results({ sort: "lowest_fee" });
+    expect(names(page.results)[0]).toBe("BSc Computer Science Free");
+    expect(page.results[0]?.tuition?.amountMinor).toBe(0);
+    expect(page.results[0]?.reasons.find((reason) => reason.type === "budget")).toMatchObject({ result: "met", values: { feePkr: 0 } });
+    expect(names((await results({ sort: "lowest_fee", group: "unrated" })).results)).toEqual(["BSc Computer Science Missing"]);
+    for (const filters of [{ feeMaxPkr: 0 }, { feeMinPkr: 0, feeMaxPkr: 1_000 }]) expect(names((await results({ filters })).results)).toEqual(["BSc Computer Science Free"]);
+    expect(names((await results({ filters: { feeMinPkr: 1 } })).results)).not.toContain("BSc Computer Science Free");
+  });
+
   it("uses the qualification's levels, the interests' subjects and the student's IELTS", async () => {
     await seed([
       { name: "BSc Computer Science", level: "bachelors", fee: 20_000 },

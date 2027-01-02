@@ -6,6 +6,7 @@ import { formatMoney } from "@/features/payments/money";
 import { formatDate } from "@/lib/time/format-date";
 
 import { COUNTRY_NAMES, ENTRY_ROUTE_LABELS, FIT_LABELS, LEVEL_LABELS, MONTHS } from "../constants/university.constants";
+import { hasNoTuitionFee, MISSING_FEE, NO_TUITION_FEE, semesterNote } from "../fee-text";
 import type { Fit } from "../matching";
 import type { StaffCourse, StudentCourse } from "../server/universities";
 
@@ -33,6 +34,8 @@ export function CourseCard({ course, fit, reasons, why, showFeeSource = false, c
   const length = months % 12 === 0 ? `${months / 12} year${months === 12 ? "" : "s"}` : `${months} months`;
   // No start dates yet: leave the line out rather than say "not listed" on every card (QA, 17 Dec).
   const intakes = course.intakes.length ? ` · ${course.intakes.map((month) => MONTHS[month - 1]).join(", ")}` : "";
+  const free = hasNoTuitionFee(course.tuition);
+  const contribution = semesterNote(course.country, free);
   return (
     <article className="grid gap-4 rounded-[22px] border border-line bg-surface p-5 sm:grid-cols-[1fr_auto]">
       <div className="flex min-w-0 flex-col gap-2">
@@ -135,14 +138,17 @@ export function CourseCard({ course, fit, reasons, why, showFeeSource = false, c
       </div>
       <div className="flex flex-col gap-3 sm:items-end sm:text-right">
         {course.tuition ? (
-          <p>
-            <span className="text-xl font-extrabold text-brand">{formatMoney(course.tuition.amountMinor, course.tuition.currency)}</span>
-            <span className="text-sm text-ink-muted"> / year ({course.tuition.academicYear})</span>
-          </p>
+          <div>
+            <p>
+              <span className="text-xl font-extrabold text-brand">{free ? NO_TUITION_FEE : formatMoney(course.tuition.amountMinor, course.tuition.currency)}</span>
+              <span className="text-sm text-ink-muted">{free ? ` (${course.tuition.academicYear})` : ` / year (${course.tuition.academicYear})`}</span>
+            </p>
+            {contribution ? <p className="mt-1 text-sm text-ink-muted sm:max-w-56">{contribution}</p> : null}
+          </div>
         ) : (
           // A course can show before its fee is confirmed: point to the university's own page.
           <p className="text-sm">
-            <span className="font-semibold">Fee not listed yet: check current fee</span>{" "}
+            <span className="font-semibold">{MISSING_FEE}</span>{" "}
             <a href={course.courseUrl} target="_blank" rel="noopener noreferrer" className="text-link underline">
               on the university&apos;s course page
             </a>

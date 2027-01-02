@@ -6,15 +6,42 @@ import { FormAlert } from "@/components/feedback/form-alert";
 import { Button } from "@/components/ui/button";
 
 import { COUNTRY_NAMES } from "../constants/university.constants";
-import type { CountryCostGuide } from "../cost-guide";
+import { type CountryCostGuide, freeCoursesText } from "../cost-guide";
+import { semesterNote } from "../fee-text";
 import { lakhs } from "../right-fit-text";
 import { getCostGuide } from "../server/actions";
 import type { QuizAnswers } from "../server/finder-quiz";
 
+/** One country's fees. Free courses are always said in words, apart from what the others charge. */
+function CountryFees({ guide }: { guide: Exclude<CountryCostGuide, { status: "not_enough_data" }> }) {
+  const free = freeCoursesText(guide);
+  const contribution = semesterNote(guide.country, free !== null);
+  const freeLine = free ? (
+    <span className={free.lead ? "block" : "block text-sm text-ink-muted"}>
+      {free.lead ? <strong>{free.text}</strong> : free.text} <span className="text-sm text-ink-muted">({free.count})</span>
+    </span>
+  ) : null;
+  return (
+    <span className="sm:text-right">
+      {free?.lead ? freeLine : null}
+      {guide.status === "ok" ? (
+        <>
+          <span className="block">
+            {free?.lead ? "Courses that charge: typically" : "Typically"} about <strong>{lakhs(guide.typicalPkr)}</strong> a year
+          </span>
+          <span className="block text-sm text-ink-muted">Lower-cost courses: about {lakhs(guide.lowPkr)}</span>
+        </>
+      ) : null}
+      {free && !free.lead ? freeLine : null}
+      {contribution ? <span className="block text-sm text-ink-muted">{contribution}</span> : null}
+    </span>
+  );
+}
+
 /** Typical yearly tuition: a row per country with enough fees, then one line naming the others. Never a guessed number. */
 export function CostGuideList({ countries }: { countries: readonly CountryCostGuide[] }) {
-  const known = countries.filter((country) => country.status === "ok");
-  const collecting = countries.filter((country) => country.status !== "ok").map((country) => COUNTRY_NAMES[country.country] ?? country.country);
+  const known = countries.filter((country) => country.status !== "not_enough_data");
+  const collecting = countries.filter((country) => country.status === "not_enough_data").map((country) => COUNTRY_NAMES[country.country] ?? country.country);
   if (known.length === 0) return <p>We&apos;re still collecting tuition fees, so we can&apos;t show typical costs just yet. You can carry on without them.</p>;
   return (
     <div className="flex flex-col gap-3">
@@ -22,10 +49,7 @@ export function CostGuideList({ countries }: { countries: readonly CountryCostGu
         {known.map((guide) => (
           <li key={guide.country} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
             <span className="font-bold text-brand">{COUNTRY_NAMES[guide.country] ?? guide.country}</span>
-            <span>
-              Typically about <strong>{lakhs(guide.typicalPkr)}</strong> a year
-              <span className="block text-sm text-ink-muted sm:text-right">Lower-cost courses: about {lakhs(guide.lowPkr)}</span>
-            </span>
+            <CountryFees guide={guide} />
           </li>
         ))}
       </ul>

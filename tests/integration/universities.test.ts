@@ -292,6 +292,35 @@ describe("UNI university finder", () => {
     for (const text of ["Tuition 40,000 NZD a year", "Tuition 60,000 MYR a year", "Tuition 500,000 TRY a year"]) expect(pdf).toContain(text);
   });
 
+  it("a fee of 0, a missing fee and a normal fee: budget filter, saved courses, shortlist and exports", async () => {
+    const uni = await university("Free Uni", { country: "DE", city: "Berlin" });
+    const fee = (amountMinor: number) => ({ tuition: { amountMinor, currency: "EUR", academicYear: "2026/27", sourceUrl: "https://www.freeuni.ac.uk/fees", verifiedOn: "2026-10-01" } });
+    const free = await course(uni, "MSc Free", fee(0));
+    const missing = await course(uni, "MSc Missing", { tuition: null });
+    const paid = await course(uni, "MSc Paid", fee(12_000_00));
+    const student = await makeUser("student");
+    const found = async (maxMinor: number) => expectOk(await runAs(searchDefinition, { ...search, countries: ["DE"], budget: { minMinor: 0, maxMinor, currency: "PKR" } }, student, deps)).results;
+    expect((await found(100_000_000_00)).map((result) => result.courseId).sort()).toEqual([free, missing, paid].sort());
+    // Within a tiny budget the free course comes first; the unknown fee stays in, as before.
+    const tiny = await found(1_000_00);
+    expect(tiny.map((result) => result.courseId)).toEqual([free, missing]);
+    expect(tiny.map((result) => result.tuition?.amountMinor ?? null)).toEqual([0, null]);
+
+    expectOk(await runAs(addFavouriteDefinition, { courseId: free }, student, deps));
+    expect((await listFavourites(student.id, time.clock.now()))[0]?.tuition).toEqual({ amountMinor: 0, currency: "EUR", academicYear: "2026/27" });
+
+    const counsellor = await makeUser("admin");
+    for (const courseId of [free, missing, paid]) expectOk(await runAs(saveShortlistItemDefinition, { studentId: student.id, courseId, comment: "" }, counsellor, deps));
+    const csv = String(expectOk(await runAs(exportShortlistDefinition, { format: "csv" }, student, deps)).body);
+    expect(csv).toContain('"No tuition fee. You still pay a semester contribution to the university.","","2026/27"');
+    expect(csv).toContain('"Fee not listed yet: check current fee","",""');
+    expect(csv).toContain('"12000.00","EUR","2026/27"');
+    expect(csv).not.toContain('"0.00"');
+    const pdf = Buffer.from(expectOk(await runAs(exportShortlistDefinition, { format: "pdf" }, student, deps)).body).toString("latin1");
+    for (const text of ["No tuition fee \\(2026/27\\)", "You still pay a semester contribution to the university.", "Fee not listed yet: check current fee on the course page", "Tuition 12,000 EUR a year"]) expect(pdf).toContain(text);
+    expect(pdf).not.toContain("Tuition 0 ");
+  });
+
   it("QA #36: shortlist exports show the fee source and checked date to staff only", async () => {
     const uni = await university("Source Uni");
     const picked = await course(uni, "MSc Sourced");
